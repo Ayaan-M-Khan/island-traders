@@ -62,38 +62,54 @@ function tools({ page }) {
   };
 }
 
-/* ---- The tests --------------------------------------------------------------------------------------- */
-
-/* ---- Online, on paper ----------------------------------------------------------------------------- */
+/* ---- Online, on paper ------------------------------------------------------------------------------- */
 
 const NAMES = ['Ayla', 'Ben', 'Cleo', 'Dimitri'];
-const seats = (names = NAMES, humans = [true, true, true, false]) => names.map((name, i) => ({ name, human: humans[i] }));
+const seats = (names = NAMES) => names.map((name, i) => ({ name, human: i !== 3 }));
 
 /* Sit down in a seat of an online game: the page gets what the host would send, and a room to go with
- * it. `who` changes what the room says about somebody, and `more` what it says about the room. */
-async function sit(g, s, seat, who = {}, more = {}) {
+ * it. `who` changes what the room says about somebody, and the rest what it says about itself. */
+async function sit(g, s, seat, { who = {}, paused = false, ...more } = {}) {
   const room = {
-    role: seat ? 'guest' : 'host', status: 'playing', code: 'K7M2Q', error: '', link: '', canStart: false, settings: {}, seat,
+    role: seat ? 'guest' : 'host', status: 'playing', code: 'K7M2Q', error: '', link: '', canStart: false, settings: {}, pending: false, seat,
     seats: s.players.map((p, i) => ({ seat: i, kind: p.human ? 'human' : 'computer', name: p.name, connected: true, away: false, host: i === 0, you: i === seat, ...who[i] })),
     ...more
   };
   await g.page.evaluate(([view, seat, room, paused]) => {
+    window.room = room;
     window.sent = [];
     Object.assign(IT.Room, {
-      info: () => room, isGuest: () => room.role === 'guest', isHost: () => room.role === 'host', share() {},
-      request(action) { sent.push(action.type); return { ok: true, pending: true, error: null, events: [] }; }
+      info: () => room, isGuest: () => room.role === 'guest', isHost: () => room.role === 'host', share() {}, back() { sent.push('back'); },
+      request(action) {
+        sent.push(action.type);
+        room.pending = true;
+        return { ok: true, pending: true, error: null, events: [] };
+      }
     });
     IT.game.enter(view, seat, paused);
-  }, [S.viewFor(s, seat), seat, room, more.paused]);
+  }, [S.viewFor(s, seat), seat, room, paused]);
 }
-/* The host has made a move, and the guest hears about it. */
+/* Somebody has made a move at the host, and everyone hears about it. */
 async function hear(g, s, seat, action) {
-  const { ok, events } = IT.Rules.perform(s, action);
-  assert.ok(ok);
-  await g.page.evaluate(([view, events, action]) => IT.game.receive(view, events, action, false), [S.viewFor(s, seat), S.eventsFor(events, seat), action]);
+  const { ok, error, events } = IT.Rules.perform(s, action);
+  assert.ok(ok, error);
+  await g.page.evaluate(([view, events, action, mine]) => {
+    if (mine) room.pending = false;
+    IT.game.receive(view, events, action, false);
+  }, [S.viewFor(s, seat), S.eventsFor(events, seat), action, action.player === seat]);
 }
+/* Load the dice, so that the next roll is no seven. Returns what it will be. */
+function safeRoll(s) {
+  for (;; s.rng.seed++) {
+    const copy = structuredClone(s);
+    IT.Rules.perform(copy, { type: 'roll', player: s.current });
+    if (copy.phase === 'main') return copy.dice[0] + copy.dice[1];
+  }
+}
+const names = g => g.texts('.plaque-name > span:first-child');
+const sent = g => g.page.evaluate(() => sent);
 
-/* ---- The tests, part two: sizes ---------------------------------------------------------------------- */
+/* ---- The tests --------------------------------------------------------------------------------------- */
 
 describe('The game screen', { concurrency: 4 }, () => {
   check('a held key or a double press counts once, and free roads are not lost by accident', {}, async g => {
@@ -330,6 +346,128 @@ describe('The game screen', { concurrency: 4 }, () => {
       }
     });
   }
+
+  /* ---- Online ---- */
+
+  check('online you may sit in any seat, and the screen is yours all the same', {}, async g => {
+    const s = scene([{ timber: 1 }, { grain: 2 }, PLENTY, { ore: 1 }], { seats: seats(), current: 2, phase: 'roll', raider: 9 });
+    s.players[0].cards = [{ type: 'cache', turn: 1 }];
+    await sit(g, s, 2);
+    await g.state();                  // compares hand, points, plaques and map with the state, seen from seat 2
+    assert.deepEqual(await names(g), ['Ayla', 'Ben', 'You', 'Dimitri']);
+    assert.equal(await g.text('#turn-pill'), 'Your turn, round 3');
+    assert.equal(await g.page.evaluate(() => document.querySelector('.seat').style.getPropertyValue('--pc') === IT.SEATS[2].color), true);
+    await g.said();
+
+    const total = safeRoll(s);
+    await g.press('roll');
+    assert.deepEqual(await sent(g), ['roll']);
+    await hear(g, s, 2, { type: 'roll', player: 2 });
+    await g.state();
+    assert.equal(await g.text('.rolled'), `You rolled ${total}`);
+    assert.match((await g.said())[0], new RegExp(`^You rolled ${total}\\.`));
+    await g.press('road');
+    assert.deepEqual(await g.offered(), S.roadSpots(s, 2).sort((a, b) => a - b));
+    await g.key('Escape');
+
+    // Somebody else's turn. What is a secret stays one.
+    await hear(g, s, 2, { type: 'endTurn', player: 2 });
+    assert.equal(await g.text('#turn-pill'), 'Dimitri’s turn, round 3');
+    assert.match(await g.why('roll'), /^It is Dimitri’s turn/);
+    Object.assign(s, { current: 0, phase: 'steal', resumePhase: 'main', stealFrom: [1] });
+    s.raider = 1;
+    await g.said();
+    await hear(g, s, 2, { type: 'steal', player: 0, target: 1 });
+    await g.state();
+    const words = (await g.said()).join(' ') + (await g.read()).join(' ');
+    assert.match(words, /Ayla took a card from Ben/);
+    assert.doesNotMatch(words, /took 1 grain|Hidden Cache\./);
+  });
+
+  for (const [where, options] of [['a phone', PHONE], ['a tablet', TABLET], ['a laptop', { viewport: { width: 1440, height: 900 } }]]) {
+    check(`online, names of every kind fit on ${where}`, options, async g => {
+      const wide = ['WWWWWWWWWWWWWW', 'Þórður Ægisson', 'Zoë', '<b>Ann</b>&amp;'];
+      for (const current of [0, 2]) {
+        const s = scene([{ ore: 12 }, { ore: 12 }, { ore: 12 }], { seats: seats(wide), phase: 'roll', current, turn: 99, network: { player: 0, links: 5 }, longestRoad: { player: 1, length: 12 } });
+        s.players[3].guardUntil = 200;
+        const total = safeRoll(s);
+        IT.Rules.perform(s, { type: 'roll', player: current });
+        await sit(g, s, 2, { who: { 1: { connected: false } } });
+        assert.deepEqual(await names(g), [wide[0], wide[1], 'You', wide[3]], 'a name is never markup');
+        assert.equal(await g.page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+        const out = await g.page.evaluate(() => [...document.querySelectorAll('.plaque > *, .plaque .marks, .turn-pill, .rolled, .hand-size, .stat, .dash-title > *')].filter(node => {
+          const at = node.getBoundingClientRect(), box = node.closest('.plaque, .dash-turn, .dash-body, .board-panel').getBoundingClientRect();
+          return at.width && (at.left < box.left - 1 || at.right > box.right + 1);
+        }).map(node => node.className + ': ' + node.textContent.trim().slice(0, 60)));
+        assert.deepEqual(out, [], 'nothing sticks out of its box');
+        assert.match(await g.page.evaluate(() => document.querySelector('.rolled').innerText), new RegExp(` rolled ${total}$`));
+      }
+      assert.equal(await g.page.evaluate(() => document.querySelector('.plaque-name').dataset.tip), wide[0]);
+    });
+  }
+
+  check('online, a move that is on its way counts once, and comes back if the host says no', {}, async g => {
+    const s = scene([{}, {}, PLENTY], { seats: seats(), current: 2, phase: 'raider', resumePhase: 'main', raider: 9 });
+    await sit(g, s, 2);
+    assert.equal((await g.offered()).length, 18);
+    await g.place('hex', 4);
+    assert.deepEqual(await g.offered(), [], 'the places go out');
+    await g.place('hex', 5);
+    assert.deepEqual(await sent(g), ['moveRaider']);
+    // Meanwhile other people's news arrive. The answer is still to come.
+    await g.page.evaluate(() => IT.game.receive(IT.game.state, [], null, false));
+    assert.deepEqual(await g.offered(), []);
+    // No: everything is as before. Yes: the board follows.
+    await g.page.evaluate(() => { room.pending = false; IT.UI.toast('The host says no.', 'bad'); IT.UI.update([]); });
+    assert.equal((await g.offered()).length, 18);
+    await g.place('hex', 10);
+    await hear(g, s, 2, { type: 'moveRaider', player: 2, hex: 10 });
+    assert.equal((await g.state()).raider, 10);
+  });
+
+  check('online, whoever cannot play is told why, and what to do about it', {}, async g => {
+    const s = scene([{}, {}, PLENTY], { seats: seats(), current: 2 });
+    const veil = async () => [await g.text('#veil h2'), await g.text('#veil .btn').catch(() => '')];
+    await sit(g, s, 2, { paused: true });
+    assert.deepEqual(await veil(), ['Ayla has paused the game', '']);
+    assert.match(await g.why('end'), /^The game is paused/);
+    assert.match(await g.why('pause'), /^Only Ayla, the host, can pause/);
+    await sit(g, s, 2, { status: 'reconnecting' });
+    assert.deepEqual(await veil(), ['Reconnecting…', 'Open the room']);
+    assert.match(await g.why('end'), /^The connection is gone/);
+    await sit(g, s, 2, { who: { 2: { away: true } } });
+    if (await g.title()) await g.key('Escape');
+    assert.deepEqual(await veil(), ['The computer plays for you', 'Take my seat back']);
+    await g.press('back');
+    assert.deepEqual(await sent(g), ['back']);
+    await sit(g, s, 2);
+    assert.equal(await g.page.isVisible('#veil'), false);
+
+    // A guest cannot do what would concern everyone, and may still do the rest.
+    for (const [command, what] of [['new', 'start another game'], ['restart', 'restart this game'], ['pause', 'pause this game']]) {
+      assert.equal(await g.why(command), `Only Ayla, the host, can ${what}.`);
+      await g.poke(command);
+      assert.equal(await g.title(), null);
+      assert.ok((await g.texts('#toasts .toast')).includes(`Only Ayla, the host, can ${what}.`));
+    }
+    assert.equal(await g.why('settings'), null);
+    assert.equal(await g.page.getAttribute('[data-do=online]', 'aria-label'), 'Room K7M2Q, 3 players here');
+  });
+
+  check('online, everyone sees who is being waited for and who is gone', {}, async g => {
+    const s = scene([{ ore: 1 }, { ore: 1 }, PLENTY, { ore: 1 }], { seats: seats(), current: 2 });
+    const thinking = () => g.page.evaluate(() => [...document.querySelectorAll('.is-thinking .plaque-name > span:first-child')].map(words));
+    await sit(g, s, 2, { who: { 0: { connected: false }, 1: { away: true } } });
+    assert.deepEqual(await g.texts('.plaque .mark'), ['Their line has dropped. They may be back in a moment', 'Away. The computer plays for them', 'Computer player']);
+    await hear(g, s, 2, { type: 'proposeTrade', player: 2, give: { timber: 1 }, get: { ore: 1 }, to: [0, 1, 3] });
+    assert.deepEqual(await thinking(), ['Ayla', 'Ben', 'Dimitri']);
+    await hear(g, s, 2, { type: 'replyTrade', player: 0, accept: false });
+    assert.equal(await g.page.textContent('#prompt-title'), 'Ben and Dimitri are thinking it over');
+    assert.deepEqual(await thinking(), ['Ben', 'Dimitri']);
+    await hear(g, s, 2, { type: 'replyTrade', player: 1, accept: false });
+    await hear(g, s, 2, { type: 'replyTrade', player: 3, accept: true });
+    assert.deepEqual(await thinking(), []);
+  });
 
   check('single keys can be switched off', {}, async g => {
     await g.stage(scene([PLENTY], { phase: 'roll' }));

@@ -118,7 +118,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .tools { display: flex; gap: 8px; }
 .tools .btn { min-height: 44px; padding: 6px 14px; font-size: 14px; }
 .tools .icon { width: 1.35em; height: 1.35em; }
-.tools [aria-disabled="true"] { box-shadow: inset 0 0 0 1.5px var(--line); }
+.tools [aria-disabled="true"] { background: var(--slab); color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--slab-edge); }
 /* In an online room the button shows its code, and how many people are there. */
 .in-room b { letter-spacing: .08em; }
 .in-room i { min-width: 21px; padding: 0 5px; border-radius: 99px; background: var(--jungle); color: #fff; font: 700 13px/21px var(--sans); text-align: center; }
@@ -160,7 +160,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   content: ""; flex: none; width: 14px; height: 14px; margin-right: 9px; border-radius: 50%;
   background: var(--pc); box-shadow: 0 0 0 2.5px #fffdf7;
 }
-.turn-pill span { overflow: hidden; text-overflow: ellipsis; }     /* a long name gives way, the round does not */
+.turn-pill span { margin-right: -8px; overflow: hidden; text-overflow: ellipsis; }     /* a long name gives way, the round does not */
 
 /* ---- 3. Player plaques ---------------------------------------------------------------------------- */
 .plaques {
@@ -509,6 +509,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .dash-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-bottom: 5px; }
 .dash-title h3 { font: 700 15px/20px var(--sans); }
 .dash-title p { font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+.dash-title .rolled { display: flex; min-width: 0; white-space: pre; }
+.rolled span { overflow: hidden; text-overflow: ellipsis; }              /* a long name gives way, the number does not */
 
 /* ---- 2. Header ------------------------------------------------------------------------ */
 .dash-head { grid-area: head; display: flex; align-items: center; gap: 12px; }
@@ -784,7 +786,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 .turn-bar .dash-title h3, .has-bar .who p { display: none; }
 .turn-bar .dash-now { display: block; overflow: hidden; font: 700 16px/20px var(--serif); text-overflow: ellipsis; white-space: nowrap; }
-.turn-bar .dash-title p { flex: none; }
+.turn-bar .rolled { flex: none; max-width: 45%; }
 .turn-bar .turn-row { gap: 9px; }
 .turn-bar .dice { gap: 6px; }
 .turn-bar .turn-row .btn { padding: 4px; font-size: 16px; gap: 6px; }

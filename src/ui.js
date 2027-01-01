@@ -409,10 +409,10 @@
   /* Dice, Roll Dice and End Turn. On a small screen they lie in a bar that never scrolls away. */
   function turnPanel() {
     const over = state.phase === 'over', rollNext = !why('roll'), rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
-    const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? nameOf(roll.player) + ' rolled ' : 'Last roll was ';
+    const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? `<span>${escape(nameOf(roll.player))}</span> rolled ` : 'Last roll was ';
     return `
       <section class="dash-turn" aria-label="Turn">
-        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p>${rolled ? escape(roller) + rolled : 'No rolls yet'}</p></div>
+        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p class="rolled">${rolled ? roller + rolled : 'No rolls yet'}</p></div>
         <div class="turn-row">
           <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
           ${over ? `
