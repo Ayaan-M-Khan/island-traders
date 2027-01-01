@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 — Tabletop-Calm Animations
+
+### Improved
+- **Tactile Dice Motion** (`styles.css`, `src/ui.js`):
+  - Two independent weighted ivory dice tumbles with counter-rotation, soft height shadows, and double bounces timed to the roll audio clicks.
+  - Gentle roll-result arrival fade and subtle ready-state hover anticipation when hovering Roll Dice.
+- **Board Piece, Raider & Production Animations** (`src/render.js`, `styles.css`):
+  - Distinct piece placement feels: weighted outpost drop with a soft dust ring, two-beat haven upgrade settle with a warm gold double halo, and crisp plank snap-in for roads.
+  - Smooth arched raider glide with directional lean, landing squash, dust ring, and subtle bump on the raided tile token.
+  - Gently staggered token pulses, subtle paying-tile rings, and staggered floating `+1`/`+2` resource pills in isolated SVG layers so rings and pills never clear each other.
+- **Resource, Card, Turn & Award Feedback** (`src/ui.js`, `styles.css`):
+  - Staggered resource gain lifts with subtle number ticks, soft downward press dips when spending resources, and calm horizontal nudges when losing cards to raids or steals.
+  - Cardstock draw settle for newly bought development cards, warm brass score bumps, subtle turn handoff settles on the active plaque and turn pill, and soft gold rim highlights when awards change hands.
+  - Every new animation respects `prefers-reduced-motion: reduce`.
+
 ## 1.1.0 — Audio System Upgrade
 
 ### Added

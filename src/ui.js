@@ -296,7 +296,7 @@
     const over = state.phase === 'over', waiting = online() && !trouble() ? S.waitingOn(state) : [];
     setHTML(el('plaques'), state.players.map(p => {
       const you = p.id === ME, s = S.score(state, p.id), points = you || over ? s.total : s.visible, road = S.roadLength(state, p.id);
-      const stat = (icon, n, tip, award) => `<li data-tip="${tip}"${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
+      const stat = (icon, n, tip, award, key) => `<li data-tip="${tip}"${key ? ` data-award="${key}"` : ''}${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
       return `
       <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
@@ -305,8 +305,8 @@
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
           stat('card', p.cards.length, 'Development cards held')}${
-          stat('link', p.links, 'Trade links' + (s.network ? ', the largest trading network' : ''), s.network)}${
-          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road)}</ul>
+          stat('link', p.links, 'Trade links' + (s.network ? ', the largest trading network' : ''), s.network, 'network')}${
+          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road, 'road')}</ul>
       </li>`;
     }).join(''));
   }
@@ -390,7 +390,7 @@
       const counts = type === 'cache', fresh = !counts && held.every(c => c.turn >= state.turn);
       const label = counts ? `Counts ${plural(n, 'point')}` : fresh ? 'Play next turn' : 'Play';
       return `
-      <li><button class="dev-card${counts ? ' counts' : fresh ? ' wait' : ''}" data-pile="${pile(n)}"${button('play:' + type, info.text, `${info.name}${n > 1 ? ', ' + n + ' cards' : ''}. ${info.text}`)}>
+      <li><button class="dev-card${counts ? ' counts' : fresh ? ' wait' : ''}" data-card="${type}" data-pile="${pile(n)}"${button('play:' + type, info.text, `${info.name}${n > 1 ? ', ' + n + ' cards' : ''}. ${info.text}`)}>
         ${card(type)}<b class="dev-name">${info.name}</b><span class="dev-text">${info.short}</span>
         <span class="dev-state">${label}</span>${n > 1 ? `<span class="dev-count">x${n}</span>` : ''}
       </button></li>`;
@@ -399,7 +399,7 @@
 
   /* An award: how far you are, and what it takes. While nobody holds it, pegs count the way there.
    * A slim panel has no room for that and shows "2/5" instead. */
-  function award(icon, name, unit, n, held, best, least, rule, marks = {}) {
+  function award(icon, name, unit, n, held, best, least, rule, marks = {}, key = '') {
     const rival = held !== null && held !== ME, goal = rival ? best + 1 : least;
     const pegs = Array.from({ length: least }, (_, i) => i + 1).map(i => {
       const mark = i === least ? '+2' : marks[i] || '';
@@ -409,7 +409,7 @@
     const who = held === ME ? 'You hold this award, which is worth 2 points.'
       : rival ? `${nameOf(held)} holds this award with ${best}, so you need ${goal}. It is worth 2 points.`
         : `The first to have ${least} ${unit} gets 2 points, and keeps them until somebody has more.`;
-    return `<p class="stat" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
+    return `<p class="stat"${key ? ` data-award="${key}"` : ''} data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
   }
 
   /* Dice, Roll Dice and End Turn. On a small screen they lie in a bar that never scrolls away. */
@@ -468,9 +468,9 @@
       </section>${inBar ? '' : turn}
       <section class="dash-stats" aria-label="Awards">
         ${award('route', 'Longest road', 'roads in a row', S.roadLength(state, ME), state.longestRoad.player, state.longestRoad.length, IT.LONGEST_ROAD_MIN,
-          'Your longest unbroken line of roads.')}
+          'Your longest unbroken line of roads.', {}, 'road')}
         ${award('link', 'Trade links', 'trade links', me.links, state.network.player, state.network.links, IT.NETWORK_MIN,
-          `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' })}
+          `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' }, 'network')}
       </section>
     </div>`);
   }
@@ -638,14 +638,94 @@
     IT.Audio.playEvents(events, { state, me: ME, action, freshLog });
   }
 
-  /* Short movements on the dashboard. The elements are new after every redraw, so there is
-   * nothing to clean up. */
-  function liven(events) {
-    const add = (q, look) => { const node = document.querySelector('.game-screen ' + q); if (node) node.classList.add(look); };
+  let lastSnap = null;
+  const fxTimers = new WeakMap();
+
+  function snapOf() {
+    const me = state.players[ME];
+    return {
+      seat: ME,
+      current: state.current,
+      phase: state.phase,
+      vp: S.score(state, ME).total,
+      hand: { ...me.hand },
+      roadAward: state.longestRoad.player,
+      netAward: state.network.player
+    };
+  }
+
+  /* Add an animation class and remove it when done so persistent elements can replay cleanly. */
+  function pulse(node, cls, ms, delay = null) {
+    if (!node) return;
+    clearTimeout(fxTimers.get(node));
+    if (delay !== null) node.style.setProperty('--d', delay + 'ms');
+    if (node.classList.contains(cls)) { node.classList.remove(cls); node.getBoundingClientRect(); }
+    node.classList.add(cls);
+    fxTimers.set(node, setTimeout(() => {
+      node.classList.remove(cls);
+      if (delay !== null) node.style.removeProperty('--d');
+    }, ms + (delay || 0)));
+  }
+
+  /* Tactile, tabletop-calm movements on the dashboard, turn pill and player plaques. */
+  function liven(events, prev) {
+    if (document.hidden) return;
+    const find = q => document.querySelector('.game-screen ' + q);
+    const sameSeat = prev && prev.seat === ME;
+    const me = state.players[ME];
+    const hasRoll = events.some(e => e.type === 'roll');
+    const wasRaidLoss = events.some(e => (e.type === 'steal' && e.victim === ME) || (e.type === 'discard' && e.player === ME));
+    const gainSeen = new Set();
+
     for (const e of events) {
-      if (e.type === 'roll') add('.dice', 'rolling');
-      const gains = e.type === 'gain' && e.player === ME ? e.gains : e.type === 'steal' && e.player === ME && e.res ? { [e.res]: 1 } : {};
-      for (const r in gains) if (gains[r]) add(`[data-res="${r}"]`, 'gained');
+      if (e.type === 'roll') {
+        pulse(find('.dice'), 'rolling', 700);
+        pulse(find('.rolled'), 'is-fresh', 720);
+      }
+      if (e.type === 'buyCard' && e.player === ME) {
+        pulse(find(`.dev-card[data-card="${e.card}"]`), 'is-new', 560);
+      }
+      if (e.type === 'gain' && e.player === ME) {
+        for (const r in e.gains) if (e.gains[r]) gainSeen.add(r);
+      }
+      if (e.type === 'steal' && e.player === ME && e.res) gainSeen.add(e.res);
+    }
+
+    if (sameSeat) {
+      for (const r of IT.RESOURCES) {
+        if (me.hand[r] > prev.hand[r]) gainSeen.add(r);
+      }
+      let spendIdx = 0;
+      for (const r of IT.RESOURCES) {
+        if (me.hand[r] < prev.hand[r]) {
+          const card = find(`[data-res="${r}"]`);
+          pulse(card, wasRaidLoss ? 'lost' : 'spent', 460, Math.min(spendIdx * 40, 140));
+          spendIdx++;
+        }
+      }
+      if (S.score(state, ME).total > prev.vp) {
+        pulse(find('.vp'), 'is-up', 520, hasRoll ? 360 : 60);
+      }
+      if (state.current !== prev.current && state.phase !== 'over') {
+        pulse(el('turn-pill'), 'is-turn-in', 420);
+        pulse(find('.plaque.is-active'), 'is-turn-in', 440);
+      }
+      if (state.longestRoad.player !== prev.roadAward && state.longestRoad.player !== null) {
+        pulse(find('.plaque-stats [data-award="road"]'), 'is-award-in', 680);
+        if (state.longestRoad.player === ME) pulse(find('.dash-stats [data-award="road"]'), 'is-award-in', 680);
+      }
+      if (state.network.player !== prev.netAward && state.network.player !== null) {
+        pulse(find('.plaque-stats [data-award="network"]'), 'is-award-in', 680);
+        if (state.network.player === ME) pulse(find('.dash-stats [data-award="network"]'), 'is-award-in', 680);
+      }
+    }
+
+    let gainIdx = 0;
+    const baseDelay = hasRoll ? 350 : 30;
+    for (const r of IT.RESOURCES) {
+      if (!gainSeen.has(r)) continue;
+      pulse(find(`[data-res="${r}"]`), 'gained', 580, baseDelay + Math.min(gainIdx * 65, 260));
+      gainIdx++;
     }
   }
 
@@ -665,6 +745,7 @@
   }
 
   function update(events, action) {
+    const prev = lastSnap;
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
@@ -675,11 +756,12 @@
     if (events.length || (action && action.type === 'cancelTrade')) {
       if (events.length) {
         IT.Render.animate(state, events);
-        liven(events);
+        liven(events, prev);
       }
       const freshLog = events.length ? tell(events) : [];
       playSounds(events, action, freshLog);
     }
+    lastSnap = snapOf();
     const offer = state.proposal;
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;
     IT.Dialogs.sync(state, events, action);
@@ -692,6 +774,7 @@
     ME = game.seat || 0;
     room = IT.Room.info();
     mode = cameFrom = warned = null;
+    lastSnap = null;
     lastEntry = state.log[state.log.length - 1] || null;
     task = lastAsked = '';
     el('toasts').replaceChildren();

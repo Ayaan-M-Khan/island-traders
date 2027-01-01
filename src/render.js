@@ -229,35 +229,79 @@
   /* Lend a node a class while its animation plays. A timer takes it back, which also works in a
    * hidden tab or when the animation never ran. */
   const timers = new WeakMap();
-  function lend(what, name, ms) {
+  function lend(what, name, ms, delay = 0) {
     const { node } = drawn.get(what) || {};
     if (!node) return;
     clearTimeout(timers.get(node));
+    node.style.setProperty('--d', delay + 'ms');
     if (node.classList.contains(name)) { node.classList.remove(name); node.getBoundingClientRect(); }   // start over
     node.classList.add(name);
-    timers.set(node, setTimeout(() => node.classList.remove(name), ms));
+    timers.set(node, setTimeout(() => {
+      node.classList.remove(name);
+      node.style.removeProperty('--d');
+    }, ms + delay));
   }
 
-  /* The raider slides to its new tile. Only the figure hops: its shadow stays on the ground. */
-  function glide() {
-    const spot = h => ({ transform: `translate(${topo.hexes[h].x}px, ${topo.hexes[h].y + RAIDER_Y}px)` });
-    const still = { transform: 'none' }, timing = { duration: 650, easing: 'ease-in-out' };
-    raider.node.animate([spot(raider.from), spot(raider.hex)], timing);
-    raider.node.querySelector('.ba-pop').animate([still, { transform: 'translateY(-26px)' }, still], timing);
+  /* Keep settle rings and floating resource pills in separate sub-groups so neither wipes the other. */
+  function fxGroup(name) {
+    let g = layer.floats.querySelector('.' + name);
+    if (!g) {
+      g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', name);
+      layer.floats.append(g);
+    }
+    return g;
   }
 
-  /* "+2" in the owner's colour rises from every building that was paid. */
+  /* Subtle expanding tabletop ring beneath a newly placed piece, landed raider, or paid token. */
+  function spawnRing(x, y, kind, r = 14, ms = 620, delay = 0) {
+    const g = fxGroup('fx-rings');
+    const ring = make(`<g class="fx-ring fx-${kind}" transform="${at(x, y)}" style="--d:${delay}ms"><circle class="fx-ring-outer" r="${r}"/>${kind === 'haven' ? `<circle class="fx-ring-inner" r="${Math.max(6, r - 5)}"/>` : ''}</g>`);
+    g.append(ring);
+    setTimeout(() => ring.remove(), ms + delay + 80);
+  }
+
+  /* The raider slides in a gentle arc to its new tile with a soft lean; its shadow glides below. */
+  let raiderTimer = 0;
+  function glide(destHex) {
+    const from = topo.hexes[raider.from], to = topo.hexes[raider.hex];
+    if (!from || !to) return;
+    const dx = to.x - from.x;
+    const lean = Math.max(-7, Math.min(7, dx * 0.04));
+    const timing = { duration: 640, easing: 'cubic-bezier(.42, 0, .2, 1)' };
+    raider.node.animate([
+      { transform: `translate(${from.x}px, ${from.y + RAIDER_Y}px)` },
+      { transform: `translate(${to.x}px, ${to.y + RAIDER_Y}px)` }
+    ], timing);
+    raider.node.querySelector('.ba-pop').animate([
+      { transform: 'translateY(0) rotate(0deg) scale(1, 1)', offset: 0 },
+      { transform: `translateY(-28px) rotate(${lean.toFixed(1)}deg) scale(1.03, .98)`, offset: 0.48 },
+      { transform: 'translateY(0) rotate(0deg) scale(1.07, .92)', offset: 0.88 },
+      { transform: 'translateY(-3px) rotate(0deg) scale(.98, 1.02)', offset: 0.95 },
+      { transform: 'translateY(0) rotate(0deg) scale(1, 1)', offset: 1 }
+    ], timing);
+    clearTimeout(raiderTimer);
+    raiderTimer = setTimeout(() => {
+      if (document.hidden || raider.hex !== destHex) return;
+      spawnRing(to.x, to.y + RAIDER_Y + 13, 'raider', 15, 520);
+      lend('tokens' + destHex, 'is-raided-hit', 460);
+    }, 560);
+  }
+
+  /* "+2" in the owner's colour rises calmly from every building that was paid, gently staggered. */
   let gainTimer = 0;
-  function showGains(paid) {
-    layer.floats.innerHTML = paid.map(({ player, vertex, res, n }, i) => {
+  function showGains(paid, calm) {
+    const box = fxGroup('fx-gains');
+    box.innerHTML = paid.map(({ player, vertex, res, n }, i) => {
       const { x, y } = topo.vertices[vertex], { color, ink } = IT.SEATS[player];
       const below = paid.slice(0, i).filter(p => p.vertex === vertex).length;      // two tiles may pay one building
-      return `<g transform="${at(x, y - (n > 1 ? 40 : 30))}"><g class="gain"><g transform="translate(0 ${-28 * below})">` +
+      const delay = calm ? 0 : 350 + Math.min(i * 70, 320);
+      return `<g transform="${at(x, y - (n > 1 ? 40 : 30))}"><g class="gain" style="--d:${delay}ms"><g transform="translate(0 ${-28 * below})">` +
         `<rect x="-26" y="-13.5" width="52" height="27" rx="13.5" fill="#12333a"/><rect x="-24" y="-11.5" width="48" height="23" rx="11.5" fill="${color}" stroke="#fffdf7" stroke-width="1.6"/>` +
         `<circle cx="-12" r="10" fill="#fff6dd"/><use href="#i-${res}" x="-20" y="-8" width="16" height="16"/><text x="10" y="5.5" fill="${ink}">+${n}</text></g></g></g>`;
     }).join('');
     clearTimeout(gainTimer);
-    gainTimer = setTimeout(() => layer.floats.replaceChildren(), 2000);
+    gainTimer = setTimeout(() => box.replaceChildren(), calm ? 2000 : 2400);
   }
 
   /* ---- 6. Public functions ----------------------------------------------------------------------------- */
@@ -279,6 +323,8 @@
 
   /* A new island: draw the tiles and clear everything that stood on the old ones. */
   function newBoard(state) {
+    clearTimeout(gainTimer);
+    clearTimeout(raiderTimer);
     for (const name of LAYERS) layer[name].replaceChildren();
     drawn.clear();
     picks = [];
@@ -304,11 +350,23 @@
     if (document.hidden) return;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const e of events) {
-      if (e.type === 'build' && !calm) lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', 600);
-      if (e.type === 'raider' && !calm) glide();
+      if (e.type === 'build' && !calm) {
+        lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', e.piece === 'haven' ? 700 : 580);
+        if (e.piece === 'outpost' || e.piece === 'haven') {
+          const { x, y } = topo.vertices[e.vertex];
+          spawnRing(x, y + (e.piece === 'haven' ? 10 : 9), e.piece === 'haven' ? 'haven' : 'dust', e.piece === 'haven' ? 16 : 12, e.piece === 'haven' ? 680 : 500, e.piece === 'haven' ? 110 : 120);
+        }
+      }
+      if (e.type === 'raider' && !calm) glide(e.hex);
       if (e.type === 'produce') {
-        for (const h of e.hexes) lend('tokens' + h, 'is-rolled', 1700);
-        showGains(e.paid);
+        e.hexes.forEach((h, i) => {
+          const delay = calm ? 0 : i * 65;
+          lend('tokens' + h, 'is-rolled', 1550, delay);
+          if (!calm && topo.hexes[h]) {
+            spawnRing(topo.hexes[h].x, topo.hexes[h].y + 18, 'pay', 17, 680, 320 + delay);
+          }
+        });
+        showGains(e.paid, calm);
       }
     }
   }
