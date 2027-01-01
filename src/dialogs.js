@@ -293,7 +293,7 @@
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : begun() ? way('new', svg('plus'), 'New Game', against, 'clay') : way('new', svg('play'), 'Play Solo', against, 'jungle')}${
         room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends and a room code', 'deep2')}</div>
-      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
+      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${IT.Device.offer()}</div></div>`;
   }
 
   function settings() {
@@ -568,6 +568,7 @@
     settings: () => show('settings'),
     rules: () => show('rules'),
     online: () => show('online'),
+    install: () => IT.Device.install(),
     menu() { drop(top()); show('menu'); },
     jump(id) {
       const chapter = document.getElementById('rules-' + id);
@@ -741,7 +742,7 @@
     draft = top().draft;
     morph(box, fresh);
     if (!inside || box.contains(document.activeElement)) return;
-    ['[data-home]', '.step-num[tabindex]', 'h2'].map(home => box.querySelector(home)).find(Boolean).focus();
+    ['[data-home]', '.step-num[tabindex]', 'h2', '.btn'].map(home => box.querySelector(home)).find(Boolean).focus();
   }
 
   /* Called after every move, and when another game has been opened. `action` is the move. */

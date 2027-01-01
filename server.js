@@ -31,7 +31,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 /* Nothing else can be fetched, whatever the address says. */
-const PUBLIC = ['index.html', 'styles.css', 'src', 'vendor'];
+const PUBLIC = ['index.html', 'styles.css', 'src', 'vendor', 'icons', 'manifest.webmanifest', 'sw.js'];
 
 const LIMITS = {
   beat: 4000,               // milliseconds between two beats
@@ -50,7 +50,8 @@ const LIMITS = {
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon'
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json'
 };
 
 const loaded = new Map();   // file -> { tag, plain, packed }
@@ -72,6 +73,7 @@ async function sendFile(req, res, name) {
   if (!PUBLIC.includes(parts[0]) || !parts.every(p => /^\w[\w.-]*$/.test(p))) throw problem(404);
   const { tag, plain, packed } = await load(path.join(__dirname, ...parts)).catch(() => { throw problem(404); });
   const gzip = /\bgzip\b/.test(req.headers['accept-encoding']), body = gzip ? packed : plain;
+  // "no-cache" means: keep it, but ask each time whether it is still the same. sw.js depends on that.
   const headers = {
     'Content-Type': TYPES[path.extname(parts[parts.length - 1])] || 'text/plain; charset=utf-8',
     'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff'
@@ -295,4 +297,4 @@ if (require.main === module) {
   if (process.argv.includes('--build')) build(); else start(choosePort(process.argv, process.env));
 }
 
-module.exports = { create, choosePort };
+module.exports = { create, choosePort, PUBLIC };

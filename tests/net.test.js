@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { create, choosePort } = require('../server.js');
+const { create, choosePort, PUBLIC } = require('../server.js');
 
 const ROOT = path.join(__dirname, '..');
 const SHORT = { beat: 400, quiet: 2400 };                      // for the server
@@ -120,9 +120,26 @@ describe('the server', { concurrency: true }, () => {
     assert.equal(head.body.length, 0);
   });
 
+  it('hands out what makes an app of it, and no browser may keep that without asking', async () => {
+    const server = await serve(create()), manifest = await raw(server, '/manifest.webmanifest'), worker = await raw(server, '/sw.js');
+    assert.deepEqual([manifest.status, manifest.headers['content-type']], [200, 'application/manifest+json']);
+    assert.deepEqual([worker.status, worker.headers['content-type']], [200, 'text/javascript; charset=utf-8']);
+    for (const { headers } of [manifest, worker, await raw(server, '/')]) {
+      assert.equal(headers['cache-control'], 'no-cache');
+      assert.match(headers.etag, /^"\d+-\d+"$/);
+    }
+    const { icons, start_url: start, scope, id } = JSON.parse(manifest.body);
+    for (const address of [start, scope, id, ...icons.map(icon => icon.src)]) assert.doesNotMatch(address, /^\/|:/, 'the page may live in a folder');
+    for (const { src, sizes, type } of icons) {
+      const { status, headers, body } = await raw(server, '/' + src);
+      assert.deepEqual([status, headers['content-type']], [200, type], src);
+      assert.equal(`${body.readUInt32BE(16)}x${body.readUInt32BE(20)}`, sizes, src);      // where a PNG says how big it is
+    }
+  });
+
   it('hands out nothing else', async () => {
     const server = await serve(create());
-    for (const address of ['/server.js', '/package.json', '/README.md', '/metadata.json', '/.gitignore', '/.git/config', '/tests/net.test.js', '/src', '/src/', '/src/nothing.js',
+    for (const address of ['/server.js', '/package.json', '/README.md', '/metadata.json', '/.gitignore', '/.git/config', '/tests/net.test.js', '/src', '/src/', '/src/nothing.js', '/icons', '/icons/', '/icons/nothing.png', '/docs/mockups/1-main-board.jpg', '/AGENTS.md', '/package-lock.json',
       '/src/../server.js', '/src/%2e%2e/server.js', '/src/%2e%2e%2fserver.js', '/src/..%5cserver.js', '/%2e%2e/%2e%2e/etc/passwd', '/../../../../etc/passwd', '//etc/passwd', '/src/.%00', '/src/main.js%00.html', '/src/.env']) {
       assert.equal((await raw(server, address)).status, 404, address);
     }
@@ -256,11 +273,12 @@ describe('the server', { concurrency: true }, () => {
   it('can be built into a folder of its own', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'island-'));
     after(() => fs.rmSync(copy, { recursive: true, force: true }));
-    for (const name of ['index.html', 'styles.css', 'src', 'vendor', 'server.js']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+    for (const name of [...PUBLIC, 'server.js']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
     execFileSync(process.execPath, ['server.js', '--build'], { cwd: copy, stdio: 'pipe' });
     const server = await serve(require(path.join(copy, 'dist', 'server.js')).create());
     const page = (await raw(server, '/')).body.toString();
-    for (const [, file] of page.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css))"/g)) assert.equal((await raw(server, '/' + file)).status, 200, file);
+    for (const [, file] of page.matchAll(/(?:src|href)="([\w./-]+\.\w+)"/g)) assert.equal((await raw(server, '/' + file)).status, 200, file);
+    for (const file of ['manifest.webmanifest', 'sw.js']) assert.equal((await raw(server, '/' + file)).status, 200, file);
     assert.equal((await raw(server, '/rooms/health')).body.toString(), '{"relay":"island-traders"}');
   });
 

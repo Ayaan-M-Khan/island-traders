@@ -680,6 +680,7 @@
     IT.Dialogs.sync(state, events, action);
     follow(places);
     ask();
+    IT.Device.watch();
   }
 
   function newBoard() {
