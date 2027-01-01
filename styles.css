@@ -250,6 +250,10 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .many .plaque-stats { margin-top: 1px; }
   .many .plaque-name { line-height: 18px; }
 }
+@container board (min-width: 700px) and (max-height: 600px) {
+  .board-panel:has(.many) .prompt p { display: none; }
+  .plaques.many { top: 124px; }
+}
 @container board (max-width: 699px) {
   .plaques.many { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .board-panel:has(.many) .board-map { top: 158px; height: calc(100% - 224px); }
@@ -1128,7 +1132,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dock .turn-row .btn { grid-row: 1 / 3; padding: 4px; font-size: 16px; gap: 6px; }
   .dock .turn-row .icon { width: 21px; height: 21px; }
 }
-@media (max-width: 399px) and (min-height: 521px) { .brand-name { display: none; } }
+@media (max-width: 399px) and (min-height: 521px) { .brand-name { display: none; } .prompt:has(.turn-clock) h2 { padding-left: 0; } }
 @media (max-width: 359px) { .dock .dash-turn { grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; } .dock .dash-turn .rolled { font-size: 11px; } .plaque .marks .icon { width: 13px; height: 13px; } .plaque .marks { gap: 0; right: 3px; } .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
 /* Where a phone is tall, everything gets a little larger. */
 @media (max-width: 999px) and (min-height: 740px) {
@@ -1180,7 +1184,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque-name, .plaque-name.long { font-size: 11.5px; }
   .plaque-name > span:first-child { text-overflow: clip; }
   .plaque-points { font-size: 16px; }
-  .plaque-stats .icon { width: 11px; height: 11px; }
+  .plaque-stats .icon { display: none; }
+  .plaque-stats li { color: var(--ink-soft); font-weight: 600; }
 }
 @container chip (min-width: 84px) { .plaque .plaque-points .icon { display: block; width: 14px; height: 14px; } }
 @container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } .plaque:has(.marks > *) .plaque-stats { padding-right: 38px; } .plaque:has(.marks > *) .plaque-stats li:last-child { display: none; } }
@@ -1208,6 +1213,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .board-map { inset: 4px 2px; width: calc(100% - 4px); height: calc(100% - 8px); }
   .prompt { grid-area: say; align-self: center; padding: 4px var(--right) 0 8px; }
   .prompt::before { display: none; }
+  #prompt-clock { top: 8px; right: calc(100% + 8px); }          /* over the sea, for the words need all the room here */
+  .prompt:has(.turn-clock) h2 { padding: 0; }
   .prompt h2 { display: grid; align-content: center; min-height: 38px; font-size: 16px; line-height: 19px; white-space: normal; text-shadow: none; }
   .log-strip { display: none; }
   .dashboard { align-self: end; border-radius: 0; background: none; box-shadow: none; }
