@@ -218,7 +218,7 @@
   function setHTML(box, html) {
     if (drawn.get(box) === html) return;
     const active = box.contains(document.activeElement) ? document.activeElement : null;
-    const command = active && active.dataset.do;
+    const command = active && active.dataset.do, explained = active && tipOwner === active;
     const row = box.querySelector('.dev-row'), left = row ? row.scrollLeft : 0;
     box.innerHTML = html;
     drawn.set(box, html);
@@ -226,7 +226,8 @@
     if (again) again.scrollLeft = left;
     if (!active) return;
     const same = command && box.querySelector(`[data-do="${command}"]`);
-    if (same) same.focus({ preventScroll: true }); else strayed = true;
+    if (!same) strayed = true; else quietly(() => same.focus({ preventScroll: true }));
+    if (same && explained) showTip(same);
   }
 
   /* Attributes shared by every button: its command, whether it is available, and its tooltip.
@@ -480,12 +481,8 @@
   const small = matchMedia('(max-width: 723px), (max-width: 999px) and (max-height: 800px)');
 
   /* Put the focus somewhere without opening a tooltip there. Only the keyboard makes the page follow. */
-  function focusOn(node) {
-    if (!node) return;
-    muted = true;
-    node.focus({ preventScroll: !keyboard });
-    muted = false;
-  }
+  const focusOn = node => node && quietly(() => node.focus({ preventScroll: !keyboard }));
+  function quietly(move) { muted = true; move(); muted = false; }
 
   /* Back from the map: to the button that led there. Otherwise to what comes next. */
   function focusDashboard() {
@@ -527,7 +524,7 @@
 
   let tipOwner = null, tipTimer = null;
   let muted = false;                  // while the page itself moves the focus
-  let pressed = null;                 // the button just clicked. Its tooltip has been read
+  let pressed = null;                 // the last click, { command, x, y }. That tooltip has been read
 
   function showTip(owner) {
     const tip = el('float-tip'), parts = owner.dataset.tip.split('|');
@@ -549,8 +546,9 @@
     const ownerOf = target => target.closest && target.closest('[data-tip]');
     document.addEventListener('pointerover', e => {
       if (e.pointerType === 'touch') return;
-      const owner = ownerOf(e.target), command = owner && owner.dataset.do;
-      if (pressed && command === pressed) return;       // the same button, drawn anew under the pointer
+      const owner = ownerOf(e.target);
+      // After a click the button is drawn anew under the pointer. That does not count as pointing at it.
+      if (pressed && (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 2 || (owner && owner.dataset.do === pressed.command))) return;
       pressed = null;
       if (owner && owner !== tipOwner) showTip(owner); else if (!owner && tipOwner) hideTip();
     });
@@ -713,18 +711,32 @@
     run(command);
   }
 
-  /* One press is one press, however long the key is held and wherever the focus has gone since. */
+  const ignore = e => { e.stopPropagation(); e.preventDefault(); };
+
+  /* One press is one press, however long the key is held. And a double press is one as well if the first
+   * has moved the focus on, since the second was not meant for what is there now. */
+  let entered = null;
   function onAnyKey(e) {
-    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) keyboard = true;
-    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('button, [role="button"]')) e.preventDefault();
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    keyboard = true;
+    const button = ['Enter', ' '].includes(e.key) && e.target.closest('button, [role="button"]'), before = entered;
+    entered = button ? { button, command: button.dataset.do, key: e.key, time: e.timeStamp } : null;
+    if (!button) return;
+    const quick = before && before.key === e.key && e.timeStamp - before.time < 350;
+    const elsewhere = before && before.button !== button && (!button.dataset.do || before.command !== button.dataset.do);
+    if (e.repeat || (quick && elsewhere)) ignore(e);
   }
 
-  /* A double click is one click. Its second half would hit whatever the first has put there. */
+  /* A double click, or a double tap, is one click. Its second half would hit whatever the first has put
+   * there, such as the edge of a dialog. Only the buttons that count may be clicked as fast as one likes. */
   let clicked = null;
   function onAnyClick(e) {
+    if (!e.detail) return;            // it came from the keyboard
     const before = clicked;
-    clicked = { x: e.clientX, y: e.clientY };
-    if (e.detail > 1 && before && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) { e.stopPropagation(); e.preventDefault(); }
+    clicked = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+    if (!before || e.target.closest('[data-do^="step:"]')) return;
+    const quick = e.detail > 1 || clicked.time - before.time < 350;
+    if (quick && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) ignore(e);
   }
 
   function init(controller) {
@@ -735,12 +747,12 @@
     IT.Dialogs.init(game);
     el('brand-mark').innerHTML = '<use href="#ba-hex" fill="#4fa6c6"/><path d="M-44 25C-26 12 28 12 44 25L0 52z" fill="#f2dfae"/>' +
       '<use href="#ba-palm" transform="translate(-5 27)scale(1.75)"/><use href="#ba-rim"/>';
-    screen.addEventListener('click', onAnyClick, true);
     screen.addEventListener('click', e => {
       const target = e.target.closest('[data-do]');
       if (!target) return;
-      pressed = target.dataset.do;
-      run(pressed);
+      const command = target.dataset.do;
+      pressed = e.detail ? { command, x: e.clientX, y: e.clientY } : null;
+      run(command);
     });
     /* A mouse wheel turns down, but the cards lie side by side. */
     screen.addEventListener('wheel', e => {
@@ -751,6 +763,7 @@
     }, { passive: false });
     addEventListener('pointerdown', () => { keyboard = false; }, true);
     document.addEventListener('keydown', onAnyKey, true);
+    document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);
     small.addEventListener('change', () => { if (state) update([]); });
     wireTips();
