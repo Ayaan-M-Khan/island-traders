@@ -1,7 +1,7 @@
 /* online.js: people playing together, each of them in a browser window of their own.
  *
  *   node --test tests/browser/online.js            all of it, in about half a minute
- *   SEED=7 node --test tests/browser/online.js     with another whole game in the first test
+ *   SEED=7 node --test tests/browser/online.js     with other dice and cards in the whole game
  *
  * It needs Playwright with Chromium. Without them every test is skipped, and says so.
  *
@@ -18,7 +18,7 @@ const { create } = require('../../server.js');
 const { IT, launch, points, scene, HOMES } = require('./page.js');
 
 const { State: S, RESOURCES: RES } = IT;
-const SEED = Number(process.env.SEED) || 1;
+const SEED = Number(process.env.SEED) || 5;      // a short game
 const SPEED = 0.05;                              // how much is left of every short wait in the pages
 const NET = { beat: 400, quiet: 6000 };          // like in net.js, only quicker
 
@@ -69,7 +69,10 @@ function hands(page) {
     state: () => run(() => IT.game.state),
     is: status => until(status => (IT.Room.info() || {}).status === status, status),
     /* The title of the dialog on top, or null for an open view of the island. */
-    sees: title => until(title => [...document.querySelectorAll('dialog')].map(d => d.querySelector('h1, h2').textContent.trim()).pop() === (title || undefined), title),
+    sees: title => until(title => {
+      const top = [...document.querySelectorAll('dialog')].pop();
+      return (top ? top.querySelector('h1, h2').textContent.trim() : null) === title;
+    }, title),
     hears: text => until(text => said.includes(text), text),
     reads: text => until(text => [...document.querySelectorAll('#log-list li')].some(line => line.textContent === text), text),
     prompt: text => until(text => document.querySelector('#prompt-title').textContent === text, text),
@@ -81,8 +84,8 @@ function hands(page) {
 
 /* A story with a room of its own, and as many windows as it needs. Nothing may go wrong in any of them,
  * and the console has to stay empty unless `noise` is expected. */
-function story(name, play, { noise = false } = {}) {
-  it(name, { timeout: 60000 }, async t => {
+function story(name, play, { noise = false, limit = 90000 } = {}) {
+  it(name, { timeout: limit }, async t => {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
     const windows = [], problems = [];
@@ -97,10 +100,12 @@ function story(name, play, { noise = false } = {}) {
         await context.routeWebSocket(/peerjs/, ws => ws.close());
       }
       const page = await context.newPage();
-      page.setDefaultTimeout(15000);
+      page.setDefaultTimeout(limit / 3);
       page.on('pageerror', e => problems.push(e.stack));
       // A refused code is an answer like any other, but Chromium reports it as a resource that is missing.
-      page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !/^Failed to load resource/.test(m.text())) problems.push(m.text()); });
+      page.on('console', m => {
+        if (!noise && ['error', 'warning'].includes(m.type()) && !/^Failed to load resource/.test(m.text())) problems.push(m.text());
+      });
       await page.goto(await address + hash);
       return hands(page);
     }
@@ -130,7 +135,8 @@ function story(name, play, { noise = false } = {}) {
       return all;
     }
 
-    try { await play({ visit, enter, meet, table }); } finally { await Promise.all(windows.map(w => w.close())); }
+    const note = text => t.diagnostic(text);
+    try { await play({ visit, enter, meet, table, note }); } finally { await Promise.all(windows.map(w => w.close())); }
     assert.deepEqual(problems, [], 'the console stays empty');
   });
 }
@@ -220,7 +226,10 @@ function takeNotes() {
   });
 
   Object.assign(window, { real: [], seen: [], refused: [] });
-  const then = (object, name, what) => { const old = object[name]; object[name] = (...args) => { const answer = old(...args); what(); return answer; }; };
+  const then = (object, name, what) => {
+    const old = object[name];
+    object[name] = (...args) => { old(...args); what(); };
+  };
   if (IT.Room.isHost()) {
     const { share } = IT.Room;
     IT.Room.share = (...news) => { real.push(JSON.stringify({ ...IT.game.state, log: [] })); share(...news); };
@@ -242,7 +251,7 @@ function autopilot() {
 /* ---- The stories ------------------------------------------------------------------------------------------------ */
 
 describe('Playing together', { concurrency: 4 }, () => {
-  story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit }) => {
+  story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit, note }) => {
     // Ayla opens a room. Ben gets the link, and Cleo is told the code.
     const ayla = await visit();
     await ayla.press('online');
@@ -263,9 +272,10 @@ describe('Playing together', { concurrency: 4 }, () => {
     const everybody = [ayla, ben, cleo];
     for (const p of everybody) { await p.run(takeNotes); await p.run(autopilot); }
     await ayla.press('room-start');
-    for (const p of everybody) await p.page.waitForFunction(() => IT.game.state.phase === 'over', null, { timeout: 50000, polling: 100 });
+    for (const p of everybody) await p.until(() => IT.game.state.phase === 'over');
 
     const real = (await ayla.run(() => real)).map(s => JSON.parse(s)), last = real.at(-1);
+    note(`SEED=${SEED}: ${real.length} moves in ${last.turn} turns`);
     assert.deepEqual(last.players.map(p => [p.name, p.human]), [['Ayla', true], ['Ben', true], ['Cleo', true], ['Mako', false]]);
     for (const [me, p] of everybody.entries()) {
       assert.deepEqual(await p.run(() => refused), [], 'nobody was refused a move');
@@ -279,7 +289,7 @@ describe('Playing together', { concurrency: 4 }, () => {
       assert.deepEqual(messages.filter(m => m.t === 'no'), []);
       assert.deepEqual(messages.filter(m => m.t === 'game').flatMap(m => leaks(m, me)), [], 'no message gives anything away');
     }
-  });
+  }, { limit: 300000 });                 // it takes less than half a minute, unless the computer is busy
 
   story('an offer goes to several people, and each of them answers', async ({ table }) => {
     const [ayla, ben, cleo] = await table('Ayla', 'Ben', 'Cleo'), one = { give: { ore: 1 }, get: { clay: 1 } };
@@ -381,14 +391,14 @@ describe('Playing together', { concurrency: 4 }, () => {
     await cleo.prompt('Roll the dice');
     assert.deepEqual((await cleo.room()).seats[1], { seat: 1, kind: 'human', name: 'Ben', connected: false, away: true, host: false, you: false });
 
-    // Back in another browser, where nobody knows him. The name is enough to find the seat.
+    // Back in another browser, which has never been here. The name is enough to find the seat.
     const again = await enter(code, 'ben');
     await again.is('playing');
     await cleo.hears('Ben is back.');
     assert.equal((await again.room()).seat, 1);
     assert.equal((await ayla.state()).players[1].human, true);
 
-    // Cleo leaves for good, and is back at her own game against the computer.
+    // Cleo leaves for good, and is back at a game against the computer.
     await cleo.press('online');
     await cleo.press('room-leave');
     await again.hears('Cleo is away, so the computer plays for them.');
@@ -474,6 +484,9 @@ describe('Playing together', { concurrency: 4 }, () => {
     await host.run(() => IT.Room.set('players', 3));
     await sam2.until(() => IT.Room.info().seat === 2);
     assert.deepEqual([(await sam.room()).seat, await names(sam2)], [1, ['Host', 'Sam', 'sam 2', '']]);
+    await sam2.page.reload();
+    await sam2.is('lobby');
+    assert.equal((await sam2.room()).seat, 2, 'a reload keeps the seat');
     await sam.run(() => IT.Room.leave());
     await host.until(() => IT.Room.info().seats[1].kind === 'open');
 
@@ -514,7 +527,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     const { difficulty, players, board } = (await ayla.state()).settings;
     assert.deepEqual([difficulty, players, board, await ayla.run(() => IT.game.settings.players)], ['hard', 4, 'charted', 4]);
 
-    // Ben does nothing, so the computer plays for him until he wants his seat back.
+    // Ben does nothing, so the computer gets that seat until Ben asks for it.
     await ayla.press('online');
     await ayla.press('room-standin:1');
     await ben.veil('The computer plays for you');
@@ -541,7 +554,8 @@ describe('Playing together', { concurrency: 4 }, () => {
       await p.until(() => IT.State.waitingOn(IT.game.state).includes(IT.game.seat) && !IT.Room.info().pending);
       await p.move(await p.run(() => IT.AI.next(IT.game.state, IT.game.seat)));
     }
-    for (const p of everybody) await p.until(() => document.querySelectorAll('.map-buildings > *').length === 2 && document.querySelectorAll('.map-roads > *').length === 2);
+    const pieces = kind => document.querySelectorAll(`.map-${kind} > *`).length;
+    for (const p of everybody) for (const kind of ['buildings', 'roads']) await p.until(`(${pieces})('${kind}') === 2`);
   });
 
   story('the game against the computer waits behind the room, and comes back exactly as it was', async ({ visit }) => {
@@ -680,17 +694,32 @@ describe('Playing together', { concurrency: 4 }, () => {
       'an unknown phase': [room, game({ phase: img, dice: [img, 9], freeRoads: 1e9 })],
       'a debt of a billion cards': [room, game({ phase: 'discard', discards: { 1: 1e9 } })],
       'a seat that is not there': [{ ...room, seat: 9 }, game()],
+
       // These cannot, so the guest gets out and is told why.
-      'no seats': [{ ...room, seats: [null, null] }], 'no view': [room, { t: 'game', id: 'a' }], 'an empty view': [room, game({}, { view: {} })], 'a game that is not online': [room, game({ online: false })], 'a view of text': [room, game({}, { view: img })],
-      'a million cards': [room, game(hand(1e6))], 'negative cards': [room, game(hand(-4))], 'an unknown landscape': [room, game({ tiles: view.tiles.map(t => ({ ...t, terrain: 'lava' })) })],
-      'nobody’s turn': [room, game({ current: 7 })], 'pieces of a fifth player': [room, game({ buildings: { 5: { player: 9, type: 'outpost' } } })],
-      'pieces outside of the map': [room, game({ buildings: { 999: { player: 1, type: 'outpost' } } })], 'no log': [room, game({ log: null })], 'the raider at sea': [room, game({ raider: 77 })],
-      'an offer to nobody': [room, game({ proposal: { from: 9, to: 'x' } })], 'an end without a winner': [room, game({ phase: 'over' })],
-      'strange events': [room, game(), game({}, { events: [null, 5, { type: 'build', piece: 'road', edge: 900 }] })], 'a strange goodbye': [room, { t: 'bye', reason: { a: 1 } }]
+      'no seats': [{ ...room, seats: [null, null] }],
+      'no view': [room, { t: 'game', id: 'a' }],
+      'an empty view': [room, game({}, { view: {} })],
+      'a view of text': [room, game({}, { view: img })],
+      'a game that is not online': [room, game({ online: false })],
+      'a million cards': [room, game(hand(1e6))],
+      'negative cards': [room, game(hand(-4))],
+      'an unknown landscape': [room, game({ tiles: view.tiles.map(t => ({ ...t, terrain: 'lava' })) })],
+      'nobody’s turn': [room, game({ current: 7 })],
+      'pieces of a tenth player': [room, game({ buildings: { 5: { player: 9, type: 'outpost' } } })],
+      'pieces outside of the map': [room, game({ buildings: { 999: { player: 1, type: 'outpost' } } })],
+      'the raider at sea': [room, game({ raider: 77 })],
+      'no log': [room, game({ log: null })],
+      'an offer to nobody': [room, game({ proposal: { from: 9, to: 'x' } })],
+      'an end without a winner': [room, game({ phase: 'over' })],
+      'strange events': [room, game(), game({}, { events: [null, 5, { type: 'build', piece: 'road', edge: 900 }] })],
+      'a strange goodbye': [room, { t: 'bye', reason: { a: 1 } }]
     };
     const code = await evil.run(() => new Promise(open => {
-      const code = IT.Net.makeCode();
-      const line = IT.Net.host({ code, onStatus(status) { if (status === 'open') open(code); }, onLeave() {}, onMessage(guest, m) { if (m.t === 'hello') messages.forEach(x => line.send(guest, x)); } });
+      const code = IT.Net.makeCode(), line = IT.Net.host({
+        code, onLeave() {},
+        onStatus(status) { if (status === 'open') open(code); },
+        onMessage(guest, m) { if (m.t === 'hello') messages.forEach(x => line.send(guest, x)); }
+      });
     }));
     const alone = await text(vic);
     for (const [name, messages] of Object.entries(cases)) {

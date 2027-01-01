@@ -484,8 +484,8 @@
 
   function save() {
     if (isHost()) {
-      const { code, id, started, settings } = room;
-      keep({ role: 'host', code, link: invite(), id, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
+      const { code, id, started, settings } = room, seats = room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away }));
+      keep({ role: 'host', code, link: invite(), id, settings, state: started ? game.state : null, seats });
     } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token, at: Date.now() });
   }
 
