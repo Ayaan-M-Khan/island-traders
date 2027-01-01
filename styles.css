@@ -1119,6 +1119,7 @@ fieldset:disabled .choices { opacity: .6; }
 .result .dialog-body { padding: 0; }
 .result .dialog-foot { padding: 16px 40px 22px; border-top-color: rgba(255, 255, 255, .16); }
 .result .dialog-foot .btn { min-width: 152px; }
+.result .progress { color: #e6efe9; }
 @media (max-width: 600px) {
   .result { width: calc(100vw - 16px); }
   .result .dialog-foot { padding: 12px 16px 16px; }

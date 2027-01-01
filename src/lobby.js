@@ -86,8 +86,8 @@
     body(harbor(room.role === 'host' && room.status === 'failed' ? '' : room.code, room.seats.length ? inUse(room) : berths(true)),
       `<div class="room-wait">${text}</div>`) + foot(...buttons);
 
-  const opening = room => pause(room, room.role === 'host' ? 'Opening your room' : `Joining room ${escape(room.code)}`,
-    `<p>${room.role === 'host' ? 'One moment. Then you can share the code above.' : 'One moment. Looking for the room.'}</p>
+  const opening = room => pause(room, room.role !== 'host' ? `Joining room ${escape(room.code)}` : room.error ? 'Connection lost' : 'Opening your room',
+    `<p>${room.role !== 'host' ? 'One moment. Looking for the room.' : escape(room.error) || 'One moment. Then you can share the code above.'}</p>
       <p class="slow">This takes longer than usual. Is your internet connection working?</p>`, button('room-leave', 'Cancel', 'quiet'));
 
   const underway = () => !!IT.game.state.online;      // a game is on the table, and not only a room
@@ -164,7 +164,8 @@
 
     return head('online', `Room ${escape(room.code)}`).replace('<h2 ', '<h2 tabindex="-1" ') + body(
       harbor(room.code, room.seats),
-      away ? `<p class="room-notice">The computer is playing for you, because you were away.</p>` : '',
+      away ? '<p class="room-notice">The computer is playing for you, because you were away.</p>'
+        : room.error ? `<p class="room-notice">${escape(room.error)} Until then nobody new can join.</p>` : '',
       `<div class="room-cols">${people('Who is playing', room.seats.map(s => seat(s, about(s), relieve(s))))}
         <section><h3>The room</h3>${share(room)}<p class="room-note">${hosting ? KEEP_OPEN
           : 'If you leave, the computer plays on for you. The same code and name bring you back.'}${
@@ -237,6 +238,8 @@
       const alone = !room || room.role === 'guest' || (room.status !== 'playing' && !room.seats.some(s => isPerson(s) && !s.you));
       if (!alone && !d.sure) { d.sure = true; return repaint(); }
       d.sure = false;
+      // Whoever was inside and goes is done with this code. An attempt that was cancelled can be made again.
+      if (room && room.status !== 'opening') Object.assign(d, { invite: '', code: '' });
       IT.Room.leave();
     }
   };
@@ -306,6 +309,11 @@
         name: IT.Room.savedName(), invite: room ? '' : IT.Room.invite(), code: outside(room) && room ? room.code : '', error: '', said: '',
         scene: IT.Scenes.harbor(), typing: matchMedia('(hover: hover)').matches      // a phone would cover the page with its keyboard
       };
+    },
+    /* Somebody followed a link while the dialog was open. */
+    again() {
+      const code = info() ? '' : IT.Room.invite();
+      if (code) { Object.assign(own().draft, { invite: code, error: '' }); repaint(); }
     },
     /* A failed attempt is over when its message has been read. */
     dismissed() { const room = info(); if (room && outside(room)) IT.Room.leave(); }

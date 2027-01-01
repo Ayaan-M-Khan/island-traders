@@ -20,7 +20,7 @@
 
   const S = IT.State, { help } = IT.Rules, { svg } = IT.Icons, { card } = IT.CardArt, RES = IT.RESOURCES;
   const RESULT_DELAY = 900;             // milliseconds, so that the winning move is seen first
-  const OFFER_SECONDS = 30;             // online, this is how long an offer waits. See main.js
+  const OFFER_SECONDS = ((IT.Room.times || {}).offer || 30000) / 1000;      // online, an offer waits this long
   const PATIENCE = 8000;                // milliseconds a guest waits for the host to confirm a move
 
   let game = null, state = null, root = null;
@@ -45,8 +45,9 @@
   const me = () => state.players[game.seat], rivals = () => state.players.filter(p => !mine(p.id));
   const host = () => nameOf(0);
   const visiting = () => !!state.online && IT.Room.isGuest();       // the real game is somebody else's
-  /* Is there a game to lose? Not before somebody has landed. */
-  const begun = () => state.phase !== 'over' && (!!state.online || Object.keys(state.buildings).length > 0);
+  /* Is there a game to lose? Not before somebody has done something. */
+  const begun = () => state.phase !== 'over' &&
+    (!!state.online || !!state.dice || (state.settings.opening !== 'quick' && Object.keys(state.buildings).length > 0));
 
   const off = yes => (yes ? ' aria-disabled="true"' : '');
   const button = (command, text, look = '', more = '') =>
@@ -476,7 +477,8 @@
 
   /* look: extra class names.   live: repaint after every move.   draft: what to start from.
    * closed: runs after it closed, whichever way that happened.
-   * change, input: what a control in it does.   dismissed: runs when the player closes it. */
+   * change, input: what a control in it does.   dismissed: runs when the player closes it.
+   * again: runs when it should open and is open already. */
   const DIALOGS = {
     trade: {
       html: trade, look: 'wide', live: true, draft: () => ({ pick: {}, give: offered('give'), get: offered('get') }),
@@ -658,7 +660,8 @@
 
   function show(name) {
     const d = DIALOGS[name];
-    if (!d || shown.some(x => x.name === name) || !d.fits()) return;
+    if (!d || !d.fits()) return;
+    if (shown.some(x => x.name === name)) return d.again && d.again();
     draft = d.draft ? d.draft() : {};
     if (name === 'result') announced = state;
     const box = document.createElement('dialog'), opener = document.activeElement;
