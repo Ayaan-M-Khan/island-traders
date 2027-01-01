@@ -15,6 +15,7 @@ const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -28,7 +29,7 @@ const browser = launch(), servers = [];
 after(async () => {
   const b = await browser;
   if (b.close) await b.close();
-  for (const server of servers) { server.close(); server.closeAllConnections(); }
+  for (const server of servers) { server.close(); if (server.closeAllConnections) server.closeAllConnections(); }
   if (process.env.PEER) setImmediate(() => process.exit());               // a PeerServer cannot be closed
 });
 
@@ -47,7 +48,11 @@ function test(name, play, { noise = false } = {}) {
       page.setDefaultTimeout(20000);
       page.on('pageerror', e => problems.push(e.stack));
       // Inside a page of somebody else, Chromium does not let a dialog take the keyboard, and says so.
-      page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation/.test(m.text())) problems.push(m.text()); });
+      // And when the relay no longer knows somebody, that is an answer and not a failure.
+      page.on('console', m => {
+        const text = `${m.text()} ${m.location().url}`;
+        if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation|404 .*\/rooms\//.test(text)) problems.push(text);
+      });
       if (options.before) await page.addInitScript(options.before);
       if (url) await page.goto(url);
       return page;
@@ -363,5 +368,186 @@ describe('sound', () => {
     for (const step of decibels) assert.ok(Math.abs(step - 3) < 0.1, decibels.join());
     for (const [name, { peak, bent }] of Object.entries(loud.all)) assert.ok(peak < 1 && peak > 0.015 && bent < 0.001, `${name}: ${peak}, ${bent}`);
     assert.ok(loud.heap.peak <= 1);
+  });
+});
+
+/* ---- 4. Phones that sleep ------------------------------------------------------------------------------------- */
+
+/* Like in net.js, only quicker. A short nap is over before anybody gives up, a long one is not. */
+const NET = { beat: 250, quiet: 2500, prove: 400, dial: 4000, knock: 1500 }, SHORT = 1200, LONG = 12000;
+const PEER = process.env.PEER;
+
+/* A phone with its own way to the server. While it sleeps its page stands still, and every connection that
+ * it had is dead afterwards without a word, which is what happens to phones. (Chromium can freeze a page, but
+ * not one that Playwright looks at. So the page waits for an answer that only comes when it is to wake up.) */
+async function phones({ visit, t }, direct) {
+  const beds = http.createServer((req, res) => beds.emit('asleep', () => res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end()));
+  const bed = `http://127.0.0.1:${await listen(beds)}/`;
+  const game = create({ ...NET, away: 60000, joins: 1000 }), port = await listen(game);
+  let broker = null;
+  if (direct) {
+    const { PeerServer } = require(PEER);
+    // Nobody is called dead here before PeerJS has greeted once, and that is every five seconds.
+    broker = (await new Promise(done => PeerServer({ host: '127.0.0.1', port: 0, path: '/', alive_timeout: 7000, expire_timeout: 600, cleanup_out_msgs: 200 }, done))).address().port;
+  }
+
+  async function tunnel(to) {
+    const pairs = new Set(), dead = new Set();
+    const server = net.createServer(near => {
+      const far = net.connect(to, '127.0.0.1'), pair = [near, far];
+      pairs.add(pair);
+      near.on('data', data => { if (!dead.has(pair)) far.write(data); });
+      far.on('data', data => { if (!dead.has(pair)) near.write(data); });
+      pair.forEach((end, i) => end.on('error', () => {}).on('close', () => { pairs.delete(pair); if (!dead.has(pair)) pair[1 - i].destroy(); }));
+    });
+    t.after(() => pairs.forEach(pair => pair.forEach(end => end.destroy())));
+    return { port: await listen(server), kill: () => pairs.forEach(pair => dead.add(pair)) };
+  }
+
+  return async function phone() {
+    const ways = [await tunnel(port), ...(direct ? [await tunnel(broker)] : [])];
+    const page = await visit(null);
+    await page.addInitScript(({ times, broker }) => {
+      localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
+      window.locks = [];
+      Object.defineProperty(navigator, 'wakeLock', { value: {
+        async request() {
+          const lock = Object.assign(new EventTarget(), { released: false, async release() { lock.released = true; lock.dispatchEvent(new Event('release')); } });
+          locks.push(lock);
+          return lock;
+        }
+      } });
+      document.addEventListener('DOMContentLoaded', () => {
+        Object.assign(IT.Net.times, times);
+        IT.Room.times.away = 1500;
+        IT.Net.broker = broker && { host: '127.0.0.1', port: broker, path: '/', secure: false, config: { iceServers: [] } };
+      });
+    }, { times: NET, broker: direct ? ways[1].port : null });
+    if (direct) await page.route('**/rooms/**', route => route.fulfill({ status: 404 }));
+    else await page.routeWebSocket(/peerjs/, ws => ws.close());
+    await page.goto(`http://127.0.0.1:${ways[0].port}/`);
+
+    let rise = null;
+    const run = (fn, arg) => page.evaluate(fn, arg);
+    return {
+      page, run,
+      room: () => run(() => IT.Room.info()),
+      is: (status, most) => until(status, async () => (await run(() => (IT.Room.info() || {}).status)) === status, most),
+      until: (fn, arg, most) => until(String(fn), () => run(fn, arg), most),
+      async fallAsleep() {
+        const asleep = new Promise(done => beds.once('asleep', done));
+        await run(bed => { setTimeout(() => { const wait = new XMLHttpRequest(); wait.open('GET', bed, false); wait.send(); }); }, bed);
+        rise = await asleep;
+        ways.forEach(way => way.kill());
+      },
+      wakeUp: () => rise()
+    };
+  };
+}
+const same = async (a, b) => assert.equal(await a.run(() => JSON.stringify(IT.game.state.buildings)), await b.run(() => JSON.stringify(IT.game.state.buildings)));
+
+for (const direct of [false, true]) {
+  describe(`phones that sleep, ${direct ? 'from browser to browser' : 'through the relay'}`, { skip: direct && !PEER && 'PEER does not say where the peer package is' }, () => {
+    async function room(tools) {
+      const phone = await phones(tools, direct), ayla = await phone(), ben = await phone();
+      await ayla.run(() => IT.Room.open('Ayla'));
+      await ayla.is('lobby');
+      const { code } = await ayla.room();
+      await ben.run(code => IT.Room.join(code, 'Ben'), code);
+      await ben.is('lobby');
+      return { phone, ayla, ben, code };
+    }
+    const here = (p, seat) => p.until(seat => IT.Room.info().seats[seat].connected, seat, 8000);
+
+    test('the host sends the code to a friend, and is back in the same room', async tools => {
+      const { phone, ayla, ben, code } = await room(tools);
+      for (const nap of [SHORT, LONG]) {
+        await ayla.fallAsleep();
+        await sleep(nap / 2);
+        // Somebody tries the code while nobody is there to open.
+        const friend = nap === LONG && await phone();
+        if (friend) {
+          await friend.run(code => IT.Room.join(code, 'Cleo'), code);
+          await friend.until(() => IT.Room.info().asleep || /as soon as they are back/.test(IT.Room.info().error));
+        }
+        await sleep(nap / 2);
+        assert.notEqual((await ben.room()).status, 'failed');
+        await ayla.wakeUp();
+        await ayla.is('lobby', 3000);
+        assert.equal((await ayla.room()).code, code);
+        await here(ayla, 1);
+        await ben.is('lobby', 8000);
+        if (friend) { await friend.is('lobby', 10000); await here(ayla, 2); }
+      }
+      await ayla.run(() => IT.Room.start());
+      await ben.is('playing');
+      await same(ayla, ben);
+    });
+
+    test('the host sleeps in the middle of a game, and it goes on', async tools => {
+      const { ayla, ben } = await room(tools);
+      await ayla.run(() => IT.Room.start());
+      await ben.is('playing');
+      await ayla.fallAsleep();
+      await sleep(LONG);
+      assert.equal((await ben.room()).status, 'reconnecting');
+      await ayla.wakeUp();
+      await ben.is('playing', 8000);
+      await here(ayla, 1);
+      await same(ayla, ben);
+    });
+
+    test('a guest is back in the seat within two seconds, whatever the computer did in the meantime', async tools => {
+      const { ayla, ben } = await room(tools);
+      await ayla.run(() => IT.Room.start());
+      await ben.is('playing');
+      for (const nap of [SHORT, LONG]) {
+        await ben.fallAsleep();
+        await sleep(nap);
+        if (nap === LONG) assert.equal((await ayla.room()).seats[1].away, true, 'the computer has taken over');
+        const woken = Date.now();
+        await ben.wakeUp();
+        await ben.until(() => IT.Room.info().status === 'playing' && IT.game.state.players[1].human);
+        await ayla.until(() => { const { connected, away } = IT.Room.info().seats[1]; return connected && !away && IT.game.state.players[1].human; });
+        assert.ok(Date.now() - woken < 2500, `it took ${Date.now() - woken} ms`);
+        await same(ayla, ben);
+      }
+    });
+  });
+}
+
+describe('an online game on a phone', () => {
+  test('keeps the screen on, also after a look at another app, and lets go at the end', async tools => {
+    const p = await (await phones(tools, false))();
+    const locks = () => p.run(() => window.locks.map(lock => !lock.released));
+    const look = hidden => p.run(hidden => {
+      Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      if (hidden) window.locks.forEach(lock => lock.release());          // the browser does that
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    assert.deepEqual(await locks(), []);
+    await p.run(() => IT.Room.open('Ayla'));
+    await p.is('lobby');
+    await until('the lock', async () => (await locks()).join() === 'true');
+    await look(true);
+    assert.deepEqual(await locks(), [false]);
+    await look(false);
+    await until('the lock again', async () => (await locks()).join() === 'false,true');
+    await p.run(() => IT.Room.leave());
+    await until('the end', async () => (await locks()).join() === 'false,false');
+  });
+
+  test('comes back out of the memory of the browser, where pages wait for the way back', async tools => {
+    const p = await (await phones(tools, false))();
+    await p.run(() => IT.Room.open('Ayla'));
+    await p.is('lobby');
+    const { code } = await p.room();
+    await p.run(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await sleep(300);
+    await p.run(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await sleep(300);
+    await p.is('lobby', 5000);
+    assert.equal((await p.room()).code, code);
   });
 });

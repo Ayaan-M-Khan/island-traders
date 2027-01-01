@@ -91,8 +91,18 @@
   /* After a sleep, connections may look open and be dead. So everybody who has one checks it at once. What
    * they get is for how long the page was away. Returns a way to stop listening. */
   const sleepers = new Set();
-  let hidden = document.hidden ? Date.now() : 0, woken = 0, slept = false;
-  function whenAwake(check) { sleepers.add(check); return () => sleepers.delete(check); }
+  let hidden = document.hidden ? Date.now() : 0, woken = 0, slept = false, clock = null, ticked = 0;
+  function whenAwake(check) {
+    if (!sleepers.size) { ticked = Date.now(); clock = setInterval(overslept, times.beat); }
+    sleepers.add(check);
+    return () => { sleepers.delete(check); if (!sleepers.size) clearInterval(clock); };
+  }
+  /* A clock that is much too late was asleep. This also helps where the browser does not say so. */
+  function overslept() {
+    const now = Date.now(), late = now - ticked;
+    ticked = now;
+    if (late > 2 * times.beat) wake(late);
+  }
   function wake(away) {
     const now = Date.now();
     if (now - woken < times.prove / 2) return;      // several events tell the same story
@@ -108,12 +118,10 @@
   /* Greets the other side every now and then, and calls dead() once it has been silent for too long.
    * A tick that comes late means that this page was asleep, whatever the browser says. */
   function watchdog(greet, dead, check) {
-    let heard = Date.now(), last = heard;
+    let heard = Date.now();
     const timer = setInterval(() => {
-      const now = Date.now(), late = now - last;
-      last = now;
-      if (late > 2 * times.beat) return wake(late);
-      if (now - heard >= times.quiet) dead(); else greet();
+      overslept();
+      if (Date.now() - heard >= times.quiet) dead(); else greet();
     }, times.beat);
     const deaf = whenAwake(check);
     return { heard() { heard = Date.now(); }, silence: () => Date.now() - heard, stop() { clearInterval(timer); deaf(); } };
@@ -156,13 +164,14 @@
    * (Proxies cut long answers as a matter of course. Google Cloud Run does it every five minutes.) */
   function session(code, hello, on) {
     const line = secret(), queue = [];
-    let got = 0, sent = 0, open = false, closed = false, posting = false, owing = false, cut = null, misses = 0;
+    let got = 0, sent = 0, open = false, closed = false, posting = false, owing = false, cut = null, sending = null, misses = 0;
     // After a sleep the answer may be dead, so ask again at once. Nothing is lost by that.
     const watch = watchdog(() => {}, () => cut.abort(), away => {
       if (!open && away < times.quiet) return;
       watch.heard();
       misses = 0;
       cut.abort();
+      if (sending) sending.abort();
     });
 
     const address = verb => `rooms/${code}/${verb}`;
@@ -173,8 +182,10 @@
     async function listen() {
       let status = 0;
       const mine = cut = new AbortController();
-      // Right after a sleep, a request can hang for half a minute on an iPhone, and the next one goes through.
-      const slow = open && setTimeout(() => mine.abort(), Math.min(times.prove * 2 ** misses++, times.quiet));
+      // After a sleep, a request can hang for half a minute, because the browser sends it along an old
+      // connection that is dead. The next one goes through, or the one after that. So have little patience
+      // at first, and more later on, for networks that are really slow.
+      const slow = open && setTimeout(() => mine.abort(), Math.min(times.prove * 2 ** Math.max(0, misses++ - 2), times.quiet));
       try {
         const answer = await post('listen', { ...hello, resume: open }, cut.signal);
         status = answer.status;
@@ -185,7 +196,7 @@
       // A refusal is final. Anything else may be a hiccup, as long as it does not last.
       if (REFUSED[status]) return end(REFUSED[status]);
       if (!open || watch.silence() >= times.quiet) return end('net');
-      await pause(pauseAfter(0));
+      if (!mine.signal.aborted) await pause(pauseAfter(0));      // we hung up ourselves: no need to wait
       if (!closed) listen();
     }
 
@@ -230,11 +241,12 @@
       return queue.splice(0, n);
     }
     async function delivered(body) {
+      const mine = sending = new AbortController(), slow = setTimeout(() => mine.abort(), times.dial);
       try {
-        const { status } = await post('send', body, AbortSignal.timeout(times.dial));
+        const { status } = await post('send', body, mine.signal);
         if (status === 404) cut.abort();          // the relay has forgotten us. listen() sorts it out
         return status < 500;
-      } catch (e) { return false; }
+      } catch (e) { return false; } finally { clearTimeout(slow); sending = null; }
     }
 
     function stop() { closed = true; watch.stop(); cut.abort(); }
@@ -379,7 +391,7 @@
     /* After a sleep, guests may be knocking already, and the meeting point has perhaps forgotten us. Nobody
      * can tell by looking at the connection, so make a new one. If that works, nobody needs to hear of it. */
     const deaf = whenAwake(away => {
-      if (closed || away < 2000) return;
+      if (closed || away < times.prove) return;
       tries = 0;
       clearTimeout(timer);
       if (peer.disconnected) return enter();
