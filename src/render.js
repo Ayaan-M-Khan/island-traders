@@ -402,8 +402,8 @@
     const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
     svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
       Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + Art.island(topo) +
-      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>`).join('') +
-      (wx ? IT.Weather.renderSkyMarkup(wx) : '');
+      // The clouds pass over the land, but never over numbers and pieces.
+      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' && wx ? IT.Weather.renderSkyMarkup(wx) : ''}`).join('');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
     drawBar();
     IT.Camera.init(svg, onTap);

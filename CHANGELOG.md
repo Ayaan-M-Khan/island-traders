@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0 — Bots, Sheep and Phones
+
+### Added
+- **Who plays is up to you.** Games for 2, 3 or 4 in any mix of people and bots. In a room the host switches "Fill empty seats with AI" on or off, adds and removes single bots, and sets a level for each. Everybody in the room sees who is a person and who is a bot.
+- **A screen for phones and tablets**, upright and on its side: nothing scrolls, the dice and End Turn are always in reach, and building, trading, cards, log and players open as sheets that can be swiped away. It keeps clear of the notch, the Dynamic Island and the home bar.
+- **A map that zooms and moves** with two fingers, one finger, the mouse wheel, buttons or keys. On a touch screen the first tap shows the piece and a bar asks before it is placed.
+- **The game installs as an app** on phones and computers, and plays alone without a network.
+- **Phones that fall asleep** keep their room: guests wait for the host, and everybody comes back by themselves.
+
+### Changed
+- **Fiber is Sheep now**, with its own icon, pasture, colour and sounds. Saved games and rooms of version 1 are converted when they are opened.
+- The volume is the mixer's Master volume. It is also in the More sheet on phones.
+- The sound starts with the first tap on iPhones, comes back after a call or the lock screen, and mixes with music.
+
+### Kept from 1.1 to 1.2.3
+- The sound system with its mixer, the animations, dice, confetti and weather below. They now run on the small screen as well.
+
 ## 1.2.3 — Ambient Ocean Weather Effects
 
 ### Added

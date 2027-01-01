@@ -510,7 +510,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 
 /* Ambient ocean weather: gentle drifting clouds, ocean shadows, and passing rain showers. */
 .map-weather-sea, .map-weather-sky { pointer-events: none; }
-.is-moving :is(.wx-drift, .wx-shower, .wx-rain-band, .wx-ripple) { animation-play-state: paused; }      /* a phone moves the map or the clouds, not both */
+:is(.is-moving, :root:has(dialog[open]) .board-map) :is(.wx-drift, .wx-shower, .wx-rain-band, .wx-ripple) { animation-play-state: paused; }      /* not while the map moves or something lies over it: that spares a phone's battery */
 .wx-drift {
   transform: translate(0, var(--wx-y, 0px));
   animation: wx-cloud-drift var(--wx-dur, 72s) linear var(--wx-delay, 0s) infinite;

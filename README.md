@@ -9,8 +9,8 @@ A browser strategy game about settling a small hex-tile island. Play alone again
 ## Features
 
 - A 19-tile illustrated island with balanced, random or charted (fixed) layouts
-- 2 to 4 players: computer rivals with easy, normal and hard difficulty, and friends online
-- Online rooms with a five-character code or a link, a waiting room, hidden hands, and trades between people. No account needed
+- 2 to 4 players in any mix of people and bots. Every bot has its own level: easy, normal or hard
+- Online rooms with a five-character code or a link, a waiting room where the host fills empty seats with bots or leaves them out, hidden hands, and trades between people. No account needed
 - Opening placement you choose yourself, or a quick start
 - Five resources: timber, grain, clay, ore and sheep
 - Trading with the market, offers to rivals, and offers from them
@@ -18,7 +18,10 @@ A browser strategy game about settling a small hex-tile island. Play alone again
 - A game log, tooltips that explain costs and say why something is unavailable, and an in-game rules page
 - Pause, restart on the same island, adjustable pace, and a tactile Web Audio sound system with optional ocean ambience and a dedicated Audio Settings mixer
 - The game saves itself in the browser, so you can close the page and carry on later
-- Playable with a mouse, by touch or entirely from the keyboard, on desktop, tablet and phone screens
+- Playable with a mouse, by touch or entirely from the keyboard
+- On phones and tablets one screen that does not scroll, upright or on its side: pinch to zoom, drag to move the map, sheets for building, trading and cards
+- Installs as an app on phones and computers, and then plays alone without a network
+- Dice with bounce and dust, drifting clouds and showers over the sea, and confetti for the winner. All of it rests if your device asks for less motion
 - Nothing to install and no build step
 
 ## How to play
@@ -76,7 +79,7 @@ When a 7 is rolled, every unguarded player holding more than 7 cards discards ha
 
 ### Controls
 
-Play with a mouse or touch. Keyboard shortcuts, which can be switched off in the settings:
+On a touch screen the first tap on the map shows the piece, and a bar asks before it is placed (this can be switched off in the settings). Two fingers zoom, one finger moves the map, and holding a button explains it. With a mouse, the wheel zooms. Keyboard shortcuts, which can be switched off in the settings:
 
 | Key | Action |
 | --- | --- |
@@ -88,21 +91,25 @@ Play with a mouse or touch. Keyboard shortcuts, which can be switched off in the
 | 4 | Buy a development card |
 | T | Trade |
 | P | Pause |
+| + and - | Zoom the map |
+| 0 | Show the whole island |
 | Esc | Cancel |
 
 ## Playing online
 
-![The waiting room with its code, three players and one free seat](docs/screenshots/waiting-room.jpg)
+![The waiting room with its code, two people and two bots](docs/screenshots/waiting-room.jpg)
 
 1. Choose **Play Online**, type your name and press **Open a Room**.
 2. Send the code or the link to up to three friends. They type the code under **Join a room**, or just open the link.
-3. Press **Start Game** when everybody is there. Computer players take the free seats.
+3. Choose how many play, and press **Start Game** when everybody is there.
+   - With **Fill empty seats with AI** switched on, bots take every free seat.
+   - With it switched off, only the people in the room play, and there must be at least two of you. You can still add bots one at a time, remove them, and choose a level for each.
 
 Good to know:
 
-- The game runs in the browser of the player who opened the room, the host. The host has to keep that tab open.
+- The game runs in the browser of the player who opened the room, the host. The host has to keep that tab open. If the host's phone falls asleep or shows another app, the game waits and goes on when they are back.
 - Somebody who reloads the page or loses the connection gets their seat back. After 20 seconds the computer plays for them until they return.
-- A friend who comes late can take over from a computer player with the same code.
+- A friend who comes late can take over from a bot with the same code.
 - Only the host can pause, restart or start another game.
 - The host's browser knows everybody's cards, so play with people you trust.
 
@@ -122,6 +129,20 @@ Neither way needs an account or a key. The free service comes without a promise:
 3. If the browser asks whether the page may reach devices in your local network, allow it.
 4. Try another network, such as a phone hotspot, or let somebody else open the room.
 5. Use a server of your own, as described below.
+
+## On a phone
+
+![A phone: the map with its dock, and the sheet for building](docs/screenshots/phone.jpg)
+
+Open the page in Safari or Chrome. To have it on the home screen like an app:
+
+- **iPhone and iPad:** tap Share, then **Add to Home Screen**.
+- **Android:** use **Install** in the menu of the game, or **Install app** in the browser's menu.
+- **Computer:** Chrome and Edge show an install button in the address bar.
+
+Installing needs a page that comes from `https://`, such as GitHub Pages or a published AI Studio app.
+
+On an iPhone the game's sound starts with your first tap, mixes with your music, and is silent while the phone is muted.
 
 ## Running it
 
@@ -189,6 +210,7 @@ styles.css          Theme and responsive layout
 src/
   config.js         Names, costs and tunable numbers
   board.js          Hex geometry and board generation
+  migrate.js        Opens games and rooms that earlier versions have saved
   gameState.js      The central game state, read-only queries, and what each player may see
   rules.js          Every action: validate, then apply. Dice, building, raider, victory
   trading.js        Market, rival offers and trade links
@@ -198,6 +220,9 @@ src/
   boardArt.js       Terrain, pieces and sea, drawn in SVG
   cardArt.js        Development card pictures and dice
   scenes.js         Menu, harbour and victory scenes
+  celebration.js    Confetti and sparkles for the result
+  weather.js        Clouds and showers over the sea
+  camera.js         Zooming and moving the map
   render.js         Draws the board and handles choosing places on it
   audioConfig.js    Audio preferences, mixing math, throttling and event routing
   audio.js          Tactile Web Audio sound effects and optional island ambience
@@ -207,7 +232,11 @@ src/
   lobby.js          The dialog for playing online
   audioDialog.js    Dedicated Audio Settings mixer, category toggles and previews
   ui.js             Panels, buttons, tooltips, log and shortcuts
+  device.js         Installing, sleeping phones and what an app remembers
+  sheets.js         The sheets of the small screen: building, cards, log, players, more
   main.js           Game loop, computer turns, saving and startup
+sw.js               Starts the installed game without a network, and updates it
+manifest.webmanifest, icons/   What a phone needs to install the game
 server.js           Optional server: hands out the files and passes room messages on
 vendor/             PeerJS, for direct connections between browsers
 tests/              Automated tests and a game simulator
@@ -220,7 +249,7 @@ Every move, by you, a friend or a computer player, is an action passed to `IT.Ru
 ## Tests
 
 ```sh
-npm test                     # rules, trading, cards, scoring, audio config, whole simulated games, and the server
+npm test                     # rules, trading, cards, scoring, saves, audio, effects, whole simulated games, and the server
 node tests/simulate.js       # average game length and win rates by difficulty
 ```
 
@@ -228,14 +257,17 @@ The browser tests need [Playwright](https://playwright.dev) (`npm install --no-s
 
 ```sh
 node --test tests/browser/flows.js      # the ten main gameplay flows, and a whole game on a tablet
-node --test tests/browser/screen.js     # the game screen: small windows, keyboard, tooltips, online faces
+node --test tests/browser/screen.js     # the game screen on phones, tablets and computers, keyboard, tooltips
+node --test tests/browser/board.js      # the map under fingers, mouse and keys
 node --test tests/browser/dialogs.js    # trading, results, settings and the waiting room
+node --test tests/browser/seats.js      # every mix of people and bots, levels, and rooms from version 1
 node --test tests/browser/online.js     # rooms with several browsers: reloads, lost connections, whole games
+node --test tests/browser/app.js        # installing, no network, updates, sound, and phones that sleep
 ```
 
 ## Technology
 
-HTML, CSS, vanilla JavaScript, inline SVG and WebAudio, with no framework and no external assets. Online play uses WebRTC through [PeerJS](https://peerjs.com) 1.5.5 (MIT licence, included in `vendor/`), or a small Node.js server without dependencies.
+HTML, CSS, vanilla JavaScript, inline SVG and WebAudio, with no framework and no external assets. The only image files are the app icons in `icons/`, drawn for this game, because phones do not accept SVG there. Online play uses WebRTC through [PeerJS](https://peerjs.com) 1.5.5 (MIT licence, included in `vendor/`), or a small Node.js server without dependencies.
 
 ## Copyright and originality
 
