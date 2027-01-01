@@ -33,6 +33,7 @@
     again: 5000         // a host without any connection tries again after this long
   };
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
+  const RECENT = 1800000;               // half an hour: a room that a page was in before that is surely gone
   const KEEP = 'island-traders-room', NAME = 'island-traders-name';
   const COMPUTERS = [...IT.SEATS.slice(1).map(s => s.name), 'Juno', 'Pell', 'Wren', 'Odo'];
 
@@ -79,6 +80,12 @@
   }
 
   const redraw = () => { if (game.state) IT.UI.update([]); };
+  /* Once more, unless this page has left the room by then. */
+  function later(run, ms) {
+    const mine = room;
+    clearTimeout(room.again);
+    room.again = setTimeout(() => { if (room === mine) run(); }, ms);
+  }
   const isHost = () => !!room && room.role === 'host';
   const isGuest = () => !!room && room.role === 'guest';
   const people = () => room.seats.filter(s => s.kind === 'human').length;
@@ -135,7 +142,7 @@
         if (room !== mine) return;
         if (why === 'moved') return shut(error);
         Object.assign(room, { line: status, error: error || '' });
-        if (status === 'failed' && room.started) room.waiting = setTimeout(() => { if (room === mine) listen(); }, times.again);
+        if (status === 'failed' && room.started) later(listen, times.again);
         redraw();
       },
       onMessage(peer, data) {
@@ -342,21 +349,30 @@
 
   /* ---- The guest's side ---------------------------------------------------------------------------- */
 
-  function join(code, name, token) {
+  /* `patience` says for how long a room that is not there may still turn up. */
+  function join(code, name, token, patience = 0) {
     leave();
     name = ownName(name, 'Guest');
     code = IT.Net.cleanCode(code);
     room = {
       role: 'guest', status: 'opening', code, seat: null, error: '', seats: [], settings: {}, name, token: token || secret(), started: false,
+      until: Date.now() + patience, calls: 0,
       sent: 0, waiting: null            // moves so far, and the timer of the one that the host has not answered yet
     };
     if (!code) { room.status = 'failed'; room.error = 'A room code has 5 letters and numbers.'; return redraw(); }
+    call();
+    save();
+    redraw();
+  }
+
+  function call() {
     const mine = room;
     link = IT.Net.join({
-      code,
+      code: room.code,
       onStatus(status, error) {
         if (room !== mine) return;
         settled();
+        if (status === 'failed' && room.seat === null && Date.now() < room.until) return later(call, Math.min(300 * 2 ** room.calls++, 8000));
         room.error = error || '';
         if (status === 'open') return link.send({ t: 'hello', v: VERSION, name: room.name, token: room.token });
         room.status = status === 'failed' ? 'failed' : room.seat === null ? 'opening' : 'reconnecting';
@@ -372,8 +388,6 @@
         }
       }
     });
-    save();
-    redraw();
   }
 
   /* The room as the host describes it, with nothing in it that this page does not know. */
@@ -394,6 +408,7 @@
       const playing = msg.status === 'playing', over = room.started && !playing;
       // If a game is on that we have not seen yet, it comes next. Until then we are still on the way in.
       Object.assign(room, describe(msg), { status: !playing ? 'lobby' : room.started ? 'playing' : room.status, error: '' });
+      save();
       if (over) { room.started = false; game.goSolo(); IT.Dialogs.open('online'); }
       redraw();
     } else if (msg.t === 'game' && room.seat !== null) {
@@ -433,6 +448,7 @@
   function hangUp() {
     room.seats.forEach(s => clearTimeout(s.timer));
     clearTimeout(room.waiting);
+    clearTimeout(room.again);
     const last = link;
     link = null;
     if (last) setTimeout(() => last.close(), 400);   // let the goodbyes go out first
@@ -470,14 +486,16 @@
     if (isHost()) {
       const { code, id, started, settings } = room;
       keep({ role: 'host', code, id, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
-    } else if (isGuest()) keep({ role: 'guest', code: room.code, name: room.name, token: room.token });
+    } else if (isGuest()) keep({ role: 'guest', code: room.code, name: room.name, token: room.token, at: Date.now() });
   }
 
-  /* After a reload: back into the room this tab was in. Returns true if there was one. */
+  /* After a reload: back into the room this tab was in. Returns true if there was one. Perhaps the host is
+   * on the way back as well, so a guest waits a while for a room that was there not long ago. */
   function resume() {
     const old = kept();
     if (!old || !old.code || (invite() && invite() !== old.code)) return false;
-    if (old.role === 'guest') join(old.code, old.name, old.token); else if (!reopen(old)) return false;
+    if (old.role === 'guest') join(old.code, old.name, old.token, Date.now() - old.at < RECENT ? IT.Net.times.search : 0);
+    else if (!reopen(old)) return false;
     if (!old.state) IT.Dialogs.open('online');
     return true;
   }

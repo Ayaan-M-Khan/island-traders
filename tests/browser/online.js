@@ -405,8 +405,8 @@ describe('Playing together', { concurrency: 4 }, () => {
   story('the host drops out, and the room comes back with everything in it', async ({ meet, visit }) => {
     const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), everybody = [ayla, ben, cleo];
     const complete = () => IT.Room.info().seats.every(s => s.kind !== 'human' || s.connected);
-    async function reload(status) {
-      await ayla.page.reload();
+    async function reload(status, ...others) {
+      await Promise.all([ayla, ...others].map(p => p.page.reload()));
       for (const p of everybody) await p.is(status);
       await ayla.until(complete);
     }
@@ -431,10 +431,9 @@ describe('Playing together', { concurrency: 4 }, () => {
     await ben.press('with:2');
     await ayla.reads('Ben traded 1 ore to Cleo for 1 clay.');
 
-    // While the computer should move: it does that afterwards.
-    await ayla.run(() => { IT.game.setSetting('pace', 'relaxed'); });
+    // While the computer should move: it does that afterwards. Ben reloads as well, and waits for the room.
     await stage(ayla, middle(3));
-    await reload('playing');
+    await reload('playing', ben);
     await ben.prompt('Ayla is about to roll');
 
     // The same room in two tabs: the newer one has it, and the older one gives in.
