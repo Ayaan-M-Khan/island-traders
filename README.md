@@ -4,7 +4,7 @@
 
 A browser strategy game about settling a small hex-tile island. Play alone against one to three computer rivals, or online with friends who join your room with a code. Collect resources from dice rolls, build roads, outposts and havens, trade, and be the first to reach 10 victory points.
 
-![The game board in round 16, with the island, the players, the log and the dashboard](docs/screenshots/game.jpg)
+![The game board in round 12, with the island, the players, the log and the dashboard](docs/screenshots/game.jpg)
 
 ## Features
 
