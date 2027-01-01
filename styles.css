@@ -1168,14 +1168,15 @@ fieldset:disabled .choices { opacity: .6; }
   color: var(--ink); box-shadow: var(--shadow), inset 0 1px 0 #fff;
 }
 .score-table, .stats { width: 100%; table-layout: fixed; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.score-table thead th:first-child { width: 22%; }
+.score-table thead th:first-child { width: 26%; }
 .stats thead td { width: 47%; }
 .score-table caption, .stats caption { padding-bottom: 6px; font: 700 20px/1.2 var(--serif); text-align: left; }
 .score-table caption small { margin-left: 8px; color: var(--ink-soft); font: 500 14px var(--sans); }
 .score-table th, .score-table td, .stats th, .stats td { padding: 4px; text-align: center; }
 .score-table thead th, .stats thead th { padding-bottom: 8px; vertical-align: top; font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--ink-soft); }
 .score-table thead .icon { display: block; margin: 0 auto 3px; --pc: #a8bdb6; color: var(--deep-2); }
-.score-table tbody th, .stats tbody th { text-align: left; white-space: nowrap; }
+.score-table tbody th, .stats tbody th { text-align: left; }
+.score-table tbody th, .stats thead th { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }      /* people can have long names */
 .score-table tbody th .icon { width: 30px; height: 30px; margin: -4px 10px -2px 2px; }
 .score-table tbody :is(th, td) { height: 50px; border-top: 1px solid var(--line); font-size: 17px; }
 .score-table .none { color: var(--ink-soft); font-weight: 400; }
