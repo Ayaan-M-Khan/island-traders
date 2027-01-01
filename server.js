@@ -26,6 +26,7 @@
 
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
@@ -41,8 +42,8 @@ const LIMITS = {
   body: 1024 * 1024,        // bytes in one post
   backlog: 3000000,         // characters waiting for one browser
   memory: 100000000,        // characters waiting for all of them together
-  posts: 150,               // from one browser between two beats
-  joins: 120                // new lines from one address in a minute
+  posts: 400,               // from one browser between two beats
+  joins: 120                // new lines from one address in a minute. A wrong code counts as three
 };
 
 /* ---- 1. The files of the game --------------------------------------------------------------- */
@@ -98,6 +99,7 @@ function openRelay(limit) {
 
   /* Number a message and send it. It stays in the queue until the browser says that it has arrived. */
   function tell(line, message) {
+    if (!lines.has(line.secret)) return;
     const text = event({ n: ++line.sent, ...message });
     line.queue.push(text);
     line.size += text.length;
@@ -133,7 +135,8 @@ function openRelay(limit) {
     let line = lines.get(secret), room = rooms.get(code);
     if (line ? line.room !== room : resume) return 404;
     if (!line) {
-      joins.set(address, (joins.get(address) || 0) + 1);
+      // This also keeps strangers from finding a room by trying codes.
+      joins.set(address, (joins.get(address) || 0) + (room || role === 'host' ? 1 : 3));
       if (joins.get(address) > limit.joins) return 429;
       if (role === 'host') {
         if (room && room.key !== key) return 409;
@@ -188,8 +191,7 @@ function openRelay(limit) {
     const now = Date.now();
     for (const line of lines.values()) {
       line.posts = 0;
-      const stuck = line.answer && line.answer.writableLength > limit.backlog;
-      if (stuck || now - line.heard > limit.quiet || now - line.room.since > limit.hours * 3600000) drop(line);
+      if (now - line.heard > limit.quiet || now - line.room.since > limit.hours * 3600000) drop(line);
       else if (line.answer) line.answer.write(event({ beat: 1 }));
     }
     if (++beats % Math.ceil(60000 / limit.beat) === 0) joins.clear();
@@ -232,16 +234,17 @@ function create(options) {
     if (req.method !== 'POST') throw problem(405);
     const body = await readBody(req, limit.body);
     if (!/^\w{16,64}$/.test(body.line)) throw problem(400);
-    // Behind a proxy everybody has the proxy's address, and the real one is in this header.
-    const address = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    // Behind a proxy everybody has the proxy's address. The proxy adds the real one at the end of this
+    // header. Whatever stands before it came with the request, so it may be made up.
+    const address = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
     const status = relay[verb](code, body, address, res);
     if (status) res.writeHead(status).end();
   }
 
   const server = http.createServer((req, res) => {
     answer(req, res).catch(e => {
-      if (!e.status) console.error(e);
-      if (res.headersSent) return res.end();
+      if (!e.status && !req.aborted) console.error(e);    // a visitor who leaves halfway is not news
+      if (res.headersSent || res.destroyed) return res.destroy();
       res.writeHead(e.status || 500, { 'Content-Type': 'text/plain', Connection: 'close' }).end(http.STATUS_CODES[e.status || 500]);
     });
   });
