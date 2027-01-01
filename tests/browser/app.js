@@ -506,7 +506,7 @@ for (const direct of [false, true]) {
         await ben.wakeUp();
         await ben.until(() => IT.Room.info().status === 'playing' && IT.game.state.players[1].human);
         await ayla.until(() => { const { connected, away } = IT.Room.info().seats[1]; return connected && !away && IT.game.state.players[1].human; });
-        assert.ok(Date.now() - woken < 2500, `it took ${Date.now() - woken} ms`);
+        assert.ok(Date.now() - woken < 2500, `after ${nap} ms it took ${Date.now() - woken} ms`);
         await same(ayla, ben);
       }
     });

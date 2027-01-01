@@ -195,6 +195,7 @@
       if (closed) return;
       // A refusal is final. Anything else may be a hiccup, as long as it does not last.
       if (REFUSED[status]) return end(REFUSED[status]);
+      overslept();                      // if this timer was the first to wake up, the silence was only sleep
       if (!open || watch.silence() >= times.quiet) return end('net');
       if (!mine.signal.aborted) await pause(pauseAfter(0));      // we hung up ourselves: no need to wait
       if (!closed) listen();

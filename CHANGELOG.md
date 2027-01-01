@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+### Fixed
+- After a long sleep, a phone could take up to eleven seconds to get back into its room. It depended on which timer woke up first.
+
 ## 2.0.0 — Bots, Sheep and Phones
 
 ### Added
