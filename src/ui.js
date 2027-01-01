@@ -218,7 +218,7 @@
   function setHTML(box, html) {
     if (drawn.get(box) === html) return;
     const active = box.contains(document.activeElement) ? document.activeElement : null;
-    const command = active && active.dataset.do;
+    const command = active && active.dataset.do, explained = active && tipOwner === active;
     const row = box.querySelector('.dev-row'), left = row ? row.scrollLeft : 0;
     box.innerHTML = html;
     drawn.set(box, html);
@@ -226,7 +226,8 @@
     if (again) again.scrollLeft = left;
     if (!active) return;
     const same = command && box.querySelector(`[data-do="${command}"]`);
-    if (same) same.focus({ preventScroll: true }); else strayed = true;
+    if (!same) strayed = true; else quietly(() => same.focus({ preventScroll: true }));
+    if (same && explained) showTip(same);
   }
 
   /* Attributes shared by every button: its command, whether it is available, and its tooltip.
@@ -275,9 +276,10 @@
       (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
   }
 
+  const mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
   /* Online: who is no longer at the table, and who was never a person. */
   function presence(p) {
-    const seat = seatOf(p.id), mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
+    const seat = seatOf(p.id);
     if (!online() || p.id === ME) return '';
     if (seat.away) return mark('away', 'Away. The computer plays for them', 'bad');
     if (seat.kind === 'human' && !seat.connected) return mark('away', 'Their line has dropped. They may be back in a moment', 'bad');
@@ -292,7 +294,7 @@
       return `
       <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
-        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span>${S.isGuarded(state, p.id) ? `<span class="mark" data-tip="Raider Guard is active">${svg('shield')}<span class="sr-only">Raider Guard is active</span></span>` : ''}${presence(p)}</b>
+        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span><span class="marks">${S.isGuarded(state, p.id) ? mark('shield', 'Raider Guard is active') : ''}${presence(p)}</span></b>
         <span class="plaque-points" data-tip="Victory points${you || over ? '' : ' that everyone can see'}">${svg('star')}<span class="sr-only">Points: </span>${points}</span>
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
@@ -407,10 +409,10 @@
   /* Dice, Roll Dice and End Turn. On a small screen they lie in a bar that never scrolls away. */
   function turnPanel() {
     const over = state.phase === 'over', rollNext = !why('roll'), rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
-    const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? nameOf(roll.player) + ' rolled ' : 'Last roll was ';
+    const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? `<span>${escape(nameOf(roll.player))}</span> rolled ` : 'Last roll was ';
     return `
       <section class="dash-turn" aria-label="Turn">
-        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p>${rolled ? escape(roller) + rolled : 'No rolls yet'}</p></div>
+        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p class="rolled">${rolled ? roller + rolled : 'No rolls yet'}</p></div>
         <div class="turn-row">
           <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
           ${over ? `
@@ -470,6 +472,7 @@
   /* ---- 7. Where the keyboard is --------------------------------------------------------------------------- */
 
   let keyboard = false;               // was the last thing touched a key, rather than the pointer?
+  let press = null;                   // where the pointer went down last: { x, y, time, finger }
   let strayed = false;                // what had the focus is gone
   let cameFrom = null;                // the build button that sent you to the map
   let task = '';                      // what you are asked to do: the piece to place, or the phase
@@ -479,12 +482,8 @@
   const small = matchMedia('(max-width: 723px), (max-width: 999px) and (max-height: 800px)');
 
   /* Put the focus somewhere without opening a tooltip there. Only the keyboard makes the page follow. */
-  function focusOn(node) {
-    if (!node) return;
-    muted = true;
-    node.focus({ preventScroll: !keyboard });
-    muted = false;
-  }
+  const focusOn = node => node && quietly(() => node.focus({ preventScroll: !keyboard }));
+  function quietly(move) { muted = true; move(); muted = false; }
 
   /* Back from the map: to the button that led there. Otherwise to what comes next. */
   function focusDashboard() {
@@ -526,7 +525,7 @@
 
   let tipOwner = null, tipTimer = null;
   let muted = false;                  // while the page itself moves the focus
-  let pressed = null;                 // the button just clicked. Its tooltip has been read
+  let pressed = null;                 // the last click, { command, x, y }. That tooltip has been read
 
   function showTip(owner) {
     const tip = el('float-tip'), parts = owner.dataset.tip.split('|');
@@ -548,8 +547,9 @@
     const ownerOf = target => target.closest && target.closest('[data-tip]');
     document.addEventListener('pointerover', e => {
       if (e.pointerType === 'touch') return;
-      const owner = ownerOf(e.target), command = owner && owner.dataset.do;
-      if (pressed && command === pressed) return;       // the same button, drawn anew under the pointer
+      const owner = ownerOf(e.target);
+      // After a click the button is drawn anew under the pointer. That does not count as pointing at it.
+      if (pressed && (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 2 || (owner && owner.dataset.do === pressed.command))) return;
       pressed = null;
       if (owner && owner !== tipOwner) showTip(owner); else if (!owner && tipOwner) hideTip();
     });
@@ -573,7 +573,6 @@
 
   let lastEntry = null;               // the newest log entry that has been told
   let lastAsked = '';                 // the last thing you were asked to do, aloud
-  let company = null;                 // who was in the waiting room at the last look
 
   /* Lines are added one by one, so that each is read and none twice. */
   function speak(text) {
@@ -624,16 +623,6 @@
     lastAsked = asked;
   }
 
-  /* People come and go in the waiting room while you play on alone. */
-  function greet() {
-    const here = room && room.status === 'lobby' ? room.seats.filter(s => s.kind === 'human' && !s.you).map(s => s.name) : null;
-    if (here && company && !IT.Dialogs.isOpen()) {
-      for (const name of here) if (!company.includes(name)) toast(name + ' has joined the room', 'good', 'people');
-      for (const name of company) if (!here.includes(name)) toast(name + ' has left the room', '', 'people');
-    }
-    company = here;
-  }
-
   const SOUNDS = [['win', 'win'], ['raiderRoll', 'raider'], ['steal', 'raider'], ['raider', 'raider'], ['roll', 'roll'], ['trade', 'trade'], ['playCard', 'card'], ['buyCard', 'card'], ['build', 'build']];
   function playSounds(events) {
     const first = SOUNDS.find(([type]) => events.some(e => e.type === type));
@@ -672,7 +661,7 @@
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
-    sending = false;
+    sending = !!(room && room.pending);           // what comes in meanwhile may be somebody else's move
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
     const places = draw();
@@ -686,7 +675,6 @@
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;
     IT.Dialogs.sync(state, events, action);
     follow(places);
-    greet();
     ask();
   }
 
@@ -724,18 +712,33 @@
     run(command);
   }
 
-  /* One press is one press, however long the key is held and wherever the focus has gone since. */
+  const ignore = e => { e.stopPropagation(); e.preventDefault(); };
+
+  /* One press is one press, however long the key is held. And a double press is one as well if the first
+   * has moved the focus on, since the second was not meant for what is there now. */
+  let entered = null;
   function onAnyKey(e) {
-    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) keyboard = true;
-    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('button, [role="button"]')) e.preventDefault();
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    keyboard = true;
+    const button = ['Enter', ' '].includes(e.key) && e.target.closest('button, [role="button"]'), before = entered;
+    entered = button ? { button, command: button.dataset.do, key: e.key, time: e.timeStamp } : null;
+    if (!button) return;
+    const quick = before && before.key === e.key && e.timeStamp - before.time < 350;
+    const elsewhere = before && before.button !== button && (!button.dataset.do || before.command !== button.dataset.do);
+    if (e.repeat || (quick && elsewhere)) ignore(e);
   }
 
-  /* A double click is one click. Its second half would hit whatever the first has put there. */
-  let clicked = null;
+  /* A double click, or a double tap, is one click. Its second half would hit whatever the first has put
+   * there, such as the edge of a dialog. Only the buttons that count may be clicked as fast as one likes. */
+  let clicked = null;                 // the press that led to the last click
   function onAnyClick(e) {
+    if (!e.detail || !press) return;  // it came from the keyboard
     const before = clicked;
-    clicked = { x: e.clientX, y: e.clientY };
-    if (e.detail > 1 && before && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 24) { e.stopPropagation(); e.preventDefault(); }
+    clicked = press;
+    // A click on a label goes on to its box. That makes two clicks for one press.
+    if (!before || before === press || e.target.closest('[data-do^="step:"]')) return;
+    const second = press.finger ? press.time - before.time < 350 : e.detail > 1;      // not every phone counts taps
+    if (second && Math.hypot(press.x - before.x, press.y - before.y) < (press.finger ? 24 : 12)) ignore(e);
   }
 
   function init(controller) {
@@ -746,12 +749,12 @@
     IT.Dialogs.init(game);
     el('brand-mark').innerHTML = '<use href="#ba-hex" fill="#4fa6c6"/><path d="M-44 25C-26 12 28 12 44 25L0 52z" fill="#f2dfae"/>' +
       '<use href="#ba-palm" transform="translate(-5 27)scale(1.75)"/><use href="#ba-rim"/>';
-    screen.addEventListener('click', onAnyClick, true);
     screen.addEventListener('click', e => {
       const target = e.target.closest('[data-do]');
       if (!target) return;
-      pressed = target.dataset.do;
-      run(pressed);
+      const command = target.dataset.do;
+      pressed = e.detail ? { command, x: e.clientX, y: e.clientY } : null;
+      run(command);
     });
     /* A mouse wheel turns down, but the cards lie side by side. */
     screen.addEventListener('wheel', e => {
@@ -760,8 +763,12 @@
       row.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1);      // in lines or in pixels
       if (row.scrollLeft !== before) e.preventDefault();
     }, { passive: false });
-    addEventListener('pointerdown', () => { keyboard = false; }, true);
+    addEventListener('pointerdown', e => {
+      keyboard = false;
+      press = { x: e.clientX, y: e.clientY, time: e.timeStamp, finger: e.pointerType === 'touch' };
+    }, true);
     document.addEventListener('keydown', onAnyKey, true);
+    document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);
     small.addEventListener('change', () => { if (state) update([]); });
     wireTips();

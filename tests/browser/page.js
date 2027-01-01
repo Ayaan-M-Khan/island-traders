@@ -1,7 +1,8 @@
-/* page.js: the eyes and hands of a player, for flows.js.
+/* page.js: the eyes and hands of a player, for the tests in this folder.
  *
- * launch() starts a browser, or says why there is none. open() opens the real page, straight from
- * the folder, in a window with its own storage. What it returns has three kinds of tools:
+ * launch() starts a browser, or says why there is none. scene() lays out the middle of a game.
+ * open() opens the real page, straight from the folder, in a window with its own storage. What it
+ * returns has three kinds of tools:
  *
  *   look    state() reads the game and insists that the screen shows the same. The others read more.
  *   act     press() a button, place() something on the map, pick() and count() in a dialog, hit a key().
@@ -13,17 +14,18 @@
 
 const assert = require('node:assert/strict');
 const { execSync } = require('node:child_process');
-const path = require('node:path');
+const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const IT = require('../load.js').load();
 
-const PAGE = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
+const { State: S, RESOURCES: RES, Board: { topo } } = IT;
+const PAGE = pathToFileURL(join(__dirname, '..', '..', 'index.html')).href;
 
 /* ---- The browser ---------------------------------------------------------------------------- */
 
 /* Playwright is not part of the game. It may be installed here, on NODE_PATH, or globally. */
 function findPlaywright() {
-  const globally = () => path.join(execSync('npm root -g', { stdio: 'pipe' }).toString().trim(), 'playwright');
+  const globally = () => join(execSync('npm root -g', { stdio: 'pipe' }).toString().trim(), 'playwright');
   for (const where of [() => 'playwright', globally]) {
     try { return require(where()); } catch (e) { /* look in the next place */ }
   }
@@ -40,6 +42,32 @@ async function launch() {
     if (!/Executable doesn't exist/.test(e.message)) throw e;
     return 'Playwright has no browser yet. Get one with: npx playwright install chromium';
   }
+}
+
+/* ---- Scenes ------------------------------------------------------------------------------------ */
+
+/* The path between two corners. */
+const path = (a, b) => topo.edges.find(e => e.a === Math.min(a, b) && e.b === Math.max(a, b)).id;
+
+/* Give out cards. The rest of the 19 of each kind stays in the supply. */
+function deal(s, hands) {
+  s.players.forEach((p, id) => { p.hand = { ...S.emptyHand(), ...hands[id] }; });
+  for (const r of RES) s.supply[r] = 19 - s.players.reduce((n, p) => n + p.hand[r], 0);
+}
+
+/* The middle of a game on the charted island, always the same: two outposts and two roads each, the
+ * turn of the first player, and only the cards that are handed out here. Places have the numbers of
+ * IT.Board.topo. With `seats`, a list of { name, human }, it is an online game. */
+const HOMES = [[18, 43], [2, 32], [12, 38], [25, 36]];
+const PATHS = [[[18, 9], [43, 44]], [[2, 3], [32, 41]], [[12, 22], [38, 39]], [[25, 26], [36, 37]]];
+function scene(hands = [], { seats, players = seats ? seats.length : 4, ...more } = {}) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players, offers: false }, 1, 1, seats);
+  for (let player = 0; player < players; player++) {
+    for (const v of HOMES[player]) s.buildings[v] = { player, type: 'outpost' };
+    for (const ends of PATHS[player]) s.roads[path(...ends)] = player;
+  }
+  deal(s, hands);
+  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
 }
 
 /* ---- Inside the page ------------------------------------------------------------------------- */
@@ -76,6 +104,7 @@ function look() {
   const tokens = Object.fromEntries(see('.ba-token').map(t => [at('hex', t), number(t)]));
   return {
     state: IT.game.state,
+    seat: IT.game.seat,
     offered: see('.pick').map(p => at(document.querySelector('#board-map').dataset.picks, p)).sort((a, b) => a - b),
     shown: {
       points: number(document.querySelector('.vp')),
@@ -161,6 +190,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
   page.on('pageerror', e => problems.push(e.stack));
   await page.addInitScript(prepare, { speed, seed });
   await page.goto(PAGE);
+  if (await page.evaluate(() => IT.Dialogs.isOpen())) await page.keyboard.press('Escape');      // the start menu greets newcomers
   // Not by writing into localStorage in prepare(): on a page from disk, Chromium now and then loses
   // what is stored if that happens before the page itself is there.
   if (settings) {
@@ -172,12 +202,12 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
 
   /* The state of the game. The screen has to show the same, whatever a test is about. */
   async function state() {
-    const { state: s, shown } = await page.evaluate(look), over = s.phase === 'over';
+    const { state: s, seat, shown } = await page.evaluate(look), over = s.phase === 'over';
     assert.deepEqual(shown, {
-      points: points(s, 0),
-      hand: s.players[0].hand,
+      points: points(s, seat),
+      hand: s.players[seat].hand,
       dice: s.dice || [5, 2],
-      plaques: s.players.map(p => [points(s, p.id, !p.human && !over), sum(Object.values(p.hand)), p.cards.length, p.links]),
+      plaques: s.players.map(p => [points(s, p.id, p.id !== seat && !over), S.handSize(p), p.cards.length, p.links]),
       tiles: s.tiles, roads: s.roads, buildings: s.buildings, raider: s.raider
     });
     return s;
@@ -185,11 +215,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
 
   const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
-  async function place(kind, id) {
-    // At this speed, two taps on one tile can be a double tap, which the map ignores. So touch the empty corner first.
-    if (more.hasTouch) await point(3, 3);
-    await point(...await page.evaluate(onMap, [kind, id]));
-  }
+  const place = async (kind, id) => point(...await page.evaluate(onMap, [kind, id]));
   async function count(side, bundle) {
     for (const r in bundle) for (let n = bundle[r]; n > 0; n--) await click(`.stepper:has([data-key="${side}.${r}"]) .more`);
   }
@@ -249,4 +275,4 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
   };
 }
 
-module.exports = { IT, launch, open, points };
+module.exports = { IT, launch, open, points, path, deal, scene, HOMES };
