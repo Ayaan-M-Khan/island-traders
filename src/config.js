@@ -74,6 +74,9 @@
     }
   };
 
+  /* How well a computer player plays. ai.js knows what sets the levels apart. */
+  IT.LEVELS = ['easy', 'normal', 'hard'];
+
   /* You sit in seat 0 and the computer plays the others. In an online game these names go to
    * computer players only. Colours were picked to stay distinct on every terrain. */
   IT.SEATS = [
@@ -85,7 +88,7 @@
 
   IT.DEFAULT_SETTINGS = {
     players: 4,            // 2 to 4, including the human
-    difficulty: 'easy',    // easy | normal | hard. Easy is a fair first game.
+    levels: ['easy', 'easy', 'easy'],      // one for each rival, from IT.LEVELS. Easy is a fair first game.
     board: 'balanced',     // balanced | random | charted
     opening: 'choose',     // choose | quick
     pace: 'normal',        // relaxed | normal | fast

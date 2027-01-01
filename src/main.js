@@ -30,15 +30,16 @@
   function save() { if (!game.state.online) store(SAVE_KEY, game.state); }
 
   const ALLOWED = {
-    players: [2, 3, 4], difficulty: ['easy', 'normal', 'hard'], board: ['balanced', 'random', 'charted'],
+    players: [2, 3, 4], board: ['balanced', 'random', 'charted'],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
     volume: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confirm: [true, false], keys: [true, false]
   };
   const OWN = ['sound', 'volume', 'confirm', 'keys'];      // these concern only the screen in front of you
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
-    const clean = { ...IT.DEFAULT_SETTINGS };
+    const clean = { ...IT.DEFAULT_SETTINGS }, { levels } = raw || {};
     for (const key in ALLOWED) if (raw && ALLOWED[key].includes(raw[key])) clean[key] = raw[key];
+    if (Array.isArray(levels)) clean.levels = clean.levels.map((usual, i) => (IT.LEVELS.includes(levels[i]) ? levels[i] : usual));
     return clean;
   }
 
@@ -47,7 +48,7 @@
   function looksSound(s) {
     const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most, full = (list, test) => Array.isArray(list) && list.every(x => !!x && test(x));
     return !!s && s.version === IT.Migrate.VERSION && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && s.tiles.length === topo.hexes.length &&
-      full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], IT.SUPPLY_PER_RESOURCE)) && few(p.handCount || 0, 95)) &&
+      full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], IT.SUPPLY_PER_RESOURCE)) && few(p.handCount || 0, 95) && IT.LEVELS.includes(p.level)) &&
       s.players.length >= 2 && s.players.length <= IT.SEATS.length && !!s.players[s.current] &&
       s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= IT.PIECES.road);
   }
@@ -62,7 +63,7 @@
 
   const game = {
     state: null,
-    settings: cleanSettings(load(SETTINGS_KEY)),
+    settings: cleanSettings(IT.Migrate.settings(load(SETTINGS_KEY))),
     seat: 0,          // where the person at this screen sits. Always 0, except for an online guest
     paused: false,
     held: false,      // true while a menu or help dialog covers the board
@@ -98,17 +99,22 @@
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
       if (visiting()) return OWN.includes(key);
-      return !hosting() || !['players', 'board', 'opening'].includes(key);
+      return !hosting() || !['players', 'levels', 'board', 'opening'].includes(key);
     },
-    /* Players, board and opening wait for the next game. The rest applies at once. */
+    /* Players, board and opening wait for the next game. The rest applies at once. `levels` are those of the
+     * three rivals when you play alone. In a room every bot has its own, see setLevel() in room.js. */
     setSetting(key, value) {
       if (!game.canSet(key)) return;
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
-      if (['difficulty', 'pace', 'offers', ...OWN].includes(key) && !visiting()) {
+      if (['pace', 'offers', ...OWN].includes(key) && !visiting()) {
         game.state.settings[key] = game.settings[key];
         save();
         IT.Room.share([], null);
+      }
+      if (key === 'levels') {
+        for (const p of game.state.players.slice(1)) p.level = game.settings.levels[p.id - 1];
+        save();
       }
       if (key === 'sound') IT.Audio.setEnabled(game.settings.sound);
       if (key === 'volume') IT.Audio.setVolume(game.settings.volume);
@@ -118,9 +124,9 @@
 
     /* ---- For room.js ---- */
 
-    beginOnline(settings, seats, boardSeed = randomSeed()) {
+    beginOnline(board, seats, boardSeed = randomSeed()) {
       if (!game.state.online) alone = game.state;
-      begin({ ...game.settings, ...settings, players: seats.length, opening: 'choose' }, boardSeed, seats);
+      begin({ ...game.settings, board, players: seats.length, opening: 'choose' }, boardSeed, seats);
     },
     /* A move that arrived from a guest. They can only ever move for their own seat. */
     actFor(seat, action) {

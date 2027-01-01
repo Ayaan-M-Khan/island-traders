@@ -37,7 +37,7 @@ after(async () => { const b = await browser; if (b.close) await b.close(); });
 function cardboard() {
   Object.assign(window, { room: null, invited: '', asked: [] });
   const note = name => (...args) => { asked.push([name, ...args]); return { ok: true, pending: true, error: null, events: [] }; };
-  for (const name of ['open', 'join', 'leave', 'retry', 'set', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
+  for (const name of ['open', 'join', 'leave', 'retry', 'set', 'setLevel', 'addBot', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
   addEventListener('submit', note('submit'), true);      // a frame around the page may forbid forms, so there should be none
   Object.assign(IT.Room, {
     info: () => structuredClone(room), invite: () => invited, savedName: () => 'Ayla', share() {},
@@ -46,16 +46,18 @@ function cardboard() {
 }
 
 const CODE = 'K7M2Q', LINK = 'https://example.org/play/#join-' + CODE;
-/* What info() would say. `people` are names, or seats with something special about them. */
-function room(role, status, people = [], more = {}) {
-  const you = role === 'host' ? 0 : 1, kind = status === 'playing' ? 'computer' : 'open';
+/* What info() would say. `people` are names, or seats with something special about them. A name with a star is a bot.
+ * Seats that are left are free in the waiting room. In a game there is no free seat, so Mako has it. */
+function room(role, status, people = [], { settings, ...more } = {}) {
+  const you = role === 'host' ? 0 : 1, rest = status === 'playing' ? 'Mako*' : { kind: 'open', name: '', connected: false };
   const seats = people.length ? Array.from({ length: 4 }, (_, seat) => {
-    const who = people[seat], person = typeof who === 'string' ? { name: who } : who;
-    return { seat, kind: who ? 'human' : kind, name: who ? '' : kind === 'computer' ? 'Mako' : '', connected: !!who, away: false, host: !seat, you: seat === you, ...person };
+    const who = people[seat] || rest, { name, ...special } = typeof who === 'string' ? { name: who } : who, bot = name.endsWith('*');
+    return { seat, kind: bot ? 'computer' : 'human', name: name.replace('*', ''), level: bot ? 'easy' : null, connected: true, away: false, host: !seat, you: seat === you, ...special };
   }) : [];
+  const here = seats.filter(s => s.kind === 'human' && s.connected).length;
   return {
-    role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && people.length > 1,
-    settings: { players: 4, difficulty: 'easy', board: 'balanced' }, ...more
+    role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && here > 1,
+    settings: { players: 4, fill: false, board: 'balanced', ...settings }, ...more
   };
 }
 const now = (g, info) => g.page.evaluate(info => { room = info; IT.UI.update([]); }, info);
@@ -141,15 +143,16 @@ test('the host sees who comes in, and decides', { permissions: ['clipboard-read'
   await g.poke('room-start');
 
   await now(g, room('host', 'lobby', ['Ayla', 'Ben & <i>Co</i>', { name: 'Cleo', connected: false }]));
-  assert.deepEqual(await g.texts('.seats li'), ['AylaYou, the host', 'Ben & <i>Co</i>Ready to play', 'CleoConnection lost. Seat kept for now.', 'Free seatFor a friend, or a computer player']);
+  assert.deepEqual(await g.texts('.seats li'), ['AylaHuman You, the host', 'Ben & <i>Co</i>Human Ready', 'CleoHuman Connection lost. Seat kept for now.', 'Free seatFor a friendAdd bot']);
   assert.equal(await said(g), 'Ben & <i>Co</i> has joined the room. Cleo has joined the room.');
   assert.deepEqual(await g.page.evaluate(() => all('[name="players"]:disabled').map(i => i.value)), ['2'], 'everybody keeps a seat');
   await g.pick('players', 3);
-  await g.pick('difficulty', 'hard');
+  await g.pick('fill');
   await g.pick('board', 'charted');
-  await g.press('room-free:1');
+  await g.press('room-add:3');
+  await g.press('room-free:Ben & <i>Co</i>');
   await g.press('room-start');
-  assert.deepEqual(await notes(g), [['set', 'players', 3], ['set', 'difficulty', 'hard'], ['set', 'board', 'charted'], ['free', 1], ['start']]);
+  assert.deepEqual(await notes(g), [['set', 'players', 3], ['set', 'fill', true], ['set', 'board', 'charted'], ['addBot'], ['free', 1], ['start']]);
 
   for (const [what, text] of [['code', CODE], ['link', LINK]]) {
     await g.press('room-copy:' + what);
@@ -167,6 +170,70 @@ test('the host sees who comes in, and decides', { permissions: ['clipboard-read'
   assert.deepEqual(await notes(g), [['leave']]);
 });
 
+test('beside Start it says who will play, or what is missing', {}, async g => {
+  const gone = name => ({ name, connected: false }), FILL = { settings: { fill: true } };
+  const say = async (people, more) => { await now(g, room('host', 'lobby', people, more)); return [await g.text('.dialog-foot .progress'), await g.why('room-start')]; };
+  await show(g);
+  assert.deepEqual(await say(['Ayla', 'Mako*', 'Tansy*', 'Sable*'], FILL), ['It takes two people to start. Share the code.', 'greyed out']);
+  assert.deepEqual(await say(['Ayla', 'Ben', 'Mako*', 'Tansy*'], FILL), ['Starts with 2 humans and 2 bots.', null]);
+  assert.deepEqual(await say(['Ayla', 'Ben', 'Mako*']), ['Starts with 2 humans and 1 bot.', null]);
+  assert.deepEqual(await say(['Ayla', 'Ben']), ['Starts with 2 humans, no bots.', null]);
+  assert.deepEqual(await say(['Ayla', 'Ben', 'Cleo', 'Dov']), ['Starts with 4 humans, no bots.', null]);
+  // Somebody whose line is down does not play, and a bot has the seat if bots fill the empty ones.
+  assert.deepEqual(await say(['Ayla', gone('Ben'), 'Mako*']), ['It takes two people to start, and Ben has lost the connection.', 'greyed out']);
+  assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo', 'Mako*'], FILL), ['Starts with 2 humans and 2 bots. Ben has lost the connection, so a bot takes that seat.', null]);
+  assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo']), ['Starts with 2 humans, no bots. Ben has lost the connection and would be left out.', null]);
+  assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo', gone('Dov')], FILL), ['Starts with 2 humans and 2 bots. Ben and Dov have lost the connection, so bots take those seats.', null]);
+});
+
+test('a phone shares the link with its own sheet', { permissions: ['clipboard-read', 'clipboard-write'] }, async g => {
+  const can = share => g.page.evaluate(share => {
+    window.shared = [];
+    const sheet = async what => { shared.push(what); if (share) throw new DOMException('no', share); };
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share === null ? undefined : sheet });
+    IT.UI.update([]);
+  }, share);
+  const look = async () => [await g.page.evaluate(() => shared), (await g.texts('[data-do^="room-copy"]')).join(), (await g.texts('.toast, .by-hand')).length];
+  const sent = [{ title: 'Island Traders', text: `Join my room ${CODE} in Island Traders.`, url: LINK }];
+  await now(g, room('host', 'lobby', ['Ayla']));
+  await show(g);
+  await can(null);
+  assert.equal((await g.texts('[data-do="room-share"]')).length, 0, 'no button where it could do nothing');
+  for (const answer of ['', 'AbortError']) {             // sent, or closed again
+    await can(answer);
+    await g.press('room-share');
+    assert.deepEqual(await look(), [sent, 'Copy Code,Copy Link', 0]);
+  }
+  await can('NotAllowedError');
+  await g.press('room-share');
+  await g.page.waitForFunction(link => navigator.clipboard.readText().then(t => t === link), LINK);      // then at least it is copied
+});
+
+test('the waiting room fits every window, and a finger can press everything in it', {}, async g => {
+  const long = ['W'.repeat(14), 'Maximiliane-Jo'];
+  const rooms = { full: [...long, 'Mako*', 'Tansy*'], mixed: [long[0], { name: long[1], connected: false }, 'Mako*'], free: [long[0]] };
+  await g.page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: async () => {} }); });
+  for (const role of ['host', 'guest']) for (const [what, people] of Object.entries(rooms)) {
+    await now(g, room(role, 'lobby', role === 'guest' && people.length < 2 ? long : people));
+    await show(g);
+    for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1280, 720]]) {
+      await g.page.setViewportSize({ width, height });
+      const label = `${role}, ${what} at ${width}px`;
+      assert.deepEqual(await g.page.evaluate(() => {
+        const dialog = document.querySelector('dialog'), body = dialog.querySelector('.dialog-body'), { left, right } = dialog.getBoundingClientRect();
+        const boxes = [...dialog.querySelectorAll('button, .seg span, .switch input, b, small, p, dd')].filter(n => n.checkVisibility() && !n.closest('.sr-only, .harbor')).map(n => [n, n.getBoundingClientRect()]);
+        return [
+          body.scrollWidth <= body.clientWidth,
+          boxes.filter(([, box]) => box.left < left || box.right > right).map(([n]) => n.textContent),
+          boxes.filter(([n, box]) => n.matches('button, .seg span, input') && (box.height < 43.5 || box.width < 43.5)).map(([n, box]) => [n.dataset.do || n.textContent || n.name, box.width, box.height])
+        ];
+      }), [true, [], []], label);
+      assert.deepEqual(await g.clashes(), [], label);
+    }
+    await g.press('close');
+  }
+});
+
 test('without a clipboard, the code can be taken by hand', {}, async g => {
   await g.page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });
@@ -181,11 +248,12 @@ test('without a clipboard, the code can be taken by hand', {}, async g => {
 });
 
 test('a guest waits for the host, and may play alone meanwhile', {}, async g => {
-  await now(g, room('guest', 'lobby', ['Ayla', 'Ben']));
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben', { name: 'Mako*', level: 'hard' }]));
   await show(g);
-  assert.equal(await g.text('.progress'), 'Waiting for Ayla to start');
-  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Computer rivalsEasy', 'IslandBalanced']);
-  assert.equal((await g.texts('.room-cols input, [data-do^="room-free"], [data-do="room-start"]')).length, 0);
+  assert.equal(await g.text('.dialog-foot .progress'), 'Waiting for Ayla to start with 2 humans and 1 bot.');
+  assert.deepEqual(await g.texts('.seats li'), ['AylaHuman Host', 'BenHuman You', 'MakoBot Level: Hard', 'Free seatFor a friend']);
+  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Fill empty seats with AIOff', 'IslandBalanced']);
+  assert.equal((await g.texts('.room-cols :is(input, button), [data-do="room-start"]')).length, 0, 'nothing here can be changed');
   await g.press('close');
   await now(g, room('guest', 'lobby', ['Ayla', 'Ben', 'Cleo']));
   assert.ok((await g.texts('.toast')).some(t => t.startsWith('Cleo has joined the room')), 'the news comes to the board');
@@ -233,14 +301,14 @@ test('when the line is down, it says so and offers a way', {}, async g => {
 /* The middle of an online game between three people and a computer. Ayla is the host, and it is her turn. */
 const PEOPLE = ['Ayla', 'Ben', 'Cleo'];
 function table(hands, more) {
-  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players: 4 }, 1, 1, [...PEOPLE.map(name => ({ name, human: true })), { name: 'Mako', human: false }]);
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players: 4 }, 1, 1, [...PEOPLE.map(name => ({ name, human: true })), { name: 'Mako', human: false, level: 'hard' }]);
   while (s.phase === 'setup') R.perform(s, IT.AI.next(s, s.current));
   s.players.forEach((p, id) => { p.hand = { ...S.emptyHand(), ...hands[id] }; });
   return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
 }
 /* The page sits down in this seat. */
 async function sit(g, s, seat) {
-  const seats = s.players.map((p, i) => ({ seat: i, kind: i < 3 ? 'human' : 'computer', name: p.name, connected: true, away: false, host: !i, you: i === seat }));
+  const seats = s.players.map((p, i) => ({ seat: i, kind: i < 3 ? 'human' : 'computer', name: p.name, level: i < 3 ? null : p.level, connected: true, away: false, host: !i, you: i === seat }));
   await g.page.evaluate(([info, state]) => { room = info; IT.game.enter(state, info.seat); },
     [{ ...room(seat ? 'guest' : 'host', 'playing'), seat, seats }, seat ? S.viewFor(s, seat) : s]);
 }
@@ -371,12 +439,12 @@ test('in the room while the game goes on', {}, async g => {
   await sit(g, s, 0);
   await show(g);
   assert.equal(await g.title(), `Room ${CODE}`);
-  assert.deepEqual(await g.texts('.seat-who'), ['AylaYou, the host', 'BenPlaying', 'CleoPlaying', 'MakoComputer player']);
+  assert.deepEqual(await g.texts('.seat-who'), ['AylaHuman You, the host', 'BenHuman Playing', 'CleoHuman Playing', 'MakoBot Level: Hard']);
   await g.press('room-standin:1');
   assert.deepEqual(await notes(g), [['standIn', 1]]);
   await change(1, { away: true });
   await change(2, { connected: false });
-  assert.deepEqual((await g.texts('.seat-who')).slice(1, 3), ['BenIdle. The computer plays for them.', 'CleoConnection lost. The computer takes over soon.']);
+  assert.deepEqual((await g.texts('.seat-who')).slice(1, 3), ['BenHuman Idle. The computer plays for them.', 'CleoHuman Connection lost. The computer takes over soon.']);
   assert.equal(await said(g), 'Cleo has lost the connection.');
   assert.equal((await g.texts('[data-do^="room-standin"]')).length, 0);
   await g.press('room-leave');
@@ -447,7 +515,7 @@ test('the result: the host decides what comes next', { speed: 0.01 }, async g =>
 test('the menu, and a new game that costs nothing', {}, async g => {
   await show(g, 'menu');
   assert.equal(await g.title(), 'Island Traders');
-  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'Play OnlineWith friends and a room code', 'Settings', 'Rules']);
+  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules']);
   await g.press('online');
   assert.equal(await g.title(), 'Play online');
   await g.press('close');
@@ -472,7 +540,9 @@ test('settings that belong to the host', {}, async g => {
   await g.press('close');
   await sit(g, table(HANDS), 0);
   await show(g, 'settings');
-  assert.deepEqual(await open(), ['difficulty', 'pace', 'offers', 'confirm', 'sound', 'keys'], 'no volume while the sound is off');
+  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'sound', 'keys'], 'no volume while the sound is off');
+  await g.pick('level-3', 'easy');
+  assert.deepEqual(await notes(g), [['setLevel', 3, 'easy']], 'the only bot in this room');
   await g.pick('sound');
   assert.ok((await open()).includes('volume'));
 });

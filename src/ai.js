@@ -23,7 +23,7 @@
   const NOTHING = Object.freeze(S.emptyHand());
   const NEVER = 9999; // rolls, so it means "not in this game"
 
-  /* What separates the three levels. */
+  /* What separates the three levels. Each player in the state has one of their own. */
   const LEVELS = {
     easy: {
       noise: 0.7,      // how far off a judgement can be: 0.7 means up to 35% either way
@@ -213,7 +213,7 @@
     const helping = me.human && state.phase === 'setup';
     const view = {
       state, id, me, players,
-      level: helping ? LEVELS.hard : LEVELS[state.settings.difficulty] || LEVELS.normal,
+      level: helping ? LEVELS.hard : LEVELS[me.level] || LEVELS.normal,
       income: incomeOf(state, id),
       rate: S.marketRate({ ...state, marketDay: false }, id),
       need: Math.max(1, IT.WIN_POINTS - S.score(state, id).total),

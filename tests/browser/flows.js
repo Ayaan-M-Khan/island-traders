@@ -123,8 +123,8 @@ async function scores(g) {
 describe('Island Traders in a browser', { concurrency: 4 }, () => {
   flow('1. a new game asks first, a restart keeps the island, and the settings count', { settings: null }, async g => {
     // A first visit: the usual settings, and everything still to come.
-    const first = await g.state();
-    assert.deepEqual([first.phase, first.players.length, first.settings], ['setup', 4, IT.DEFAULT_SETTINGS]);
+    const first = await g.state(), { levels, ...usual } = IT.DEFAULT_SETTINGS;
+    assert.deepEqual([first.phase, first.players.map(p => p.level), first.settings], ['setup', ['normal', ...levels], usual]);
     assert.equal(await g.text('#prompt-title'), 'Place your first outpost');
     assert.equal((await g.offered()).length, 54);
 
@@ -150,21 +150,24 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.notDeepEqual(again.deck, second.deck, 'with fresh cards');
     assert.notEqual(again.rng.seed, second.rng.seed, 'and fresh dice');
 
-    // Players, island and opening wait for the next game. Difficulty and the rest count at once.
+    // Players, island and opening wait for the next game. The levels of the rivals and the rest count at once.
     await g.place('vertex', 18);
     await g.press('settings');
-    const wishes = { board: 'charted', opening: 'quick', difficulty: 'hard', pace: 'fast' };
+    const wishes = { board: 'charted', opening: 'quick', 'level-1': 'hard', 'level-2': 'normal', pace: 'fast' }, LEVELS = ['normal', 'hard', 'normal', 'easy'];
     for (const name in wishes) await g.pick(name, wishes[name]);
     await g.pick('offers');
-    const { settings } = await g.state();
-    assert.deepEqual(settings, { ...IT.DEFAULT_SETTINGS, difficulty: 'hard', pace: 'fast', offers: false });
+    const { settings, players: now } = await g.state();
+    assert.deepEqual(settings, { ...usual, pace: 'fast', offers: false });
+    assert.deepEqual(now.map(p => p.level), LEVELS);
+    const rows = { 2: ['Mako', 'Tansy', 'Sable'], 3: ['Mako', 'TansyNext game'], 4: ['Mako', 'Tansy', 'SableNext game'] };
     for (const players of [2, 3, 4]) {
       await g.pick('players', players);
+      assert.deepEqual(await g.texts('.rival'), rows[players], 'who is there now, and who would join');
       await g.press('new');
       assert.match(await g.text('#confirmNew-text'), new RegExp(`The new one has ${players} players on the charted island`));
       await g.press('start');
       const s = await g.state();
-      assert.deepEqual([s.players.length, s.phase, s.settings.difficulty], [players, 'roll', 'hard']);
+      assert.deepEqual([s.phase, s.players.map(p => p.level)], ['roll', LEVELS.slice(0, players)]);
       assert.deepEqual(s.tiles, IT.Board.generate('charted'));
       for (const p of s.players) assert.deepEqual(S.piecesLeft(s, p.id), { road: 13, outpost: 3, haven: 4 });
       await g.press('settings');
@@ -514,9 +517,9 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
         return perform(s, move);
       };
     });
-    for (const [difficulty, stop, go] of [['easy', 'pause', 'pause'], ['normal', 'rules', 'close'], ['hard']]) {
+    for (const [level, stop, go] of [['easy', 'pause', 'pause'], ['normal', 'rules', 'close'], ['hard']]) {
       const s = scene([{}, { timber: 2, clay: 2, grain: 2 }, { ore: 3, grain: 2, sheep: 1 }, { timber: 5, ore: 1 }]);
-      s.settings.difficulty = difficulty;
+      for (const p of s.players) p.level = level;
       await g.stage(s);
       await g.press('end');
       if (stop) {                                               // nothing moves during a pause, or while I read
@@ -573,7 +576,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // Mako needs the same haven, and nobody has to help him. One of his nine points is a secret until he has won.
     s = nine(1, [10, 48], { current: 1 });
-    s.settings.difficulty = 'hard';
+    s.players[1].level = 'hard';
     s.players[1].cards = [{ type: 'cache', turn: 1 }];
     await g.stage(s);
     await g.go();

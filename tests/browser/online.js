@@ -53,6 +53,7 @@ after(async () => {
 
 /* Runs before the game does, and again after a reload. */
 function prepare({ speed, seed, net, fresh, broker }) {
+  if (location.protocol === 'about:') return;     // somebody has left the page, and may be back
   // Most people have been here before, so the start menu stays shut.
   if (!fresh && !localStorage.getItem('island-traders-settings')) localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
   const { setTimeout } = window;
@@ -151,7 +152,7 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       for (const guest of guests) all.push(await enter(code, guest));
       return all;
     }
-    /* The same, with a game on the table already. Computers have the free seats. */
+    /* The same, with a game on the table already. Bots have the free seats. */
     async function table(...names) {
       const all = await meet(...names);
       await all[0].press('room-start');
@@ -264,7 +265,7 @@ function takeNotes() {
 /* Runs in every window: this seat plays by itself from now on, as well as a computer would. */
 function autopilot() {
   const { act } = IT.game;
-  setInterval(() => {
+  window.pilot = setInterval(() => {
     const { state, seat } = IT.game;
     if (!state.online || IT.Room.info().pending || !IT.State.waitingOn(state).includes(seat)) return;
     const action = IT.AI.next(state, seat), { ok, error } = act(action);
@@ -274,7 +275,9 @@ function autopilot() {
 
 /* ---- The stories ------------------------------------------------------------------------------------------------ */
 
-describe('Playing together', { concurrency: 4 }, () => {
+/* seats.js tells stories of its own with all of this. */
+module.exports = { story, stage, middle, text, facts, takeNotes, autopilot };
+if (require.main === module) describe('Playing together', { concurrency: 4 }, () => {
   story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit, note }) => {
     // Ayla opens a room. Ben gets the link, and Cleo is told the code.
     const ayla = await visit();
@@ -428,7 +431,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     await ben.page.close();
     for (const p of [ayla, cleo]) await p.hears('Ben is away, so the computer plays for them.');
     await cleo.prompt('Roll the dice');
-    assert.deepEqual((await cleo.room()).seats[1], { seat: 1, kind: 'human', name: 'Ben', connected: false, away: true, host: false, you: false });
+    assert.deepEqual((await cleo.room()).seats[1], { seat: 1, kind: 'human', name: 'Ben', connected: false, away: true, host: false, you: false, level: null });
 
     // Back in another browser, which has never been here. The name is enough to find the seat.
     const again = await enter(code, 'ben');
@@ -447,7 +450,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     const dora = await enter(code, 'Dora'), emil = await enter(code, 'Emil'), fay = await enter(code, 'Fay');
     for (const line of ['Dora has joined and takes over from Mako.', 'Emil has joined and takes over from Cleo.']) await again.hears(line);
     for (const [p, seat] of [[dora, 3], [emil, 2]]) { await p.is('playing'); assert.equal((await p.room()).seat, seat); }
-    assert.equal((await fay.room()).error, 'Every seat in that room is taken.');
+    assert.equal((await fay.room()).error, 'That game has started, and there is no bot in it to take over from. Try again when it is over.');
     assert.deepEqual((await ayla.state()).players.map(p => [p.name, p.human]), [['Ayla', true], ['Ben', true], ['Emil', true], ['Dora', true]]);
   });
 
@@ -460,10 +463,9 @@ describe('Playing together', { concurrency: 4 }, () => {
       await ayla.until(complete);
     }
     // In the waiting room
-    await ayla.run(() => IT.Room.set('difficulty', 'hard'));
+    await ayla.run(() => IT.Room.setLevel(3, 'hard'));
     await reload('lobby');
-    assert.deepEqual((await ayla.room()).seats.map(s => s.name), ['Ayla', 'Ben', 'Cleo', '']);
-    assert.equal((await ben.room()).settings.difficulty, 'hard');
+    for (const p of [ayla, ben]) assert.deepEqual((await p.room()).seats.map(s => [s.name, s.level]), [['Ayla', null], ['Ben', null], ['Cleo', null], ['Mako', 'hard']]);
     await ayla.press('room-start');
     for (const p of everybody) await p.is('playing');
 
@@ -511,23 +513,27 @@ describe('Playing together', { concurrency: 4 }, () => {
     assert.match((await (await enter('K7M2Q', 'Eve')).room()).error, /^There is no open room with this code/);
 
     // What a guest may not do
-    await bo.run(() => { const { Room } = IT; Room.start(); Room.set('players', 2); Room.free(2); Room.standIn(2); Room.regroup(); Room.again(5); });
+    await bo.run(() => {
+      const { Room } = IT;
+      Room.start(); Room.set('players', 2); Room.set('fill', false); Room.free(2); Room.addBot(); Room.setLevel(2, 'hard'); Room.standIn(2); Room.regroup(); Room.again(5);
+    });
     assert.deepEqual([(await bo.room()).status, (await host.room()).status, (await host.room()).settings.players], ['lobby', 'lobby', 4]);
 
     // Somebody is asked to leave, and the others move up when there are fewer seats.
-    await host.press('room-free:1');
+    await host.press('room-free:bBob');
     await bo.is('failed');
     assert.equal((await bo.room()).error, 'The host has given your seat to somebody else.');
     await host.run(() => IT.Room.set('players', 2));
     assert.equal((await host.room()).settings.players, 4, 'there are three people');
     await host.run(() => IT.Room.set('players', 3));
     for (const [p, seat] of [[sam, 1], [sam2, 2]]) await p.until(seat => IT.Room.info().seat === seat, seat);
-    assert.deepEqual([(await sam.room()).seat, await names(sam2)], [1, ['Host', 'Sam', 'sam 2', '']]);
+    assert.deepEqual([(await sam.room()).seat, await names(sam2)], [1, ['Host', 'Sam', 'sam 2']]);
     await sam2.page.reload();
     await sam2.is('lobby');
     assert.equal((await sam2.room()).seat, 2, 'a reload keeps the seat');
     await sam.run(() => IT.Room.leave());
-    await host.until(() => IT.Room.info().seats[1].kind === 'open');
+    await sam2.until(() => IT.Room.info().seats[2].kind === 'computer');
+    assert.deepEqual(await names(sam2), ['Host', 'sam 2', 'Mako'], 'and a bot has the last seat');
 
     // On a very first visit the menu opens, but a link leads straight to the form.
     const first = await visit('', { fresh: true }), invited = await visit(`#join-${code}`, { fresh: true });
@@ -559,12 +565,16 @@ describe('Playing together', { concurrency: 4 }, () => {
     await ayla.press('pause');
     await ben.until(() => document.querySelector('#veil').hidden);
 
-    // The rivals get better for everybody at once. What belongs to the start of a game stays as it is.
-    await ayla.run(() => { for (const [key, value] of [['difficulty', 'hard'], ['players', 2], ['board', 'random']]) IT.game.setSetting(key, value); });
-    await ben.until(() => IT.game.state.settings.difficulty === 'hard');
-    await ben.run(() => IT.game.setSetting('difficulty', 'easy'));
-    const { difficulty, players, board } = (await ayla.state()).settings;
-    assert.deepEqual([difficulty, players, board, await ayla.run(() => IT.game.settings.players)], ['hard', 4, 'charted', 4]);
+    // The bot gets better for everybody at once. What belongs to the start of a game stays as it is.
+    const levels = async p => (await p.state()).players.map(player => player.level), HARD = ['normal', 'normal', 'normal', 'hard'];
+    await ayla.run(() => { for (const [key, value] of [['levels', ['easy', 'easy', 'easy']], ['players', 2], ['board', 'random']]) IT.game.setSetting(key, value); });
+    await ayla.press('settings');
+    await ayla.page.click('label:has([name="level-3"][value="hard"])');
+    await ayla.press('close');
+    await ben.until(() => IT.game.state.players[3].level === 'hard');
+    await ben.run(() => { IT.Room.setLevel(3, 'easy'); IT.game.setSetting('levels', ['easy', 'easy', 'easy']); });
+    const { players, board } = (await ayla.state()).settings;
+    assert.deepEqual([await levels(ayla), players, board, await ayla.run(() => IT.game.settings.players)], [HARD, 4, 'charted', 4]);
 
     // Ben does nothing, so the computer gets that seat until Ben asks for it.
     await ayla.press('online');
@@ -579,12 +589,12 @@ describe('Playing together', { concurrency: 4 }, () => {
     const { tiles } = await ayla.state();
     await ayla.run(() => IT.game.restart());
     for (const p of everybody) await p.until(() => IT.game.state.phase === 'setup' && !IT.game.state.turn);
-    assert.deepEqual([(await cleo.state()).tiles, (await cleo.state()).settings.difficulty], [tiles, 'hard']);
+    assert.deepEqual([(await cleo.state()).tiles, await levels(cleo)], [tiles, HARD]);
 
-    // Back to the waiting room together, and into a second game without the computer
+    // Back to the waiting room together, and into a second game without a bot
     await ayla.run(() => IT.game.newGame());
     for (const p of everybody) await p.sees('Waiting room');
-    assert.deepEqual([(await ben.state()).online, (await ben.room()).settings.difficulty], [false, 'hard']);
+    assert.deepEqual([(await ben.state()).online, (await ben.room()).seats[3].level], [false, 'hard']);
     await ayla.run(() => IT.Room.set('players', 3));
     await ayla.press('room-start');
     for (const p of everybody) { await p.is('playing'); await p.sees(null); }
@@ -652,7 +662,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     // A move on its way is not over because somebody else has done something.
     await hold();
     await ben.move(buy);
-    await ayla.run(() => IT.game.setSetting('difficulty', 'hard'));
+    await ayla.run(() => IT.game.setSetting('offers', false));
     await ben.until(() => wire.length > 0);
     assert.equal((await ben.room()).pending, true);
     await ben.run(() => letGo());
@@ -686,11 +696,18 @@ describe('Playing together', { concurrency: 4 }, () => {
     const answers = n => evil.until(n => got.filter(m => m.t === 'no').length === n, n);
 
     // Nonsense instead of a greeting, and then a greeting for every seat in the room
-    await say(null, 5, 'x', [], {}, { t: 'act' }, { t: 'back' }, { t: 'bye' }, { t: 'constructor' }, { t: ['hello'], v: 1 });
-    await say({ t: 'hello', v: 1, name: { toString: 'x' }, token: 'evil' }, { t: 'hello', v: 1, name: 'A', token: 'a' }, { t: 'hello', v: 1, name: 'B', token: 'b' });
+    await say(null, 5, 'x', [], {}, { t: 'act' }, { t: 'back' }, { t: 'bye' }, { t: 'constructor' }, { t: ['hello'], v: 2 });
+    await say({ t: 'hello', v: 2, name: { toString: 'x' }, token: 'evil' }, { t: 'hello', v: 2, name: 'A', token: 'a' }, { t: 'hello', v: 2, name: 'B', token: 'b' });
     await say({ t: 'act', n: 1, action: { type: 'roll' } });
     await answers(1);
-    assert.deepEqual((await ayla.room()).seats.map(s => s.name), ['Ayla', 'Ben', 'Guest', '']);
+    assert.deepEqual((await ayla.room()).seats.map(s => s.name), ['Ayla', 'Ben', 'Guest', 'Mako']);
+
+    // Only the host decides about seats, bots and levels. There is no message for any of that.
+    const room = await ayla.room(), fewer = { ...room.settings, players: 2, fill: false };
+    await say({ t: 'set', key: 'players', value: 2 }, { t: 'set', key: 'fill', value: false }, { t: 'free', seat: 1 }, { t: 'addBot' }, { t: 'setLevel', seat: 3, level: 'hard' });
+    await say({ t: 'start' }, { t: 'room', seat: 0, status: 'lobby', code, settings: fewer, seats: [] }, { t: 'act', n: 1, action: { type: 'setLevel', level: 'hard' } });
+    await answers(2);
+    assert.deepEqual(await ayla.room(), room, 'nothing of this has changed the room');
 
     // Moves for somebody else, out of turn, and of kinds that do not exist
     await ayla.press('room-start');
@@ -703,13 +720,13 @@ describe('Playing together', { concurrency: 4 }, () => {
       { type: 'constructor' }, { type: { a: 1 } }, 7, 'endTurn', [], null
     ];
     await say(...moves.map((action, i) => ({ t: 'act', n: i + 2, action })));
-    await answers(1 + moves.length);
+    await answers(2 + moves.length);
     await evil.run(() => {
       let deep = {};
       for (let i = 0; i < 3000; i++) deep = { deep };
       for (const more of [deep, 'x'.repeat(500000)]) line.send({ t: 'act', n: 99, action: { type: 'endTurn', player: 1, more } });
     });
-    await answers(3 + moves.length);
+    await answers(4 + moves.length);
     assert.equal(await text(ayla), before, 'nothing of this has changed the game');
 
     // More than anybody could say in a second: the host hangs up, and the others play on.
@@ -732,6 +749,7 @@ describe('Playing together', { concurrency: 4 }, () => {
       'an unknown phase': [room, game({ phase: img, dice: [img, 9], freeRoads: 1e9 })],
       'a debt of a billion cards': [room, game({ phase: 'discard', discards: { 1: 1e9 } })],
       'a seat that is not there': [{ ...room, seat: 9 }, game()],
+      'settings and bots of another kind': [{ ...room, settings: { players: 9, fill: img, board: [img] }, seats: [...room.seats.slice(0, 2), { kind: img, name: img }, { kind: 'computer', name: img, level: img }] }, game()],
 
       // These cannot, so the guest gets out and is told why.
       'no seats': [{ ...room, seats: [null, null] }],
@@ -741,6 +759,7 @@ describe('Playing together', { concurrency: 4 }, () => {
       'a game that is not online': [room, game({ online: false })],
       'a million cards': [room, game(hand(1e6))],
       'negative cards': [room, game(hand(-4))],
+      'an unknown level': [room, game(ben({ level: 'godlike' }))],
       'an unknown landscape': [room, game({ tiles: view.tiles.map(t => ({ ...t, terrain: 'lava' })) })],
       'nobody’s turn': [room, game({ current: 7 })],
       'pieces of a tenth player': [room, game({ buildings: { 5: { player: 9, type: 'outpost' } } })],

@@ -5,7 +5,10 @@
  * checks the result like any other save.
  *
  *   1 -> 2   the fifth resource was called fiber and came from flax meadows. Now it is sheep, from
- *            green pastures
+ *            green pastures. And there was one difficulty for all computer players. Now every player has
+ *            a level
+ *
+ * The settings and an online room are kept in places of their own, so they have steps of their own.
  */
 (function (IT) {
   'use strict';
@@ -28,11 +31,12 @@
 
   const STEPS = {
     1(s) {
+      const { difficulty = 'normal', ...settings } = s.settings || {};
       return {
-        ...s, version: 2,
+        ...s, version: 2, settings,
         tiles: each(s.tiles, t => ({ ...t, terrain: t.terrain === 'fiber' ? 'sheep' : t.terrain })),
         supply: bundle(s.supply),
-        players: each(s.players, p => ({ ...p, hand: bundle(p.hand) })),
+        players: each(s.players, p => ({ ...p, hand: bundle(p.hand), level: p.human ? 'normal' : difficulty })),
         proposal: s.proposal && { ...s.proposal, give: bundle(s.proposal.give), get: bundle(s.proposal.get) },
         answers: entries(s.answers, ([id, said]) => [id, entries(said, ([offer, yes]) => [words(offer), yes])]),
         log: each(s.log, e => ({ ...e, text: words(e.text), ...(e.alt && { alt: entries(e.alt, ([id, text]) => [id, words(text)]) }) }))
@@ -47,5 +51,24 @@
     return s;
   }
 
-  IT.Migrate = { VERSION, game };
+  /* The settings carry no number, but only those of version 1 have a difficulty. */
+  function settings(saved) {
+    if (!saved || !saved.difficulty) return saved;
+    const { difficulty, ...rest } = saved;
+    return { ...rest, levels: [difficulty, difficulty, difficulty] };
+  }
+
+  /* What the page of a host keeps for a reload. In version 1 it had no number, and when a game began the computer
+   * got every free seat. */
+  function room(kept) {
+    if (!kept || kept.role !== 'host' || kept.version) return kept;
+    const { levels, ...house } = settings(kept.settings) || {};
+    let bots = 0;
+    return {
+      ...kept, version: VERSION, settings: { ...house, fill: true }, levels, state: game(kept.state),
+      seats: each(kept.seats, s => (s.kind === 'computer' ? { ...s, place: bots++ } : s))
+    };
+  }
+
+  IT.Migrate = { VERSION, game, settings, room };
 })(globalThis.IT = globalThis.IT || {});
