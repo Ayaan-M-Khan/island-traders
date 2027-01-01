@@ -16,10 +16,7 @@
   /* Milliseconds a rival "thinks" before each kind of move, at normal pace. */
   const THINK = { roll: 900, replyTrade: 350, cancelTrade: 250, endTurn: 400, setupOutpost: 650, setupRoad: 400, default: 800 };
 
-  /* Online, an offer that nobody answers for this long counts as turned down. */
-  const ANSWER_MS = 30000;
-
-  const S = IT.State, Rules = IT.Rules;
+  const S = IT.State, Rules = IT.Rules, { topo } = IT.Board;
 
   /* ---- Storage. Private windows may refuse it, and the game must still work. ---------- */
 
@@ -43,10 +40,16 @@
     return clean;
   }
 
-  function looksPlayable(s) {
-    return !!s && s.version === 1 && Array.isArray(s.tiles) && s.tiles.length === IT.Board.topo.hexes.length &&
-      Array.isArray(s.players) && s.players.length >= 2 && !!s.players[s.current] && s.phase !== 'over';
+  /* Can this page go on with it? It may be an old or damaged save, or come from somebody else's
+   * browser. So also make sure that no number in it could keep the page busy for ever. */
+  function looksSound(s) {
+    const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most, full = (list, test) => Array.isArray(list) && list.every(x => !!x && test(x));
+    return !!s && s.version === 1 && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && s.tiles.length === topo.hexes.length &&
+      full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], IT.SUPPLY_PER_RESOURCE)) && few(p.handCount || 0, 95)) &&
+      s.players.length >= 2 && s.players.length <= IT.SEATS.length && !!s.players[s.current] &&
+      s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= IT.PIECES.road);
   }
+  const looksPlayable = s => looksSound(s) && s.phase !== 'over';
 
   /* ---- The controller ------------------------------------------------------------------- */
 
@@ -99,9 +102,10 @@
       if (!game.canSet(key)) return;
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
-      if (['difficulty', 'pace', 'offers', 'sound'].includes(key) && !visiting()) {
+      if (['difficulty', 'pace', 'offers', 'sound', 'keys'].includes(key) && !visiting()) {
         game.state.settings[key] = game.settings[key];
         save();
+        IT.Room.share([], null);
       }
       if (key === 'sound') IT.Audio.setEnabled(game.settings.sound);
       IT.UI.update([]);
@@ -120,13 +124,14 @@
     },
     /* Show a game from somewhere else: a guest's first look, or the host's own after a reload. */
     enter(state, seat, paused) {
-      if (!looksPlayable({ ...state, phase: 'any' })) return;
+      if (!looksSound(state)) throw new Error('This is not a game.');
       if (!game.state.online) alone = game.state;
       show(state, seat, paused);
     },
     /* A guest's next look at the same game. The object stays the same from move to move, which
      * is how the page knows that nothing else has changed. */
     receive(view, events, action, paused) {
+      if (!looksSound(view)) throw new Error('This is not a game.');
       for (const key in game.state) if (!(key in view)) delete game.state[key];
       Object.assign(game.state, view);
       game.paused = !!paused;
@@ -151,8 +156,8 @@
     const result = Rules.perform(game.state, action);
     if (result.ok) {
       save();
-      IT.UI.update(result.events, action);
       IT.Room.share(result.events, action);
+      IT.UI.update(result.events, action);
     }
     schedule();
     return result;
@@ -201,7 +206,7 @@
     } else if (state.online && state.proposal && !waiting.includes(state.proposal.from)) {
       const { proposal } = state;
       if (proposal !== asked) { asked = proposal; askedAt = Date.now(); }
-      later(Math.max(0, askedAt + ANSWER_MS - Date.now()), () => waiting.forEach(id => commit({ type: 'replyTrade', player: id, accept: false })));
+      later(Math.max(0, askedAt + IT.Room.times.offer - Date.now()), () => waiting.forEach(id => commit({ type: 'replyTrade', player: id, accept: false })));
     }
   }
   let asked = null, askedAt = 0;      // the open offer, and since when people are thinking about it

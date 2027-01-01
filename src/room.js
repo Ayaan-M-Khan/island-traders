@@ -4,12 +4,14 @@
  * players. A guest's browser only shows a picture of it. net.js carries the messages:
  *
  *   guest -> host   hello { v, name, token }   ask for a seat, or for the old one back
- *                   act   { action }           a move. The host checks it like any other move
+ *                   act   { n, action }        a move, the n-th. The host checks it like any other
  *                   back                       take the seat back from the computer
  *                   bye                        leaving for good
  *   host -> guest   room  { seat, seats ... }  who sits where, whenever that changes
- *                   game  { view, events ... } the game as that seat may see it, after every move
- *                   no    { error }            the move was refused
+ *                   game  { id, view, done ... }  the game as that seat may see it, after every move.
+ *                                              Another id means another game, and `done` is the last
+ *                                              move of theirs that is in it
+ *                   no    { n, error }         a move was refused
  *                   bye   { reason }           no seat here, or the room has closed
  *
  * Secrets stay with the host: State.viewFor() takes out other hands, cards and the deck before
@@ -23,8 +25,14 @@
 
   const S = IT.State;
   const VERSION = 1;                    // both sides must speak the same version
-  const AWAY_MS = 20000;                // after this long without a player, the computer takes over
-  const ANSWER_MS = 7000;               // how long a guest waits for the host to answer a move
+  /* All in milliseconds. The tests shorten them. */
+  const times = {
+    away: 20000,        // after this long without a player, the computer takes over
+    answer: 7000,       // a guest waits this long for the host to answer a move
+    offer: 30000,       // an offer that nobody answers for this long counts as turned down
+    again: 5000         // a host without any connection tries again after this long
+  };
+  const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
   const KEEP = 'island-traders-room', NAME = 'island-traders-name';
   const COMPUTERS = [...IT.SEATS.slice(1).map(s => s.name), 'Juno', 'Pell', 'Wren', 'Odo'];
 
@@ -41,11 +49,22 @@
   }
   function kept() { try { return JSON.parse(sessionStorage.getItem(KEEP)); } catch (e) { return null; } }
 
-  const cleanName = name => String(name || '').replace(/[^\p{L}\p{N} .-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
+  /* Letters of any script, but nothing that could be markup or upset a line of text. "You" is what
+   * every player calls themselves, so as a name it would make nonsense of the log. */
+  function cleanName(name) {
+    const plain = String(name || '').replace(/'/g, '’').replace(/[^\p{L}\p{M}\p{N} .’-]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ');
+    const short = [...plain.trim()].slice(0, 14).join('').trim();
+    return /[\p{L}\p{N}]/u.test(short) && !same(short, 'you') ? short : '';
+  }
   function savedName() { try { return cleanName(localStorage.getItem(NAME)); } catch (e) { return ''; } }
-  function saveName(name) { try { localStorage.setItem(NAME, name); } catch (e) { /* no storage */ } }
+  /* What the player at this screen wants to be called. It is remembered for the next time. */
+  function ownName(name, fallback) {
+    const own = cleanName(name);
+    try { if (own) localStorage.setItem(NAME, own); } catch (e) { /* no storage */ }
+    return own || fallback;
+  }
   const secret = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
-  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
 
   /* Plain data only, with nothing in any text that could be read as markup. */
   function clean(value, depth = 0) {
@@ -67,16 +86,20 @@
 
   function info() {
     if (!room) return null;
-    const { role, status, code, seat, error, seats, settings } = room;
+    const { role, code, seat, error, seats, settings } = room, status = role === 'host' ? hostStatus() : room.status;
     return {
       role,                             // 'host' or 'guest'
       status,                           // opening | lobby | playing | reconnecting | failed
       error, code, seat, settings,      // error is a sentence, or ''
+      pending: role === 'guest' && !!room.waiting,      // a move is on its way, and the host has not answered yet
       link: /^http/.test(location.protocol) && code ? location.href.split('#')[0] + '#join-' + code : '',
       canStart: role === 'host' && status === 'lobby' && people() > 1,
       seats: seats.map((s, i) => ({ seat: i, kind: s.kind, name: s.name, connected: !!s.connected, away: !!s.away, host: i === 0, you: i === seat }))
     };
   }
+
+  /* A running game goes on without the meeting point: the lines to the guests stay open. */
+  const hostStatus = () => (room.started ? 'playing' : { open: 'lobby', failed: 'failed' }[room.line] || 'opening');
 
   /* The code in a link somebody sent: .../#join-K7M2Q */
   function invite() {
@@ -87,15 +110,14 @@
   /* ---- The host's side ------------------------------------------------------------------------- */
 
   const openSeat = () => ({ kind: 'open', name: '', connected: false });
-  const seatOf = peer => room.seats.findIndex(s => s.peer === peer);
+  const seatOf = peer => room.seats.findIndex(s => s.peer && s.peer === peer);
 
   function open(name) {
     leave();
-    name = cleanName(name) || 'Host';
-    saveName(name);
+    name = ownName(name, 'Host');
     const { difficulty, board } = game.settings;
     room = {
-      role: 'host', status: 'opening', code: IT.Net.makeCode(), seat: 0, error: '', started: false,
+      role: 'host', line: 'opening', code: IT.Net.makeCode(), seat: 0, error: '', started: false,
       seats: [{ kind: 'human', name, connected: true }, openSeat(), openSeat(), openSeat()],
       settings: { players: 4, difficulty, board }
     };
@@ -105,98 +127,111 @@
   }
 
   function listen() {
-    const mine = room;
+    const mine = room, pace = new Map();      // guest -> how much they have said in this second
     link = IT.Net.host({
       code: room.code,
-      onStatus(status, error) {
+      onStatus(status, error, why) {
         if (room !== mine) return;
-        room.error = error || '';
-        // A running game goes on without the meeting point: the lines to the guests stay open.
-        room.status = room.started ? 'playing' : status === 'open' ? 'lobby' : status === 'failed' ? 'failed' : 'opening';
+        if (why === 'moved') return shut(error);
+        Object.assign(room, { line: status, error: error || '' });
+        if (status === 'failed' && room.started) room.waiting = setTimeout(() => { if (room === mine) listen(); }, times.again);
         redraw();
       },
-      onMessage(peer, data) { if (room === mine) { fromGuest(peer, clean(data)); game.catchUp(); } },
-      onLeave(peer) { if (room === mine) gone(seatOf(peer)); },
+      onMessage(peer, data) {
+        if (room !== mine) return;
+        const now = Date.now(), said = pace.get(peer) || { n: 0, since: now };
+        if (now - said.since > 1000) Object.assign(said, { n: 0, since: now });
+        pace.set(peer, said);
+        if (++said.n > MOST) { link.drop(peer); gone(seatOf(peer)); } else fromGuest(peer, clean(data));
+        game.catchUp();
+      },
+      onLeave(peer) { pace.delete(peer); if (room === mine) gone(seatOf(peer)); },
       onBeat() { if (room === mine) game.catchUp(); }
     });
   }
 
   function fromGuest(peer, msg) {
     if (!msg) return;
-    if (msg.t === 'hello') return welcome(peer, msg);
     const seat = seatOf(peer);
-    if (seat < 1) return;
-    if (msg.t === 'bye') { room.seats[seat].token = null; gone(seat, true); }
+    if (seat < 1) { if (msg.t === 'hello') welcome(peer, msg); return; }
+    const s = room.seats[seat];
+    if (msg.t === 'bye') return gone(seat, true);
     if (msg.t === 'back' || msg.t === 'act') takeBack(seat);
-    if (msg.t === 'act' && room.started && msg.action) {
-      const result = game.actFor(seat, msg.action);
-      if (!result.ok) link.send(peer, { t: 'no', error: result.error });
-    }
+    if (msg.t !== 'act') return;
+    s.done = msg.n;
+    const result = room.started ? game.actFor(seat, msg.action) : { ok: false, error: 'The game has not started yet.' };
+    if (!result.ok) link.send(peer, { t: 'no', n: msg.n, error: result.error });
   }
 
-  /* Which seat does this person get? Their old one, a free one, or a computer player's. */
+  /* Say goodbye, give it a moment to arrive, and hang up. */
+  function dismiss(peer, reason) {
+    const last = link;
+    last.send(peer, { t: 'bye', reason });
+    setTimeout(() => last.drop(peer), 500);
+  }
+
+  /* Which seat does this person get? Their old one, a free one, or one that the computer plays. */
   function findSeat(name, token) {
     const find = test => room.seats.findIndex((s, i) => i > 0 && i < room.settings.players && test(s));
     const own = find(s => token && s.token === token);
-    if (own > 0) return own;
-    const left = room.started ? find(s => s.kind === 'human' && !s.connected && same(s.name, name)) : -1;
-    return left > 0 ? left : find(s => s.kind === (room.started ? 'computer' : 'open'));
+    if (own > 0 || !room.started) return own > 0 ? own : find(s => s.kind === 'open');
+    return [s => s.kind === 'human' && !s.connected && same(s.name, name), s => s.kind === 'computer', s => s.away && !s.token]
+      .map(find).find(i => i > 0);
   }
 
   function welcome(peer, msg) {
-    const refuse = reason => { link.send(peer, { t: 'bye', reason }); const last = link; setTimeout(() => last.drop(peer), 500); };
-    if (msg.v !== VERSION) return refuse('This room runs another version of the game. Reload the page and try again.');
-    const name = cleanName(msg.name) || 'Guest', token = String(msg.token || '');
-    const seat = findSeat(name, token);
-    if (seat < 1) return refuse('That room is full.');
-    const s = room.seats[seat], old = s.peer, newcomer = s.kind !== 'human', from = s.name;
+    if (msg.v !== VERSION) return dismiss(peer, 'This room runs another version of the game. Reload the page and try again.');
+    const name = cleanName(msg.name) || 'Guest', token = String(msg.token || ''), seat = findSeat(name, token);
+    if (!(seat > 0)) return dismiss(peer, 'Every seat in that room is taken.');
+    const s = room.seats[seat], from = s.name, known = s.kind === 'human' && ((token && s.token === token) || same(from, name));
     clearTimeout(s.timer);
-    s.peer = null;                      // so that dropping an old line does not empty the seat
-    if (old && old !== peer) link.drop(old);
-    if (newcomer) s.name = unused(name);
-    const missed = s.away || newcomer;
-    Object.assign(s, { kind: 'human', peer, token, connected: true, away: false });
+    if (s.peer) dismiss(s.peer, 'You have joined this room again in another window, so it has closed here.');
+    if (!known) { s.name = ''; s.name = unused(name); }
+    Object.assign(s, { kind: 'human', peer, token, connected: true, away: false, done: 0 });
+    const player = room.started && game.state.players[seat], missed = player && !player.human;
+    if (player) Object.assign(player, { name: s.name, human: true });
     shareRoom();
-    if (!room.started) return;
-    Object.assign(game.state.players[seat], { name: s.name, human: true });
-    if (missed) announce(newcomer ? `${s.name} has joined and takes over from ${from}.` : `${s.name} is back.`);
-    sendGame(seat, [], null, true);
+    if (!player) return;
+    if (missed) announce(known ? `${s.name} is back.` : `${s.name} has joined and takes over from ${from}.`, seat);
+    sendGame(seat, [], null);
     game.carryOn();
   }
 
   /* Two players called Sam would be confusing, and so would a second Mako. */
   function unused(name) {
-    const base = name.slice(0, 12).trim();
+    const base = [...name].slice(0, 12).join('').trim();
     for (let i = 2; room.seats.some(s => same(s.name, name)); i++) name = base + ' ' + i;
     return name;
   }
 
   function gone(seat, forGood) {
-    if (seat < 1) return;
-    Object.assign(room.seats[seat], { connected: false, peer: null });
-    if (forGood) giveUp(seat); else expect(seat);
+    if (!(seat > 0)) return;
+    const s = room.seats[seat];
+    Object.assign(s, { connected: false, peer: null });
+    if (forGood) { s.token = null; giveUp(s); } else expect(s);
     shareRoom();
   }
   /* Somebody who reloads the page, or drives through a tunnel, gets a moment to come back. */
-  function expect(seat) {
-    const s = room.seats[seat], mine = room;
+  function expect(s) {
+    const mine = room;
     clearTimeout(s.timer);
-    s.timer = setTimeout(() => { if (room === mine && room.seats[seat] === s && !s.connected) { giveUp(seat); shareRoom(); } }, AWAY_MS);
+    s.timer = setTimeout(() => { if (room === mine && room.seats.includes(s) && !s.connected) { giveUp(s); shareRoom(); } }, times.away);
   }
-  function giveUp(seat) {
+  function giveUp(s) {
+    const seat = room.seats.indexOf(s);
     if (room.started) standIn(seat); else room.seats[seat] = openSeat();
   }
 
   /* The computer plays for somebody who is away, until they come back. */
   function standIn(seat) {
-    if (!isHost() || !room.started || !(seat > 0) || !room.seats[seat] || room.seats[seat].away) return;
+    if (!isHost() || !room.started || !(seat > 0) || !room.seats[seat]) return;
     const player = game.state.players[seat];
-    if (!player.human) return;
+    if (!player.human || game.state.phase === 'over') return;
     clearTimeout(room.seats[seat].timer);
     room.seats[seat].away = true;
     player.human = false;
-    announce(player.name + ' is away, so the computer plays for them.');
     shareRoom();
+    announce(player.name + ' is away, so the computer plays for them.');
     game.carryOn();
   }
   function takeBack(seat) {
@@ -204,25 +239,27 @@
     if (!room.started || !s.away) return;
     s.away = false;
     game.state.players[seat].human = true;
-    announce(s.name + ' is back.');
     shareRoom();
+    announce(s.name + ' is back.');
     game.carryOn();
   }
 
-  /* News about people rather than moves. It goes into the log, and pops up on every screen. */
-  function announce(text) {
+  /* News about people rather than moves. It goes into the log, and pops up on every other screen. */
+  function announce(text, except) {
     IT.Rules.help.log(game.state, null, text, 'info');
     IT.UI.toast(text);
-    share([], null, false, text);
+    room.seats.forEach((s, i) => { if (i !== except) sendGame(i, [], null, text); });
+    save();
+    redraw();
   }
 
   /* In the waiting room: ask somebody to leave. */
   function free(seat) {
-    if (!isHost() || room.started || !(seat > 0) || room.seats[seat].kind !== 'human') return;
-    const { peer, timer } = room.seats[seat], last = link;
+    if (!isHost() || room.started || !(seat > 0) || !room.seats[seat] || room.seats[seat].kind !== 'human') return;
+    const { peer, timer } = room.seats[seat];
     clearTimeout(timer);
     room.seats[seat] = openSeat();
-    if (peer) { link.send(peer, { t: 'bye', reason: 'The host has given your seat to somebody else.' }); setTimeout(() => last.drop(peer), 500); }
+    if (peer) dismiss(peer, 'The host has given your seat to somebody else.');
     shareRoom();
   }
 
@@ -254,9 +291,8 @@
   }
 
   function start() {
-    if (!info() || !info().canStart) return;
+    if (!room || !info().canStart) return;
     room.started = true;
-    room.status = 'playing';
     game.beginOnline(room.settings, seatList());
   }
   /* The same people on the same island once more. */
@@ -265,10 +301,13 @@
   function regroup() {
     if (!isHost() || !room.started) return;
     room.started = false;
-    room.status = 'lobby';
-    room.seats.forEach(s => clearTimeout(s.timer));
+    room.settings.difficulty = game.state.settings.difficulty;      // it may have changed on the way
+    for (const s of room.seats) {
+      clearTimeout(s.timer);
+      if (s.kind === 'human' && !s.connected && !s.token) s.kind = 'open';      // they have left for good
+    }
     gather();
-    room.seats.forEach((s, i) => { s.away = false; if (i && s.kind === 'human' && !s.connected) expect(i); });
+    room.seats.forEach((s, i) => { s.away = false; if (i && s.kind === 'human' && !s.connected) expect(s); });
     shareRoom();
     game.goSolo();
     IT.Dialogs.open('online');
@@ -283,20 +322,20 @@
     redraw();
   }
 
-  function sendGame(seat, events, action, fresh, news) {
-    const { peer } = room.seats[seat];
+  function sendGame(seat, events, action, news) {
+    const { peer, done } = room.seats[seat];
     if (!peer) return;
     link.send(peer, {
-      t: 'game', fresh: !!fresh, paused: game.paused, news: news || '', view: S.viewFor(game.state, seat), events: S.eventsFor(events, seat),
+      t: 'game', id: room.id, paused: game.paused, done, news: news || '', view: S.viewFor(game.state, seat), events: S.eventsFor(events, seat),
       action: action ? { type: action.type, player: action.player } : null
     });
   }
 
-  /* main.js calls this after every change to the game. */
-  function share(events, action, fresh, news) {
+  /* main.js calls this after every change to the game, and for a new one. */
+  function share(events, action, another) {
     if (!isHost() || !room.started) return;
-    if (fresh) shareRoom();
-    room.seats.forEach((s, i) => sendGame(i, events, action, fresh, news));
+    if (another) { room.id = secret(); shareRoom(); }
+    room.seats.forEach((s, i) => sendGame(i, events, action));
     save();
   }
 
@@ -304,54 +343,69 @@
 
   function join(code, name, token) {
     leave();
-    name = cleanName(name) || 'Guest';
-    saveName(name);
+    name = ownName(name, 'Guest');
     code = IT.Net.cleanCode(code);
-    room = { role: 'guest', status: 'opening', code, seat: null, error: '', seats: [], settings: {}, name, token: token || secret(), started: false, waiting: null };
+    room = {
+      role: 'guest', status: 'opening', code, seat: null, error: '', seats: [], settings: {}, name, token: token || secret(), started: false,
+      sent: 0, waiting: null            // moves so far, and the timer of the one that the host has not answered yet
+    };
     if (!code) { room.status = 'failed'; room.error = 'A room code has 5 letters and numbers.'; return redraw(); }
     const mine = room;
     link = IT.Net.join({
       code,
       onStatus(status, error) {
         if (room !== mine) return;
+        settled();
         room.error = error || '';
         if (status === 'open') return link.send({ t: 'hello', v: VERSION, name: room.name, token: room.token });
         room.status = status === 'failed' ? 'failed' : room.seat === null ? 'opening' : 'reconnecting';
         redraw();
       },
-      onMessage(data) { if (room === mine) fromHost(clean(data)); }
+      onMessage(data) {
+        if (room !== mine) return;
+        try {
+          fromHost(clean(data));
+        } catch (e) {
+          console.error(e);
+          shut('The host’s page has sent something that this page does not understand. Reload the page and try again.');
+        }
+      }
     });
     save();
     redraw();
   }
 
+  /* The room as the host describes it, with nothing in it that this page does not know. */
+  function describe({ seat, seats, settings }) {
+    const one = (value, list) => (list.includes(value) ? value : list[0]);
+    return {
+      seat: Number.isInteger(seat) && seats[seat] ? seat : 1,
+      seats: seats.slice(0, 4).map(s => ({
+        kind: one(s.kind, ['open', 'human', 'computer']), name: String(s.name || ''), connected: !!s.connected, away: !!s.away
+      })),
+      settings: Object.fromEntries(Object.entries(ALLOWED).map(([key, list]) => [key, one((settings || {})[key], list)]))
+    };
+  }
+
   function fromHost(msg) {
     if (!msg) return;
-    if (msg.t === 'room' && Number.isInteger(msg.seat) && Array.isArray(msg.seats)) {
+    if (msg.t === 'room') {
       const over = room.started && msg.status === 'lobby';
-      Object.assign(room, { status: msg.status === 'playing' ? 'playing' : 'lobby', seat: msg.seat, seats: msg.seats, settings: msg.settings || {}, error: '' });
-      save();
+      Object.assign(room, describe(msg), { status: msg.status === 'playing' ? 'playing' : 'lobby', error: '' });
       if (over) { room.started = false; game.goSolo(); IT.Dialogs.open('online'); }
       redraw();
-    } else if (msg.t === 'game' && msg.view && room.seat !== null) {
-      settled();
-      const first = msg.fresh || !room.started;
-      room.started = true;
-      room.status = 'playing';
-      if (first) game.enter(msg.view, room.seat, msg.paused); else game.receive(msg.view, msg.events || [], msg.action, msg.paused);
+    } else if (msg.t === 'game' && room.seat !== null) {
+      const another = !room.started || msg.id !== room.id;
+      if (another || !(msg.done < room.sent)) settled();
+      Object.assign(room, { started: true, status: 'playing', id: msg.id });
+      if (another) game.enter(msg.view, room.seat, msg.paused); else game.receive(msg.view, msg.events || [], msg.action, msg.paused);
       if (msg.news) IT.UI.toast(msg.news);
-    } else if (msg.t === 'no') {
+    } else if (msg.t === 'no' && msg.n === room.sent) {
+      const error = msg.error || 'That move is not possible now.';
       settled();
-      IT.UI.toast(msg.error || 'That move is not possible now.', 'bad');
+      if (!IT.Dialogs.refused(error)) IT.UI.toast(error, 'bad');
       redraw();
-    } else if (msg.t === 'bye') {
-      const { code, name, started } = room;
-      hangUp();
-      room = { role: 'guest', status: 'failed', code, name, seat: null, error: msg.reason || 'The host has closed the room.', seats: [], settings: {} };
-      keep(null);
-      if (started) game.goSolo(); else redraw();
-      IT.Dialogs.open('online');
-    }
+    } else if (msg.t === 'bye') shut(msg.reason || 'The host has closed the room.');
   }
 
   function settled() { clearTimeout(room.waiting); room.waiting = null; }
@@ -363,9 +417,9 @@
     if (room.waiting) return no('');    // the last move is still on its way. Nothing to say
     const error = IT.Rules.validate(game.state, { ...action, player: room.seat });
     if (error) return no(error);
-    link.send({ t: 'act', action });
+    link.send({ t: 'act', n: ++room.sent, action });
     const mine = room;
-    room.waiting = setTimeout(() => { if (room === mine) { room.waiting = null; redraw(); } }, ANSWER_MS);
+    room.waiting = setTimeout(() => { if (room === mine) { settled(); redraw(); } }, times.answer);
     return { ok: true, pending: true, error: null, events: [] };
   }
 
@@ -380,6 +434,16 @@
     const last = link;
     link = null;
     if (last) setTimeout(() => last.close(), 400);   // let the goodbyes go out first
+  }
+
+  /* The room is over for this page, and not because the player wanted it. Say why. */
+  function shut(reason) {
+    const { code, name, started } = room;
+    hangUp();
+    room = { role: 'guest', status: 'failed', code, name: name || savedName(), seat: null, error: reason, seats: [], settings: {} };
+    keep(null);
+    if (started) game.goSolo(); else redraw();
+    IT.Dialogs.open('online');
   }
 
   function leave() {
@@ -402,8 +466,8 @@
 
   function save() {
     if (isHost()) {
-      const { code, started, settings } = room;
-      keep({ role: 'host', code, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
+      const { code, id, started, settings } = room;
+      keep({ role: 'host', code, id, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
     } else if (isGuest()) keep({ role: 'guest', code: room.code, name: room.name, token: room.token });
   }
 
@@ -411,24 +475,31 @@
   function resume() {
     const old = kept();
     if (!old || !old.code || (invite() && invite() !== old.code)) return false;
-    if (old.role === 'guest') {
-      join(old.code, old.name, old.token);
-    } else {
-      room = {
-        role: 'host', status: old.state ? 'playing' : 'opening', code: old.code, seat: 0, error: '', started: !!old.state, settings: old.settings,
-        seats: old.seats.map((s, i) => ({ ...s, connected: i === 0 || s.kind === 'computer' }))
-      };
-      listen();
-      room.seats.forEach((s, i) => { if (i && s.kind === 'human' && !s.away) expect(i); });
-      if (old.state) game.enter(old.state, 0);
-    }
+    if (old.role === 'guest') join(old.code, old.name, old.token); else if (!reopen(old)) return false;
     if (!old.state) IT.Dialogs.open('online');
+    return true;
+  }
+  function reopen({ code, id, settings, state, seats }) {
+    try {
+      room = {
+        role: 'host', line: 'opening', code, id, seat: 0, error: '', started: !!state, settings,
+        seats: seats.map((s, i) => ({ ...s, connected: i === 0 || s.kind === 'computer' }))
+      };
+      if (state) game.enter(state, 0);
+    } catch (e) {                       // what was kept is damaged
+      room = null;
+      keep(null);
+      return false;
+    }
+    listen();
+    room.seats.forEach((s, i) => { if (i && s.kind === 'human' && !s.away) expect(s); });
+    redraw();
     return true;
   }
 
   IT.Room = {
     init(controller) { game = controller; },
-    info, invite, savedName, isHost, isGuest,
+    info, invite, savedName, isHost, isGuest, times,
     open, join, leave, retry,                       // for everyone
     set, free, start, again, regroup, standIn,      // for the host
     back, request,                                  // for a guest
