@@ -370,6 +370,31 @@ test('in the room while the game goes on', {}, async g => {
   assert.equal(await g.title(), null);
 });
 
+test('the longest names fit, on a phone and on the smallest window', {}, async g => {
+  const s = table(HANDS, { current: 1 });
+  ['W'.repeat(14), 'Maximiliane-Jo', 'Wilhelmina Mae'].forEach((name, id) => { s.players[id].name = name; });
+  const over = { ...structuredClone(s), phase: 'over', winner: 0 }, asked = structuredClone(s), asking = { ...structuredClone(s), current: 0 };
+  R.perform(asked, offer(1, [0, 2, 3]));
+  R.perform(asked, { type: 'replyTrade', player: 0, accept: true });
+  R.perform(asking, offer(0, [1, 2]));
+  const faces = { compose: [s, 'trade'], answers: [asked, 'trade'], offer: [asking, 'offer'], room: [s, 'online'], result: [over, 'result'] };
+  for (const [what, [state, name]] of Object.entries(faces)) {
+    await sit(g, state, 1);
+    await g.page.evaluate(name => IT.Dialogs.isOpen(name) || IT.Dialogs.open(name), name);
+    for (const width of [390, 320]) {
+      await g.page.setViewportSize({ width, height: 800 });
+      assert.deepEqual(await g.page.evaluate(() => {
+        const dialog = document.querySelector('dialog'), body = dialog.querySelector('.dialog-body'), { left, right } = dialog.getBoundingClientRect();
+        const out = [...dialog.querySelectorAll('h2, h3, h4, p, b, button, li, table')].filter(node => {
+          const box = node.getBoundingClientRect();
+          return node.checkVisibility() && !node.closest('.sr-only, .harbor') && (box.left < left || box.right > right);
+        });
+        return [body.scrollWidth <= body.clientWidth, out.map(node => node.textContent)];
+      }), [true, []], `${what} at ${width}px`);
+    }
+  }
+});
+
 /* ---- Before and after ----------------------------------------------------------------------------------------- */
 
 test('the result: the host decides what comes next', { speed: 0.01 }, async g => {
