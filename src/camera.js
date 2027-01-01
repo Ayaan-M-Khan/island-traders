@@ -8,6 +8,8 @@
  * how many pixels the map has moved up to make room for a question below it. At zoom 1 the box shows the
  * whole island. Units are those of boardArt.js. Pixels are those of the window.
  *
+ * How close one can get depends on the size of the island: a tile always gets as large as on the small one.
+ *
  * Nobody else listens to the pointer on the map. A touch that was no movement goes to render.js, which
  * knows what there is to choose.
  *
@@ -242,7 +244,6 @@
     clearTimeout(resting);
     down.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesture) { gesture.many = true; gesture.trail = []; return; }
-    home = null;
     gesture = {
       mouse, caught, heading, x: e.clientX, y: e.clientY, many: false, moving: false, late: { x: 0, y: 0 }, trail: [],
       onMap: target === panel || svg.contains(target), slip: mouse ? SLIP.mouse : SLIP.other
@@ -265,6 +266,7 @@
       dx = dy = 0;
       if (!g.many && Math.hypot(g.late.x, g.late.y) <= g.slip) return;
       g.moving = used = true;
+      home = null;
       // From now on everything goes to the panel. So no tile hears of the end, and none shows its tooltip.
       for (const id of down.keys()) panel.setPointerCapture(id);
     }

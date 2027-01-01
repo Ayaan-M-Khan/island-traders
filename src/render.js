@@ -8,6 +8,9 @@
  * lie under the tokens, paths under the buildings, and corners above everything. Each pick is
  * a real button for the mouse, for fingers, for the keyboard and for screen readers.
  *
+ * What portArt.js draws lies between the shore and the numbers, and is drawn again when it changes. This file
+ * only brings it clicks, taps and keys.
+ *
  * A finger hides what it points at. So its tap goes to the nearest pick, and at first only shows the
  * piece there ("aims"). A second tap, or the button in the bar below, places it.
  *
@@ -99,6 +102,9 @@
     return node;
   }
 
+  /* Write something down on a node, but only if it is news. */
+  const note = (node, key, text) => { if (node.dataset[key] !== text) node.dataset[key] = text; };
+
   function drawPieces(state) {
     for (const e in state.roads) {
       put('roads', e, state.roads[e], () => Art.road(topo.edges[e], IT.SEATS[state.roads[e]].color, topo));
@@ -108,14 +114,14 @@
       // A building nearer to us overlaps one behind it, so the layer runs from the top down.
       const nearer = [...layer.buildings.children].find(node => node.dataset.y > y);
       const node = put('buildings', v, type + player, () => Art[type](x, y, IT.SEATS[player].color), nearer);
-      node.dataset.y = y;
-      node.dataset.tip = (player === you ? 'Your ' : owner.name + '’s ') + type;
+      note(node, 'y', String(y));
+      note(node, 'tip', (player === you ? 'Your ' : owner.name + '’s ') + type);
     }
   }
 
   /* The raider, and what it does to the numbers and tooltips of the tiles it leaves and enters. */
   function drawRaider(state) {
-    layer.tips.children[state.raider].dataset.tip = tileTip(state, state.raider);      // a Raider Guard comes and goes
+    note(layer.tips.children[state.raider], 'tip', tileTip(state, state.raider));      // a Raider Guard comes and goes
     if (raider.hex === state.raider) return;
     const { x, y } = topo.hexes[state.raider];
     raider.from = raider.hex;
@@ -184,8 +190,7 @@
       picks = ids.map(id => place(kind, id)).sort((p, q) => Math.round(p.y - q.y) || p.x - q.x);
       drawGhost(piece, color);
       // The heart of every mark has your colour. White would not show on white, so that seat has ink.
-      const { ink } = IT.SEATS[you], pale = ink !== '#ffffff';
-      layer.picks.style.setProperty('--pc', pale ? ink : color);
+      layer.picks.style.setProperty('--pc', Art.isPale(color) ? IT.SEATS[you].ink : color);
       layer.picks.classList.toggle('is-crowded', ids.length > 12);
       layer[BELOW[kind]].before(layer.picks);
     }
@@ -431,6 +436,26 @@
     }, 560);
   }
 
+  /* A seven: the raider wakes up, once the dice lie still. */
+  function alarm() {
+    const { node } = raider;
+    node.classList.remove('is-awake');
+    node.getBoundingClientRect();
+    node.classList.add('is-awake');
+    setTimeout(() => node.classList.remove('is-awake'), 1300);
+    spawnRing(topo.hexes[raider.hex].x, topo.hexes[raider.hex].y + RAIDER_Y + 10, 'alarm', 20, 700, 520);
+  }
+
+  /* The winner's pieces jump for joy, one after the other from the west to the east, while the result is on its way. */
+  function cheer(state, winner) {
+    const mine = Object.keys(state.buildings).filter(v => state.buildings[v].player === winner).map(v => topo.vertices[v]).sort((a, b) => a.x - b.x);
+    mine.forEach((v, i) => {
+      const delay = 120 + i * Math.min(90, 500 / mine.length);
+      lend('buildings' + v.id, 'is-cheering', 760, delay);
+      spawnRing(v.x, v.y + 9, 'haven', 16, 680, delay + 240);
+    });
+  }
+
   /* "+2" in the owner's colour rises calmly from every building that was paid, gently staggered. */
   let gainTimer = 0;
   function showGains(paid, calm) {
@@ -445,6 +470,73 @@
     }).join('');
     clearTimeout(gainTimer);
     gainTimer = setTimeout(() => box.replaceChildren(), calm ? 2000 : 2400);
+  }
+
+  /* Splinters and dust that jump out from under a new piece, in the colour of its owner. */
+  function spawnChips(x, y, color, n, ms = 560, delay = 130) {
+    const chips = make(`<g class="fx-chips" transform="${at(x, y)}" style="--d:${delay}ms">${[...Array(n)].map((_, i) => {
+      const a = Math.PI * (1.08 + .84 * (i + .5) / n), far = 20 + 9 * (i % 3);
+      return `<rect x="-2.4" y="-1.6" width="4.8" height="3.2" rx="1" fill="${i % 2 ? '#fff6dd' : color}" style="--x:${(Math.cos(a) * far).toFixed(1)}px;--y:${(Math.sin(a) * far).toFixed(1)}px"/>`;
+    }).join('')}</g>`);
+    fxGroup('fx-rings').append(chips);
+    setTimeout(() => chips.remove(), ms + delay + 80);
+  }
+
+  /* Goods that fly across the page: from a tile into your hand, and between those who trade. They only show what
+   * has happened already, so nothing waits for them, and where a start or an end is out of sight there is none. */
+  const MOST_FLIGHTS = 10;
+  let hold = null;                   // the layer over the page
+  function fly(flights) {
+    hold = hold || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'flights' }));
+    hold.setAttribute('aria-hidden', 'true');
+    flights.filter(f => f.from && f.to).slice(0, MOST_FLIGHTS).forEach(({ icon, from, to, delay = 0 }, i) => {
+      const chip = Object.assign(document.createElement('i'), { innerHTML: IT.Icons.svg(icon) });
+      const put = (x, y, size) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size})`;
+      const lift = Math.min(90, 24 + Math.hypot(to.x - from.x, to.y - from.y) * .16), side = (i % 3 - 1) * 12;
+      hold.append(chip);
+      const flight = chip.animate([
+        { transform: put(from.x, from.y, .5), opacity: 0, easing: 'ease-out' },
+        { transform: put(from.x + (to.x - from.x) * .12, from.y + (to.y - from.y) * .12 - lift * .55, 1), opacity: 1, offset: .2, easing: 'ease-in-out' },
+        { transform: put((from.x + to.x) / 2 + side, (from.y + to.y) / 2 - lift, 1.05), opacity: 1, offset: .55, easing: 'ease-in' },
+        { transform: put(to.x, to.y, .7), opacity: 1, offset: .94 },
+        { transform: put(to.x, to.y, .5), opacity: 0 }
+      ], { duration: 560, delay: delay + i * 55, fill: 'both' });
+      flight.onfinish = flight.oncancel = () => chip.remove();
+    });
+  }
+
+  /* The middle of something on the page, if one can see it. */
+  function spotOf(q) {
+    const node = document.querySelector('.game-screen ' + q), r = node && node.getBoundingClientRect();
+    return r && r.width && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  }
+  const inHand = res => spotOf(`.res-card[data-res="${res}"]`) || spotOf(`.plaque:nth-child(${you + 1})`);
+  const seatOf = id => spotOf(`.plaque:nth-child(${id + 1})`);
+
+  /* A place on the map, or the edge of what one sees of it in that direction. */
+  function onPage({ x, y }) {
+    const m = svg.getScreenCTM(), r = svg.parentNode.getBoundingClientRect(), within = (n, low, high) => Math.max(low, Math.min(high, n));
+    return m && r.width ? { x: within(m.a * x + m.e, r.left + 20, r.right - 20), y: within(m.d * y + m.f, r.top + 20, r.bottom - 20) } : null;
+  }
+
+  function flyHome(state, { hexes, paid }) {
+    fly(paid.filter(p => p.player === you).flatMap(({ vertex, res, n }) => {
+      const h = hexes.find(h => state.tiles[h].terrain === res && topo.hexes[h].vertices.includes(vertex));
+      return h === undefined ? [] : Array(n).fill({ icon: res, from: onPage(topo.hexes[h]), to: inHand(res), delay: 90 });
+    }));
+  }
+
+  /* What you gave and got is the difference to the hand that you had. Of a trade between others one only sees that
+   * something changes hands. At the market only your own trades fly, or the page would never be at rest. */
+  let hand = null, lastHand = null;
+  function flyTrade(state, e) {
+    const mine = e.player === you || e.with === you, other = e.player === you ? e.with : e.player;
+    const berth = e.port !== undefined ? `.port[data-port="${e.port}"]` : e.wreck !== undefined ? `.wreck[data-wreck="${e.wreck}"]` : null;
+    if (!mine && e.with === undefined && !berth) return;
+    const there = berth ? spotOf(berth) : mine && e.with === undefined ? spotOf('[data-do="trade"]') : seatOf(mine ? other : e.with);
+    if (!mine) return fly([{ icon: 'trade', from: seatOf(e.player), to: there }, { icon: 'trade', from: there, to: seatOf(e.player), delay: 200 }]);
+    const units = way => IT.RESOURCES.flatMap(res => Array(Math.min(3, Math.max(0, way * (hand[res] - lastHand[res])))).fill(res));
+    fly([...units(-1).map(icon => ({ icon, from: inHand(icon), to: there })), ...units(1).map(icon => ({ icon, from: there, to: inHand(icon), delay: 260 }))]);
   }
 
   /* ---- 7. Public functions ----------------------------------------------------------------------------- */
@@ -504,7 +596,7 @@
     for (const name of LAYERS) layer[name].replaceChildren();
     drawn.clear();
     picks = [];
-    picksLook = shore = null;
+    picksLook = shore = hand = null;
     topo = IT.Board.topoOf(state);
     you = IT.game.seat || 0;
     drawSea();
@@ -527,6 +619,8 @@
     drawRaider(state);
     drawPieces(state);
     drawShore(state);
+    const now = state.players[you].hand;
+    if (!hand || IT.RESOURCES.some(res => now[res] !== hand[res])) { lastHand = hand || { ...now }; hand = { ...now }; }
     IT.Minimap.draw(state);
     IT.Camera.label();
     return drawPicks(state, targets);
@@ -541,10 +635,19 @@
         lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', e.piece === 'haven' ? 700 : 580);
         if (e.piece === 'outpost' || e.piece === 'haven') {
           const { x, y } = topo.vertices[e.vertex];
+          spawnChips(x, y + 8, IT.SEATS[e.player].color, e.piece === 'haven' ? 9 : 6);
           spawnRing(x, y + (e.piece === 'haven' ? 10 : 9), e.piece === 'haven' ? 'haven' : 'dust', e.piece === 'haven' ? 16 : 12, e.piece === 'haven' ? 680 : 500, e.piece === 'haven' ? 110 : 120);
         }
       }
+      if (e.type === 'build' && e.piece === 'road' && !calm) {
+        const { x, y } = place('edge', e.edge);
+        spawnChips(x, y + 3, IT.SEATS[e.player].color, 5, 560, 220);
+      }
       if (e.type === 'raider' && !calm) glide(e.hex);
+      if (e.type === 'raiderRoll' && !calm) alarm();
+      if (e.type === 'trade' && !calm) flyTrade(state, e);
+      if (e.type === 'steal' && !calm) fly([{ icon: e.res && [e.player, e.victim].includes(you) ? e.res : 'hand', from: seatOf(e.victim), to: seatOf(e.player), delay: 200 }]);
+      if (e.type === 'win' && !calm) cheer(state, e.player);
       if (e.type === 'produce') {
         e.hexes.forEach((h, i) => {
           const delay = calm ? 0 : i * 65;
@@ -554,6 +657,7 @@
           }
         });
         showGains(e.paid, calm);
+        if (!calm) flyHome(state, e);
       }
     }
   }

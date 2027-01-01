@@ -441,6 +441,220 @@ describe('The map', { concurrency: 2 }, () => {
     await g.fingers([c], [{ x: c.x + 60, y: c.y }]);
     assert.equal(await tip(), null);
   });
+
+  /* ---- Large islands ---- */
+
+  const DESK = { viewport: { width: 1440, height: 900 } };
+  const large = (tiles, players = 7) => ({ settings: { players, map: 'custom', tiles } });
+  const here = g => g.page.evaluate(() => { const t = IT.Board.topoOf(IT.game.state); return { vertices: t.vertices.map(({ x, y }) => ({ x, y })), hexes: t.hexes.map(({ x, y }) => ({ x, y })) }; });
+  const pixels = g => g.page.evaluate(() => document.querySelector('#board-map').getScreenCTM().a);
+  /* A few pieces for everybody, and my turn. */
+  const settle = g => g.page.evaluate(() => {
+    const s = IT.game.state, t = IT.Board.topoOf(s);
+    Object.assign(s, { buildings: {}, roads: {} });
+    IT.UI.newBoard();
+    s.players.forEach((p, id) => {
+      const v = t.vertices.find((v, i) => i >= id * 29 + 8 && !s.buildings[v.id] && !v.adj.some(a => s.buildings[a]));
+      s.buildings[v.id] = { player: id, type: id % 2 ? 'haven' : 'outpost' };
+      s.roads[v.edges[0]] = id;
+      for (const r of IT.RESOURCES) p.hand[r] = id ? 0 : 3;
+    });
+    Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5], current: 0 });
+    IT.game.hold(true);
+    IT.UI.update([]);
+  });
+
+  for (const [name, device] of [['a phone', PHONE], ['a phone on its side', LYING], ['a desk', DESK]]) {
+    check(`every size is whole at the start, and as large as the small one close up, on ${name}`, device, async g => {
+      const closest = async () => {
+        while (!await g.page.getAttribute('[data-do="zoom:in"]', 'aria-disabled')) await g.press('zoom:in');
+        return pixels(g);
+      };
+      const small = await closest();
+      for (const tiles of [37, 50, 61, 91]) {
+        await g.page.evaluate(tiles => { for (const [k, v] of Object.entries({ players: 7, map: 'custom', tiles })) IT.game.setSetting(k, v); IT.game.newGame(); }, tiles);
+        const { vertices } = await here(g), over = await Promise.all(['.plaques', '.prompt', '.turn-pill', '.log-strip', '.zoom'].map(q => g.box(q)));
+        const panel = await g.box('.board-panel'), inside = (p, r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
+        assert.equal(await g.page.locator('.ba-tile').count(), tiles);
+        for (const v of vertices) {
+          const at = await g.spot(v);
+          assert.ok(inside(at, panel) && !over.some(r => inside(at, r)), `${tiles} tiles: a corner at ${at.x}, ${at.y}`);
+        }
+        assert.ok(await closest() >= small * .999, `${tiles} tiles: ${await pixels(g)} pixels per unit, and ${small} on the small island`);
+        await g.press('zoom:all');
+        assert.equal(await g.page.isVisible('[data-do="zoom:all"]'), false);
+      }
+    });
+  }
+
+  check('on a phone the first tap on a large island goes closer, and afterwards the map goes back', { ...PHONE, ...large(91) }, async g => {
+    const { vertices } = await here(g), i = 200, at = await g.spot(vertices[i]), before = await pixels(g);
+    assert.ok(before < .35);
+    await g.tapAt(at);
+    assert.ok(await g.bar(), 'it asks');
+    assert.ok(await pixels(g) > .7, 'the map has come closer');
+    const aimed = await g.page.evaluate(() => spot(document.querySelector('.pick.is-aimed')));
+    assert.ok(apart(aimed, vertices[i]) < 1);
+    assert.ok(Math.abs((await g.spot(vertices[i])).x - at.x) < 2, 'the place is still under the finger');
+    // The neighbour is a whole finger away now.
+    const next = await g.page.evaluate(i => IT.Board.topoOf(IT.game.state).vertices[i].adj[0], i), to = await g.spot(vertices[next]);
+    await pause(400);
+    await g.tapAt(to);
+    assert.ok(apart(await g.page.evaluate(() => spot(document.querySelector('.pick.is-aimed'))), vertices[next]) < 1);
+    await g.page.evaluate(() => IT.game.hold(true));
+    await g.press('aim:yes');
+    assert.ok(await pixels(g) > .7, 'the road comes next, in the same place');
+    assert.equal(await g.page.locator('.pick').count(), (await g.page.evaluate(i => IT.Board.topoOf(IT.game.state).vertices[i].edges.length, next)));
+    const road = await g.page.evaluate(() => { const r = document.querySelector('.pick').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await pause(400);
+    await g.tapAt(road);
+    await g.press('aim:yes');
+    assert.ok(Math.abs(await pixels(g) - before) < .001, 'and then the whole island again');
+    // Not if the player has moved the map in the meantime.
+    await settle(g);
+    await g.press('road');
+    assert.ok(await pixels(g) > .5);
+    await g.press('zoom:in');
+    const mine = await pixels(g);
+    await g.key('Escape');
+    assert.equal(await pixels(g), mine);
+  });
+
+  check('without the question, a tap on places that small asks all the same', { ...PHONE, settings: { players: 7, map: 'massive', confirm: false } }, async g => {
+    await g.tapAt(await g.spot((await here(g)).vertices[100]));
+    assert.ok(await g.bar());
+    assert.deepEqual(await g.page.evaluate(() => IT.game.state.buildings), {});
+  });
+
+  for (const [name, device] of [['a phone', PHONE], ['a phone on its side', LYING], ['a desk', DESK]]) {
+    check(`the map in the corner shows where one is, and goes where one points, on ${name}`, { ...device, ...large(91) }, async g => {
+      await settle(g);
+      const visible = () => g.page.isVisible('.minimap');
+      assert.equal(await visible(), false, 'the whole island is in view');
+      await g.press('zoom:in');
+      await g.press('zoom:in');
+      assert.ok(await visible());
+      const covers = await g.page.evaluate(() => {
+        const m = document.querySelector('.minimap').getBoundingClientRect(), panel = document.querySelector('.board-panel').getBoundingClientRect();
+        const over = [...document.querySelectorAll('.zoom, .plaques, .prompt, .turn-pill, .log-strip, .dashboard, .topbar')].filter(node => {
+          const r = node.getBoundingClientRect();
+          return getComputedStyle(node).clipPath === 'none' && r.width && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+        }).map(node => node.className);
+        return { over, inside: m.left >= panel.left && m.right <= panel.right && m.top >= panel.top && m.bottom <= panel.bottom };
+      });
+      assert.deepEqual(covers, { over: [], inside: true });
+      const colors = await g.page.evaluate(() => IT.SEATS.filter(s => !document.querySelector('.mini-pieces').innerHTML.includes(`fill="${s.color}"`)).length);
+      assert.equal(colors, 0, 'pieces of all seven');
+      /* Where a place of the island is on the small map, and what lies in the middle of the large one. */
+      const mini = p => g.page.evaluate(({ x, y }) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('.minimap svg').getScreenCTM()); return { x: q.x, y: q.y }; }, p);
+      const centre = async () => g.under(await g.centre()), near = device === DESK ? 60 : 30;      // the words on a desk leave it to the eye what the middle is
+      const { hexes } = await here(g);
+      const go = p => (device === DESK ? g.page.mouse.click(p.x, p.y) : g.tapAt(p));
+      for (const h of [hexes[30], hexes[70]]) {
+        await go(await mini(h));
+        await g.rest();
+        assert.ok(apart(await centre(), h) < near, `${JSON.stringify(await centre())} is not ${h.x}, ${h.y}`);
+        const view = await g.page.evaluate(() => { const r = document.querySelector('.mini-view'); return { x: +r.getAttribute('x') + r.getAttribute('width') / 2, y: +r.getAttribute('y') + r.getAttribute('height') / 2 }; });
+        assert.ok(apart(view, h) < 30, 'and the frame is there');
+      }
+      const from = await mini(hexes[70]), to = await mini(hexes[35]);
+      if (device === DESK) { await g.page.mouse.move(from.x, from.y); await g.page.mouse.down(); await g.page.mouse.move(to.x, to.y, { steps: 6 }); await g.page.mouse.up(); } else await g.fingers([from], [to]);
+      await g.rest();
+      assert.ok(apart(await centre(), hexes[35]) < near, 'a drag goes along');
+      assert.equal(await g.bar(), false);
+      await g.page.focus('.minimap');
+      await g.key('ArrowRight');
+      await g.rest();
+      assert.ok((await centre()).x > hexes[35].x + 20, 'and so do the arrow keys');
+      await g.page.evaluate(() => { IT.game.settings.minimap = false; IT.UI.update([]); });
+      assert.equal(await visible(), false);
+      await g.page.evaluate(() => { IT.game.settings.minimap = true; IT.UI.update([]); });
+      assert.ok(await visible());
+      await g.press('zoom:all');
+      assert.equal(await visible(), false);
+    });
+  }
+
+  check('a middle sized island needs no map in the corner', { ...DESK, ...large(37, 5) }, async g => {
+    await g.press('zoom:in');
+    await g.press('zoom:in');
+    assert.equal(await g.page.isVisible('.minimap'), false);
+  });
+
+  check('a move touches nothing on the map but what it changes, and the map stays light', { ...DESK, ...large(91) }, async g => {
+    await settle(g);
+    const changes = await g.page.evaluate(async () => {
+      const seen = [], watch = new MutationObserver(list => seen.push(...list)), map = document.querySelector('#board-map');
+      watch.observe(map, { subtree: true, childList: true, attributes: true });
+      IT.UI.update([]);
+      const idle = watch.takeRecords().length;
+      const t = IT.Board.topoOf(IT.game.state), e = t.edges.find(e => IT.game.state.roads[e.id] === undefined).id;
+      IT.game.state.roads[e] = 3;
+      IT.UI.update([]);
+      const built = watch.takeRecords().filter(r => r.type === 'childList').length;
+      // What the browser has to keep in mind: what is there, and the copies that <use> makes.
+      const weigh = node => 1 + [...node.children].reduce((sum, n) => sum + weigh(n), 0) + (node.localName === 'use' ? weigh(document.querySelector(node.getAttribute('href'))) : 0);
+      return { idle, built, tiles: weigh(document.querySelector('.map-tiles')) };
+    });
+    assert.deepEqual([changes.idle, changes.built], [0, 1]);
+    assert.ok(changes.tiles < 91 * 8, `${changes.tiles} nodes for the tiles`);
+  });
+
+  check('ports and wrecks answer to the mouse, a finger and the keyboard', { ...PHONE, ...large(61) }, async g => {
+    const asked = () => g.page.evaluate(() => { const a = window.asked; window.asked = []; return a; });
+    await g.page.evaluate(() => {
+      window.asked = [];
+      const { coast } = IT.Board.topoOf(IT.game.state);
+      IT.game.state.ports = [{ edge: coast[0], kind: 'any' }, { edge: coast[9], kind: 'ore' }];
+      IT.game.state.wrecks = [{ edge: coast[20], give: { res: 'ore', n: 1 }, get: { res: 'clay', n: 1 }, done: [] }];
+      IT.PortArt.layer = (state, topo) => ['port', 'wreck'].map(kind => state[kind + 's'].map(({ edge }, i) => {
+        const a = topo.vertices[topo.edges[edge].a], b = topo.vertices[topo.edges[edge].b], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        return `<g class="${kind}" role="button" aria-label="${kind} ${i}" data-${kind}="${i}" transform="translate(${x + x * .1} ${y + y * .1})"><circle r="26" fill="#fff"/></g>`;
+      }).join('')).join('');
+      IT.PortArt.inspect = (kind, i) => window.asked.push([kind, i]);
+      IT.UI.newBoard();
+    });
+    assert.equal(await g.page.evaluate(() => document.querySelector('.map-shore').compareDocumentPosition(document.querySelector('.map-tokens')) & 4), 4, 'below the numbers');
+    const at = q => g.page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, q);
+    await g.tapAt(await at('[data-port="1"]'));
+    assert.deepEqual([await asked(), await g.bar()], [[['port', 1]], false]);
+    await g.tapAt(await at('[data-wreck="0"]'));
+    assert.deepEqual(await asked(), [['wreck', 0]]);
+    const p = await at('[data-port="0"]');
+    await g.page.mouse.click(p.x, p.y);
+    assert.deepEqual(await asked(), [['port', 0]]);
+    await g.page.focus('[data-port="0"]');
+    await g.key('ArrowRight');
+    await g.key('Enter');
+    assert.deepEqual(await asked(), [['port', 1]]);
+    assert.deepEqual(await g.page.evaluate(() => [...document.querySelectorAll('.port, .wreck')].map(n => n.getAttribute('tabindex'))), ['-1', '0', '-1']);
+  });
+
+  /* ---- Movement ---- */
+
+  check('goods fly home after a roll and between traders, and leave nothing behind', { ...DESK, settings: { players: 7, map: 'massive' }, reducedMotion: 'no-preference', speed: 1 }, async g => {
+    await settle(g);
+    const flights = events => g.page.evaluate(events => {
+      const before = JSON.stringify([...document.querySelectorAll('.game-screen > *')].map(n => n.getBoundingClientRect()));
+      IT.Render.animate(IT.game.state, events);
+      const same = before === JSON.stringify([...document.querySelectorAll('.game-screen > *')].map(n => n.getBoundingClientRect()));
+      return { n: document.querySelectorAll('.flights i').length, same };
+    }, events);
+    const gone = () => g.page.waitForFunction(() => !document.querySelector('.flights i, .fx-ring, .fx-chips, .gain'), null, { timeout: 8000 });
+    const paid = await g.page.evaluate(() => {
+      const s = IT.game.state, t = IT.Board.topoOf(s), v = +Object.keys(s.buildings).find(v => s.buildings[v].player === 0), h = t.vertices[v].hexes.find(h => s.tiles[h].token);
+      return { type: 'produce', hexes: [h], paid: [{ player: 0, vertex: v, res: s.tiles[h].terrain, n: 2 }] };
+    });
+    assert.deepEqual(await flights([paid]), { n: 2, same: true });
+    await gone();
+    assert.deepEqual(await flights([{ type: 'trade', player: 2, with: 5 }]), { n: 2, same: true });
+    await gone();
+    assert.equal((await flights([{ type: 'trade', player: 2 }])).n, 0, 'rivals at the market are left in peace');
+    await flights([{ type: 'build', player: 1, piece: 'outpost', vertex: 5 }, { type: 'raiderRoll' }, { type: 'win', player: 0 }]);
+    await gone();
+    await g.page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal((await flights([paid, { type: 'trade', player: 2, with: 5 }])).n, 0);
+  });
 });
 
 after(async () => { const b = await browser; if (b.close) await b.close(); });

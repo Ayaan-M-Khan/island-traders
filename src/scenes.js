@@ -294,8 +294,9 @@
       confetti += `<path class="sc-confetti" style="--i:${g}" d="${d}" fill="${tint}"/>`;
     });
 
-    /* Revellers on the beach, [x, y] each: most of them wear the winner's colour. */
-    const fans = [[414, 222], [427, 219], [538, 223], [562, 222], [634, 220]], guests = [[402, 220], [550, 220], [573, 220], [623, 222]];
+    /* Revellers on the beach, [x, y] each: the winner's people, and one guest from every rival. */
+    const fans = [[414, 222], [427, 219], [538, 223], [562, 222], [634, 220]], guests = [[402, 220], [550, 220], [573, 220], [623, 222], [440, 221], [585, 223]];
+    const rivals = IT.SEATS.map(s => s.color).filter(c => c !== color);
     const all = fans.concat(guests), coats = list => list.map(([x, y]) => `M${x} ${y - 8}l3 8h-6z`).join('');
 
     return frame(1000, 300, `<defs>
@@ -331,7 +332,7 @@
       <circle cx="761" cy="83" r="13" fill="url(#${id}glow)"/>
       ${lanterns(354, 142, 501, 162, 12, 6)}${lanterns(501, 162, 672, 152, 14, 7)}${lanterns(672, 152, 749, 92, 11, 4)}
       <g stroke-width="2"><path d="${all.map(([x, y]) => `M${x - 6} ${y - 14}l6 8 6-8`).join('')}" stroke="#7a4632" stroke-width="1.7" fill="none"/>
-        <path d="${coats(fans)}" fill="${color}" stroke="${color}"/><path d="${coats(guests)}" fill="#7a5e84" stroke="#7a5e84"/>
+        <path d="${coats(fans)}" fill="${color}" stroke="${color}"/>${guests.map((at, i) => `<path d="${coats([at])}" fill="${rivals[i]}" stroke="${rivals[i]}"/>`).join('')}
         <path d="${all.map(([x, y]) => `M${x} ${y - 11}h.1`).join('')}" stroke="#7a4632" stroke-width="5.4"/></g>
       <path d="M902 203l2-20 12 19zM900 204h18l-4 4h-11zM66 202l1-15 9 14zM64 203h14l-3 3h-9z" fill="${CREAM}" stroke="${INK}" stroke-width=".8"/>
       ${boat(id, 242, 240, .84, color, true)}
@@ -377,9 +378,9 @@
     const buoy = color => `<g stroke="${INK}" stroke-width="1.8"><path d="M-9 6l5-22h8l5 22z" fill="${color}"/><path d="M-6.500-5h13l-1.500-6h-10z" fill="${isLight(color) ? '#e5b85f' : CREAM}" stroke="none"/>
       <path d="M0-16v-7" stroke-width="2.4"/><circle cy="-25" r="3" fill="${P.lamp}"/></g><path d="M-19 8q9.500-7 19 0t19 0" fill="none" stroke="#fff" stroke-width="2.4"/>`;
     const berth = ({ color }, i) => {
-      const x = 281 + i * 146, y = 196 + (i % 2) * 9;
+      const x = 222 + i * 117, y = 190 + (i % 2) * 17;
       return `<g class="berth buoy-${i}"><g transform="translate(${x} ${y})">${buoy(color)}</g></g>
-        <g class="berth boat-${i}">${boat(id, x, y, .54, color)}</g>`;
+        <g class="berth boat-${i}">${boat(id, x, y, .5, color)}</g>`;
     };
     const post = (x, y) => `<path d="M${x - 5} ${y + 46}v-52h10v52z" fill="#8a5a36"/><path d="M${x + 1} ${y + 46}v-52h4v52z" fill="#6b4327" stroke="none"/><path d="M${x - 6} ${y - 6}h12" stroke-width="4"/>`;
 

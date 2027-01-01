@@ -11,7 +11,7 @@
  * raider. Load this file after board.js.
  *
  * 1 helpers   2 plants and props for each terrain   3 things at sea   4 defs()
- * 5 sea() and island()   6 tile()   7 token() and the playing pieces
+ * 5 sea() and island()   6 tile(), and picture() of one   7 token() and the playing pieces
  */
 (function (IT) {
   'use strict';
@@ -50,6 +50,8 @@
   }
   /* 0 (black) to 1 (white), to decide whether a piece needs light or dark detail lines. */
   const lightness = color => [1, 3, 5].reduce((sum, at, i) => sum + parseInt(color.slice(at, at + 2), 16) * [.3, .59, .11][i], 0) / 255;
+
+  const isPale = color => lightness(color) > .8;
 
   /* A hexagon with softened corners. */
   function hexPath(radius, round) {
@@ -670,7 +672,7 @@
   /* Colours for one piece: body, lit side, shaded side and detail lines. */
   function tones(color) {
     const light = lightness(color);
-    if (light > .8) return { base: color, hi: '#ffffff', lo: '#d8ccb2', plank: '#f4ecda', wall: '#f3ead6', line: '#213c3d', soft: '#8b8a78' };
+    if (isPale(color)) return { base: color, hi: '#ffffff', lo: '#d8ccb2', plank: '#f4ecda', wall: '#f3ead6', line: '#213c3d', soft: '#8b8a78' };
     if (light < .25) return { base: color, hi: '#6c7083', lo: '#15161c', plank: '#41444f', wall: '#555969', line: '#0e1216', soft: '#a9afc2' };
     return { base: color, hi: shade(color, .38), lo: shade(color, -.34), plank: shade(color, .14), wall: shade(color, .3), line: '#1b2c30', soft: shade(color, -.5) };
   }
@@ -700,7 +702,7 @@
   }
 
   function haven(x, y, color) {
-    const c = tones(color), stripe = lightness(color) > .8 ? '#8fa0a0' : '#fff6e0';
+    const c = tones(color), stripe = isPale(color) ? '#8fa0a0' : '#fff6e0';
     const shape = 'M-16 11L-14.2-10.5L-15.5-12.5L-15-19.5L-16-20.5L-10-26.5L-4-20.5L-5-19.5L-4.5-12.5L-5.6-11L-4.8-3L6-11.5L18 0L15.5 1.5V11z';
     return piece('haven', x, y,
       `<ellipse cx="1.5" cy="11.4" rx="18" ry="3.6" fill="#10201f" opacity=".3"/><path d="${shape}" fill="${CREAM}" stroke="${CREAM}" stroke-width="4.6" stroke-linejoin="round"/>` +
@@ -730,5 +732,5 @@
       '</g></g></g>';
   }
 
-  IT.BoardArt = { defs, far, sea, island, tile, picture, pictureId, stamp, token, road, outpost, haven, raider };
+  IT.BoardArt = { defs, far, sea, island, tile, picture, pictureId, stamp, token, road, outpost, haven, raider, isPale };
 })(globalThis.IT = globalThis.IT || {});

@@ -62,7 +62,8 @@
       const { x, y } = berth(edge), d = r(disc * .62);
       return `M${x - d} ${y - d}l${2 * d} ${2 * d}M${x + d} ${y - d}l${-2 * d} ${2 * d}`;
     };
-    const label = [`An island of ${tiles.length} tiles`, ports.length && `${ports.length} ports`, wrecks.length && `${wrecks.length} shipwrecks`].filter(Boolean).join(', ');
+    const count = ({ length }, what) => length && `${length} ${what}${length === 1 ? '' : 's'}`;
+    const label = [`An island of ${tiles.length} tiles`, count(ports, 'port'), count(wrecks, 'shipwreck')].filter(Boolean).join(', ');
     return `<svg class="island-preview" ${frame(topo, 72 + disc / 2)} role="img" aria-label="${label}">${land(topo, tiles)}` +
       `<path d="${sum(numbered, h => `M${r(h.x)} ${r(h.y)}h.1`)}" fill="none" stroke="${CREAM}" stroke-opacity=".92" stroke-width="${r(size * 1.38)}" stroke-linecap="round"/>` +
       `<g text-anchor="middle" font-weight="700" font-size="${size}">${words(numbered.filter(h => !hot(tiles[h.id].token)), '#2b2a24')}${words(numbered.filter(h => hot(tiles[h.id].token)), '#b8281c')}` +
