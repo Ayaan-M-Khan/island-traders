@@ -50,6 +50,7 @@
       s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= IT.PIECES.road);
   }
   const looksPlayable = s => looksSound(s) && s.phase !== 'over';
+  const looksOnline = s => looksSound(s) && s.online === true;
 
   /* ---- The controller ------------------------------------------------------------------- */
 
@@ -124,14 +125,14 @@
     },
     /* Show a game from somewhere else: a guest's first look, or the host's own after a reload. */
     enter(state, seat, paused) {
-      if (!looksSound(state)) throw new Error('This is not a game.');
+      if (!looksOnline(state)) throw new Error('This is not a game.');
       if (!game.state.online) alone = game.state;
       show(state, seat, paused);
     },
     /* A guest's next look at the same game. The object stays the same from move to move, which
      * is how the page knows that nothing else has changed. */
     receive(view, events, action, paused) {
-      if (!looksSound(view)) throw new Error('This is not a game.');
+      if (!looksOnline(view)) throw new Error('This is not a game.');
       for (const key in game.state) if (!(key in view)) delete game.state[key];
       Object.assign(game.state, view);
       game.paused = !!paused;
@@ -140,6 +141,7 @@
     /* Back to the game against the computer, where we left it. */
     goSolo() {
       const state = alone;
+      if (!game.state.online) return IT.UI.update([]);    // it is still on the table
       alone = null;
       if (looksPlayable(state)) show(state, 0); else begin(game.settings, randomSeed());
     },
