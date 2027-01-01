@@ -52,7 +52,9 @@ h1, h2, h3 { font-family: var(--serif); line-height: 1.15; }
 button, input, select { font: inherit; color: inherit; touch-action: manipulation; }
 .icon { width: 1.5em; height: 1.5em; flex: none; display: inline-block; vertical-align: middle; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:focus-visible { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
+/* After a click or a tap (.by-pointer, from ui.js) the page moves the focus by itself. That needs no ring
+ * until a key is pressed, except where one can type. */
+:where(:root:not(.by-pointer)) :focus-visible, input:focus-visible { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
 
 /* ---- 3. Panels and buttons ------------------------------------------------------------- */
 .panel {
@@ -416,13 +418,13 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 @keyframes spot-pulse { 0%, 15% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes spot-glow { 50% { opacity: .25; } }
 
-/* Pointed at: the mark makes room for the piece itself, in the player's colour. */
+/* Pointed at, with the mouse or with the keyboard: the mark makes room for the piece itself, in the player's colour. */
 .pick-halo { fill: #ffe7a3; stroke: #c98f1f; stroke-width: 1.5; }
 .pick-ring { fill: none; stroke: #12333a; stroke-width: 3.5; }
 .pick-ghost, .pick-halo, .pick-ring { display: none; }
-.pick:is(:hover, :focus-visible) :is(.pick-ghost, .pick-halo), .pick:focus-visible .pick-ring { display: inline; }
-.pick:is(:hover, :focus-visible) :is(.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge) { display: none; }
-.pick:is(:hover, :focus-visible) .spot-tile { fill: rgba(255, 230, 150, .42); stroke: #fffdf7; }
+.pick:is(:hover, :root:not(.by-pointer) :focus-visible) :is(.pick-ghost, .pick-halo), :root:not(.by-pointer) .pick:focus-visible .pick-ring { display: inline; }
+.pick:is(:hover, :root:not(.by-pointer) :focus-visible) :is(.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge) { display: none; }
+.pick:is(:hover, :root:not(.by-pointer) :focus-visible) .spot-tile { fill: rgba(255, 230, 150, .42); stroke: #fffdf7; }
 .pick-ring[href] { stroke-width: 9; }                /* a tile's ring lies under its outline */
 [data-picks="hex"] .pick-ghost { opacity: .7; }      /* the real raider is still on the map */
 

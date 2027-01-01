@@ -19,7 +19,6 @@
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
 const { create } = require('../../server.js');
 const { IT, launch, points, scene, HOMES } = require('./page.js');
 
@@ -37,10 +36,9 @@ const address = listen(server).then(port => `http://127.0.0.1:${port}/`);
 /* The meeting point, or null when the relay is used. */
 const broker = process.env.PEER ? meetingPoint(require(process.env.PEER)) : null;
 async function meetingPoint({ PeerServer }) {
-  const free = http.createServer(), port = await listen(free), place = { host: '127.0.0.1', port, path: '/' };
-  await new Promise(done => free.close(done));
-  await new Promise(done => PeerServer({ ...place, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
-  return { ...place, secure: false, config: { iceServers: [] } };
+  const place = { host: '127.0.0.1', path: '/' };
+  const open = await new Promise(done => PeerServer({ ...place, port: 0, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
+  return { ...place, port: open.address().port, secure: false, config: { iceServers: [] } };
 }
 
 after(async () => {
@@ -410,6 +408,19 @@ describe('Playing together', { concurrency: 4 }, () => {
     await cleo.until(() => IT.Room.info().seats[1].connected);
     await ben.move({ type: 'buildRoad', edge: S.roadSpots(await ben.state(), 1)[0] });
     await cleo.until(() => Object.values(IT.game.state.roads).filter(owner => owner === 1).length === 3);
+
+    // No network for so long that the page gives up. When there is one again, Ben is back without a click.
+    if (!broker) {                       // from browser to browser, Playwright cannot switch it off
+      await ben.run(() => { IT.Net.times.search = 1; });
+      await ben.page.context().setOffline(true);
+      await ben.sees('Connection lost');
+      await ben.run(() => { IT.Net.times.search = 15000; });
+      await ben.page.context().setOffline(false);
+      await ben.is('playing');
+      await ben.sees(null);
+      await ben.prompt('Build, trade or end your turn');
+      await cleo.until(() => IT.Room.info().seats[1].connected);
+    }
 
     // Gone for longer: the computer finishes the turn, and everybody is told.
     await ayla.run(() => { IT.Room.times.away = 1000; });

@@ -279,6 +279,7 @@
     };
     const lost = () => { if (open) { line.close(); on.gone(line); } };
     conn.on('open', () => {
+      if (watch) return;                // PeerJS may say this twice. A second watchdog would never hear a thing
       open = true;
       watch = watchdog(() => conn.send('ping'), lost);
       on.open(line);

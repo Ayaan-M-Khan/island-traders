@@ -477,6 +477,10 @@
   let cameFrom = null;                // the build button that sent you to the map
   let task = '';                      // what you are asked to do: the piece to place, or the phase
 
+  /* The focus is marked and explained for the keyboard, not for a pointer. styles.css knows from .by-pointer. */
+  function touched(key) { keyboard = key; document.documentElement.classList.toggle('by-pointer', !key); }
+  const marked = node => node.matches(':root:not(.by-pointer) :focus-visible');
+
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   /* Where Roll Dice and End Turn would scroll out of sight: phones, and windows that are small or zoomed. */
   const small = matchMedia('(max-width: 723px), (max-width: 999px) and (max-height: 800px)');
@@ -563,7 +567,7 @@
     });
     document.addEventListener('focusin', e => {
       const owner = ownerOf(e.target);
-      if (owner && !muted && e.target.matches(':focus-visible')) showTip(owner); else hideTip();
+      if (owner && !muted && marked(e.target)) showTip(owner); else hideTip();
     });
     document.addEventListener('focusout', e => { if (tipOwner && tipOwner === ownerOf(e.target)) hideTip(); });
     document.addEventListener('scroll', hideTip, true);
@@ -719,7 +723,7 @@
   let entered = null;
   function onAnyKey(e) {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-    keyboard = true;
+    touched(true);
     const button = ['Enter', ' '].includes(e.key) && e.target.closest('button, [role="button"]'), before = entered;
     entered = button ? { button, command: button.dataset.do, key: e.key, time: e.timeStamp } : null;
     if (!button) return;
@@ -729,16 +733,17 @@
   }
 
   /* A double click, or a double tap, is one click. Its second half would hit whatever the first has put
-   * there, such as the edge of a dialog. Only the buttons that count may be clicked as fast as one likes. */
-  let clicked = null;                 // the press that led to the last click
+   * there, such as the edge of a dialog. Only the buttons that count may be clicked as fast as one likes.
+   * Whoever goes on clicking gets through again after a moment. */
+  let clicked = null;                 // the press that led to the last click that counted
   function onAnyClick(e) {
     if (!e.detail || !press) return;  // it came from the keyboard
-    const before = clicked;
-    clicked = press;
+    const before = clicked, since = before ? press.time - before.time : Infinity;
+    const second = press.finger ? since < 350 : e.detail === 2 || (e.detail > 2 && since < 500);      // not every phone counts taps
     // A click on a label goes on to its box. That makes two clicks for one press.
-    if (!before || before === press || e.target.closest('[data-do^="step:"]')) return;
-    const second = press.finger ? press.time - before.time < 350 : e.detail > 1;      // not every phone counts taps
-    if (second && Math.hypot(press.x - before.x, press.y - before.y) < (press.finger ? 24 : 12)) ignore(e);
+    if (second && before && before !== press && !e.target.closest('[data-do^="step:"]') &&
+      Math.hypot(press.x - before.x, press.y - before.y) < (press.finger ? 24 : 12)) return ignore(e);
+    clicked = press;
   }
 
   function init(controller) {
@@ -764,9 +769,10 @@
       if (row.scrollLeft !== before) e.preventDefault();
     }, { passive: false });
     addEventListener('pointerdown', e => {
-      keyboard = false;
+      touched(false);
       press = { x: e.clientX, y: e.clientY, time: e.timeStamp, finger: e.pointerType === 'touch' };
     }, true);
+    if (matchMedia('(pointer: coarse)').matches) touched(false);      // a phone or a tablet
     document.addEventListener('keydown', onAnyKey, true);
     document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);

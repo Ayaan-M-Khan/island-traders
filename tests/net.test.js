@@ -361,9 +361,9 @@ describe('net.js', { concurrency: 4 }, () => {
     relay = await serve(bare(create({ ...SHORT, joins: 5000 })));
     folder = await serve(bareFolder());
     if (!peer) return;
-    const port = await freePort();
-    await new Promise(done => peer.PeerServer({ host: '127.0.0.1', port, path: '/', expire_timeout: 600, cleanup_out_msgs: 200 }, done));
-    broker = { host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } };
+    const place = { host: '127.0.0.1', path: '/' };
+    const meeting = await new Promise(done => peer.PeerServer({ ...place, port: 0, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
+    broker = { ...place, port: meeting.address().port, secure: false, config: { iceServers: [] } };
   });
   after(() => browser && browser.close());
 
@@ -596,6 +596,27 @@ describe('net.js', { concurrency: 4 }, () => {
     assert.deepEqual(await guest.got(1), [{ heard: 'hello' }]);
     await sleep(TIMES.quiet + 300);                           // by now both have given up on the server
     for (const p of [host, guest]) assert.deepEqual((await p.seen()).status, ['open']);
+    await Promise.all([host.close(), guest.close()]);
+  });
+
+  /* PeerJS does that now and then, when the computer is busy. It used to cut the line soon afterwards. */
+  scene('direct: PeerJS says twice that a line is open', ['direct'], async code => {
+    const [host, guest] = await Promise.all([open(folder), open(folder)]);
+    await host.page.evaluate(() => {
+      const { emit } = peerjs.Peer.prototype;
+      peerjs.Peer.prototype.emit = function (what, conn) {
+        emit.apply(this, arguments);
+        if (what === 'connection') conn.once('open', () => conn.emit('open'));
+      };
+    });
+    await host.run('host', code);
+    await host.status('open');
+    await guest.run('join', code);
+    await guest.status('open');
+    await sleep(TIMES.quiet + 3 * TIMES.beat);
+    assert.deepEqual([(await guest.seen()).status, (await host.seen()).left], [['open'], []]);
+    await guest.run('tell', { echo: 'still here' });
+    assert.deepEqual(await guest.got(1), [{ heard: 'still here' }]);
     await Promise.all([host.close(), guest.close()]);
   });
 

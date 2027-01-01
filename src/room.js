@@ -499,10 +499,15 @@
     if (started) game.goSolo(); else redraw();
   }
 
-  /* After a failure: knock again, with the same name and for the same seat. */
+  /* After a failure: knock again, with the same name and for the same seat. Whoever was inside keeps
+   * knocking for a while, because the host may be on the way back as well. */
   function retry() {
-    if (isGuest()) join(room.code, room.name, room.token);
+    if (isGuest()) join(room.code, room.name, room.token, room.seats.length ? IT.Net.times.search : 0);
     else if (isHost()) open(room.seats[0].name);
+  }
+  /* The network is back, or the player is, at this tab. Whoever was inside need not press "Try Again". */
+  function revive() {
+    if (isGuest() && room.status === 'failed' && room.seats.length && navigator.onLine && !document.hidden) retry();
   }
 
   function save() {
@@ -546,6 +551,8 @@
     init(controller) {
       game = controller;
       addEventListener('storage', claimed);
+      addEventListener('online', revive);
+      document.addEventListener('visibilitychange', revive);
     },
     info, invite, savedName, isHost, isGuest, times,
     open, join, leave, retry,                       // for everyone

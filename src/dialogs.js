@@ -602,7 +602,7 @@
   }
 
   let pressed = null;                   // where the pointer went down
-  let byKey = false;                    // was the keyboard used last, or a pointer?
+  let byKey = null;                     // was the keyboard used last, or a pointer? null: neither so far
 
   function onClick(e) {
     const { name, box } = top(), target = e.target.closest('[data-do]');
@@ -689,6 +689,7 @@
   /* The dashboard is redrawn while a dialog is open, so look for the same button by its command.
    * If the game wants a place on the map now, go there instead. */
   function refocus(command) {
+    if (byKey === null) return;         // the page has just been opened, so nobody is anywhere yet
     const spot = document.querySelector('#board-map [role="button"][tabindex="0"]');
     const same = command && document.querySelector(`.game-screen [data-do="${command}"]`);
     // Whoever plays with the keyboard has to see where it is. For a pointer the page stays still.
