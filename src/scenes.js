@@ -1,9 +1,9 @@
-/* scenes.js: the large illustrations for the start menu and the result screen.
+/* scenes.js: the large illustrations for the start menu, the result screen and online rooms.
  *
- * Both scenes show the same island. island() draws it from a palette, so the menu gets broad
- * daylight and a victory gets golden hour. The light always comes from the left. Moving parts
- * only carry a class name (sc-flag, sc-boat, sc-burst, sc-glow, sc-confetti); the stylesheet
- * decides whether they move.
+ * The first two show the same island. island() draws it from a palette, so the menu gets broad
+ * daylight and a victory gets golden hour. An online room gets its harbour early in the morning.
+ * The light always comes from the left. Moving parts only carry a class name (sc-flag, sc-boat,
+ * sc-burst, sc-glow, sc-confetti, berth); the stylesheet decides whether they move.
  */
 (function (IT) {
   'use strict';
@@ -358,11 +358,46 @@
       <g transform="translate(1428 660)scale(.42)">${boat(id, 0, 0, 1, mako)}</g>
       <g transform="translate(306 682)scale(1.08)">${island(id, P, [you, mako, tansy], you)}</g>
       ${wave(776, 320, 12, 90, '#4aa5c4', '#93d3de')}
-      <path d="M256 816q-60 8-120 2M268 832q-40 6-84 4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>
-      ${boat(id, 420, 806, 1.36, '#a9591f')}
+      <g class="sc-near"><path d="M256 816q-60 8-120 2M268 832q-40 6-84 4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>
+        ${boat(id, 420, 806, 1.36, '#a9591f')}</g>
       ${wave(868, 400, 14, 260, '#3a93b4', '#7cc3d4')}${wave(944, 360, 12, 40, '#2e82a2', '#62b0c6')}
       <path d="${crests([[640, 812, 90], [900, 826, 110], [1180, 806, 90], [1400, 824, 110], [40, 812, 70], [120, 906, 120], [520, 912, 110], [860, 898, 120], [1260, 908, 130], [300, 976, 120], [720, 972, 140], [1080, 980, 110], [1440, 970, 130]])}" fill="#d8f3f4" opacity=".7"/>
       <g fill="#4a6062">${gull(640, 352, 1)}${gull(706, 388, .7)}${gull(1010, 330, .8)}${gull(980, 470, .55)}</g>`);
+  }
+
+  /* The harbour in front of an online room. Every seat has a berth: a boat in its colour once
+   * somebody sits there, or a buoy. The page says which of the two to show, see Part E of the
+   * stylesheet. The middle of the picture stays in view when a phone crops its sides. */
+  function harbor() {
+    const id = prefix(), P = DAY;
+    const buoy = color => `<g stroke="${INK}" stroke-width="1.8"><path d="M-9 6l5-22h8l5 22z" fill="${color}"/><path d="M-6.500-5h13l-1.500-6h-10z" fill="${isLight(color) ? '#e5b85f' : CREAM}" stroke="none"/>
+      <path d="M0-16v-7" stroke-width="2.4"/><circle cy="-25" r="3" fill="${P.lamp}"/></g><path d="M-19 8q9.500-7 19 0t19 0" fill="none" stroke="#fff" stroke-width="2.4"/>`;
+    const berth = ({ color }, i) => {
+      const x = 281 + i * 146, y = 196 + (i % 2) * 9;
+      return `<g class="berth buoy-${i}"><g transform="translate(${x} ${y})">${buoy(color)}</g></g>
+        <g class="berth boat-${i}">${boat(id, x, y, .54, color)}</g>`;
+    };
+    const post = (x, y) => `<path d="M${x - 5} ${y + 46}v-52h10v52z" fill="#8a5a36"/><path d="M${x + 1} ${y + 46}v-52h4v52z" fill="#6b4327" stroke="none"/><path d="M${x - 6} ${y - 6}h12" stroke-width="4"/>`;
+
+    return frame(1000, 260, `<defs>
+        ${gradient(id + 'sky', [[0, '#8fd0e2'], [.45, '#c9eaea'], [.8, '#fdf0d2'], [1, '#ffdfae']])}
+        ${gradient(id + 'sea', [[0, '#d9eede'], [.12, '#a4dcdc'], [.45, '#5fb4cc'], [1, '#3584a5']])}
+        ${palmDefs(id, P)}${hutDefs(id, P)}${boatDefs(id)}
+      </defs>
+      <path d="M0 0h1000v160H0z" fill="url(#${id}sky)"/>
+      <g fill="#fff6cf"><circle cx="196" cy="140" r="74" opacity=".35"/><circle cx="196" cy="140" r="50" opacity=".55"/><circle cx="196" cy="140" r="30" fill="#fffbe6"/></g>
+      <g fill="#fffdf4" opacity=".9"><path d="M30 62c14-9 30-10 42-4 14-14 42-14 54 0 16-6 34-2 42 8-44 5-100 4-138-4zM838 44c14-9 32-10 44-3 14-14 44-13 56 2 14-5 30-2 38 7-44 5-98 4-138-6zM610 84c9-6 20-7 29-2 9-9 29-9 37 1 10-4 21-2 27 4-30 4-64 3-93-3z"/></g>
+      <path d="M0 150c40-20 92-26 146-16 30-14 74-16 112 0 24-4 52 0 70 16zM566 150c26-14 60-18 96-10 34-22 92-30 142-12 52-14 130-16 196 6v16z" fill="#9fcfcb"/>
+      <path d="M0 148h1000v112H0z" fill="url(#${id}sea)"/>
+      <path d="M148 158h96M166 166h60M138 174h72M172 183h44" stroke="#fff3c9" stroke-width="3" stroke-opacity=".9"/>
+      <g transform="translate(742 158)scale(.3)">${island(id, P, IT.SEATS.slice(1).map(s => s.color), IT.SEATS[0].color)}</g>
+      <path d="${crests([[40, 176, 40], [340, 168, 34], [470, 172, 44], [620, 168, 36], [690, 180, 40], [940, 190, 40], [20, 214, 50]])}" fill="#fff" opacity=".7"/>
+      ${IT.SEATS.map(berth).join('')}
+      ${swell(1000, 236, 180, 7, 260, '#8ccbdc', 50)}${swell(1000, 239, 180, 7, 260, '#2f7d9f', 50)}
+      <path d="${crests([[300, 222, 44], [452, 226, 50], [640, 224, 48], [860, 222, 50], [180, 250, 60], [400, 252, 50], [560, 250, 60], [760, 252, 60], [930, 250, 40]])}" fill="#d8f3f4" opacity=".75"/>
+      <g stroke="${INK}" stroke-width="1.8">${post(34, 206)}${post(112, 210)}<path d="M-10 212h158l10 12h-168z" fill="#c69563"/><path d="M-10 224h168v9h-168z" fill="#8a5a36"/>
+        <path d="M14 213l3 11M44 213l4 11M74 213l5 11M104 213l6 11M132 213l8 11" stroke-width="1.2"/>${post(70, 222)}${post(146, 224)}</g>
+      <g fill="#4a6062"><path transform="translate(750 66)scale(.5)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/><path transform="translate(896 92)scale(.42)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/></g>`);
   }
 
   /* A nautilus-shell cup on a gold medallion with a rope rim. The ribbon takes the winner's
@@ -413,5 +448,5 @@
       </g></g></svg>`);
   }
 
-  IT.Scenes = { victory, menu, trophy };
+  IT.Scenes = { victory, menu, harbor, trophy };
 })(globalThis.IT = globalThis.IT || {});

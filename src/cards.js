@@ -45,7 +45,7 @@
 
   /* Why can't this card be played now? null means it can. */
   function playBlocker(state, a) {
-    const info = IT.CARDS[a.card];
+    const info = Object.keys(IT.CARDS).includes(a.card) && IT.CARDS[a.card];
     if (!info) return 'Unknown card.';
     if (!effects[a.card]) return 'Keep this card. Its point already counts.';
     if (state.current !== a.player) return 'It is not your turn.';

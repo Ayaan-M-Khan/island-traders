@@ -11,7 +11,10 @@
  *
  * Fair play: it never reads a rival's hand or cards, or the deck. It knows what anyone at the
  * table can see: the board, hand sizes, trade links and visible points. The one exception is
- * a courtesy. The human is never asked for cards they do not hold (see partners).
+ * a courtesy. People are never asked for cards they do not hold (see partners).
+ *
+ * It plays from whatever the state says, without any memory of its own plans. So it can take
+ * over a seat in the middle of anything when a person leaves an online game.
  */
 (function (IT) {
   'use strict';
@@ -89,7 +92,7 @@
   const CARDS_PER_POINT = 6; // what a victory point costs, roads and detours included
   const CARD_WORTH = 0.7;    // points that an unseen development card is worth on average
 
-  /* Add the cards per roll that a building on intersection v brings. A raided tile counts
+  /* Add the cards per roll that a building on corner v brings. A raided tile counts
    * half, because the raider never stays for long. */
   function addYield(state, v, times, income) {
     for (const h of topo.vertices[v].hexes) {
@@ -131,7 +134,7 @@
 
   const otherEnd = (e, v) => (topo.edges[e].a === v ? topo.edges[e].b : topo.edges[e].a);
 
-  /* Roads a player still needs to reach each intersection, and the first path on the way. */
+  /* Roads a player still needs to reach each corner, and the first path on the way. */
   function reach(state, id, limit) {
     const roads = {}, first = {};
     let front = topo.vertices.map(v => v.id).filter(v => S.connects(state, id, v));
@@ -203,7 +206,7 @@
 
   /* ---- Making a plan -------------------------------------------------------------------- */
 
-  /* Everything one decision needs to know, worked out once. When it places the human's opening
+  /* Everything one decision needs to know, worked out once. When it places a person's opening
    * for them (the quick start), it always does so with the best judgement. */
   function look(state, id) {
     const me = state.players[id], players = state.players.length;
@@ -486,13 +489,12 @@
 
   /* Did I make this very offer during the last few turns? The log remembers. */
   function offered(view, give, get, turns) {
-    const { listCards } = IT.Rules.help, { state, id } = view;
-    const line = listCards(give) + ' for ' + listCards(get) + '.';
+    const { state, id } = view, line = ' ' + IT.Trading.terms({ give, get }) + '.';
     return state.log.some(l => l.player === id && l.kind === 'trade' && l.turn > state.turn - turns && l.text.endsWith(line));
   }
 
-  /* Who is worth asking? Nobody hears the same offer two turns running. The human only hears
-   * the first offer of a turn, only when they could say yes, and not again for three rounds. */
+  /* Who is worth asking? Nobody hears the same offer two turns running. People only hear the
+   * first offer of a turn, only when they could say yes, and not again for three rounds. */
   function partners(view, give, get) {
     const { state, id, players } = view;
     if (offered(view, give, get, players + 1)) return [];
@@ -538,16 +540,17 @@
     return top;
   }
 
-  /* Answer a rival's offer: yes if it brings my own victory closer. */
+  /* Answer a rival's offer: yes if it brings my own victory closer. Whoever asks the same again
+   * in the same turn gets the same answer. */
   function reply(view) {
     const { state, id, me, level } = view, o = state.proposal;
-    let accept = false;
-    if (S.canAfford(me, o.get) && !shunned(view, o.from)) {
+    const helps = () => {
+      if (shunned(view, o.from)) return false;
       const gain = outcome(view, me.hand) - outcome(view, swap(me.hand, o.get, o.give)) +
         0.3 * view.perCard * (size(o.give) - size(o.get)) + linkGain(view, o.from);
-      accept = gain > 0.5 * level.margin * view.perCard && AI.random() >= level.noise / 2;
-    }
-    return { type: 'replyTrade', player: id, accept };
+      return gain > 0.5 * level.margin * view.perCard && AI.random() >= level.noise / 2;
+    };
+    return { type: 'replyTrade', player: id, accept: S.canAfford(me, o.get) && (IT.Trading.answerTo(state, id, o) ?? helps()) };
   }
 
   /* Everyone has answered: trade with the least dangerous rival who agreed. */

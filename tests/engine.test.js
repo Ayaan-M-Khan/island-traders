@@ -17,10 +17,13 @@ const { topo } = B;
 /* ---- Setting a scene ---------------------------------------------------------------------- */
 
 /* A game past the opening: player 0 is in the main phase and the map is still empty. */
-function scene({ players = 4, phase = 'main', turn = 9 } = {}) {
-  const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted' }, 1, 1);
+function scene({ players = 4, phase = 'main', turn = 9, seats } = {}) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted' }, 1, 1, seats);
   return Object.assign(s, { phase, turn });
 }
+
+/* The seats of an online game. The computer plays for the names with a star. */
+const table = (...names) => names.map(name => ({ name: name.replace('*', ''), human: !name.endsWith('*') }));
 
 /* Hand out cards from the supply, so that the totals stay right. */
 function give(s, id, cards) {
@@ -50,6 +53,8 @@ function no(s, why, type, more, player = 0) {
   assert.match(result.error, why);
   assert.equal(JSON.stringify(s), before, 'a refused action must not change anything');
 }
+
+const pickFrom = (list, random) => list[Math.floor(random() * list.length)];
 
 const edgeBetween = (a, b) => topo.vertices[a].edges.find(e => topo.vertices[b].edges.includes(e));
 
@@ -137,6 +142,22 @@ function checkState(s) {
   }
 }
 
+/* The same table as far as this player can tell: everything hidden from them is dealt anew. */
+function disguise(s, id, random) {
+  const copy = { ...structuredClone({ ...s, log: [] }), log: s.log }, rivals = copy.players.filter(p => p.id !== id), anew = list => B.shuffle(list, { seed: Math.floor(random() * 1e9) });
+  const cards = anew(rivals.flatMap(p => RES.flatMap(r => Array(p.hand[r]).fill(r))));
+  const secrets = anew([...copy.deck, ...rivals.flatMap(p => p.cards.map(c => c.type))]);
+  for (const p of rivals) {
+    const n = S.handSize(p);
+    p.hand = S.emptyHand();
+    for (let i = 0; i < n; i++) p.hand[cards.pop()]++;
+    for (const c of p.cards) c.type = secrets.pop();
+  }
+  copy.deck = secrets;
+  copy.rng.seed = Math.floor(random() * 1e9);
+  return copy;
+}
+
 /* ---- The board ------------------------------------------------------------------------------ */
 
 test('the island has 19 tiles, 54 intersections and 72 paths, all linked both ways', () => {
@@ -216,14 +237,15 @@ test('the opening goes round and back again, and the second outpost pays out', (
 
 test('opening outposts keep their distance and the road must touch the new outpost', () => {
   const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted' }, 1, 1), v = topo.vertices[20];
-  no(s, /not an intersection/, 'setupOutpost', { vertex: 54 });
-  no(s, /not an intersection/, 'setupOutpost', { vertex: '20' });
+  no(s, /not a corner/, 'setupOutpost', { vertex: 54 });
+  no(s, /not a corner/, 'setupOutpost', { vertex: '20' });
   ok(s, 'setupOutpost', { vertex: 20 });
   no(s, /must touch the outpost/, 'setupRoad', { edge: topo.edges.find(e => e.a !== 20 && e.b !== 20).id });
   no(s, /not free/, 'setupRoad', { edge: 72 });
+  no(s, /not free/, 'setupRoad', { edge: String(v.edges[0]) });
   ok(s, 'setupRoad', { edge: v.edges[0] });
-  no(s, /at least one empty intersection/, 'setupOutpost', { vertex: 20 }, 1);
-  for (const near of v.adj) no(s, /at least one empty intersection/, 'setupOutpost', { vertex: near }, 1);
+  no(s, /at least one empty corner/, 'setupOutpost', { vertex: 20 }, 1);
+  for (const near of v.adj) no(s, /at least one empty corner/, 'setupOutpost', { vertex: near }, 1);
   const next = topo.vertices[v.adj[0]].adj.find(w => w !== 20);
   ok(s, 'setupOutpost', { vertex: next }, 1);
 });
@@ -313,7 +335,10 @@ test('the log tells in plain words what a roll did', () => {
   ok(s, 'endTurn'); rig(s, 6); ok(s, 'roll', {}, 1);
   assert.deepEqual(told(), ['Mako rolled 6.', 'No one collected anything.']);
   ok(s, 'endTurn', {}, 1); rig(s, 7); ok(s, 'roll', {}, 2); ok(s, 'moveRaider', { hex: 9 }, 2); ok(s, 'steal', { target: 0 }, 2);
-  assert.deepEqual(told(), ['Tansy rolled 7.', 'The raider is on the move.', 'Tansy sent the raider to a grey peak (8).', 'Tansy took a card from you.']);
+  assert.deepEqual(told(), ['Tansy rolled 7.', 'The raider is on the move.', 'Tansy sent the raider to a grey peak (8).', 'Tansy took 1 ore from you.']);
+  const raid = id => { Object.assign(s, { current: id, phase: 'raider', raider: 0 }); ok(s, 'moveRaider', { hex: 9 }, id); return told().pop(); };
+  assert.equal(raid(2), 'Tansy took a card from Mako.', 'which one is none of your business');
+  assert.equal(raid(0), 'You took 1 ore from Mako.');
 });
 
 /* ---- The raider --------------------------------------------------------------------------------- */
@@ -571,7 +596,7 @@ test('the deck holds 27 cards and runs out', () => {
   for (const c of s.deck) count[c] = (count[c] || 0) + 1;
   assert.deepEqual(count, { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 });
   assert.equal(s.deck.length, 27);
-  no(s, /1 more grain and 1 more ore and 1 more fiber/, 'buyCard');
+  no(s, /^You need 1 more grain, 1 more ore and 1 more fiber\.$/, 'buyCard');
   give(s, 0, { ore: 2, grain: 2, fiber: 2 });
   ok(s, 'buyCard');
   assert.deepEqual([s.deck.length, s.players[0].cards.length, S.handSize(s.players[0])], [26, 1, 3]);
@@ -847,16 +872,23 @@ test('a saved game goes on exactly as it would have', () => {
 
 /* ---- Blind play -------------------------------------------------------------------------------------------------- */
 
-test('blind but legal play never breaks the game', () => {
+test('blind but legal play never breaks the game, and a computer could take over at any moment', () => {
+  const game = load(), moments = new Set();
   for (let seed = 1; seed <= 9; seed++) {
-    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = seeded(IT, seed);
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = game.AI.random = seeded(IT, seed);
     for (let i = 0; i < 700 && s.phase !== 'over'; i++) {
-      const waiting = S.waitingOn(s), id = waiting[Math.floor(random() * waiting.length)];
+      const id = pickFrom(S.waitingOn(s), random), { proposal: o } = s;
+      if (i % 3 === 0) {
+        assert.equal(R.validate(s, game.AI.next(s, id)), null);
+        moments.add(o ? (o.from === id ? 'settle' : 'reply') : s.phase === 'setup' ? s.setup.need : s.freeRoads ? 'free road' : s.phase);
+      }
       const result = R.perform(s, randomMove(IT, s, id, random));
       assert.equal(result.error, null);
       checkState(s);
     }
   }
+  assert.deepEqual([...moments].sort(), ['discard', 'free road', 'main', 'outpost', 'raider', 'reply', 'road', 'roll', 'settle', 'steal']);
+  assert.equal(game.AI.misfires, 0);
 });
 
 /* ---- Computer players ---------------------------------------------------------------------------------------------- */
@@ -915,27 +947,12 @@ test('easy rivals play loosely, but they do not pile up cards', () => {
 test('computer players decide without looking at hidden cards', () => {
   const game = load(), think = game.AI.next, mix = seeded(game, 99);
   let compared = 0;
-  /* The same table as far as this player can tell: everything hidden from them is dealt anew. */
-  const disguise = (s, id) => {
-    const copy = structuredClone(s), rivals = copy.players.filter(p => p.id !== id);
-    const cards = game.Board.shuffle(rivals.flatMap(p => RES.flatMap(r => Array(p.hand[r]).fill(r))), { seed: Math.floor(mix() * 1e9) });
-    const secrets = game.Board.shuffle([...copy.deck, ...rivals.flatMap(p => p.cards.map(c => c.type))], { seed: Math.floor(mix() * 1e9) });
-    for (const p of rivals) {
-      const n = game.State.handSize(p);
-      p.hand = game.State.emptyHand();
-      for (let i = 0; i < n; i++) p.hand[cards.pop()]++;
-      for (const c of p.cards) c.type = secrets.pop();
-    }
-    copy.deck = secrets;
-    copy.rng.seed = Math.floor(mix() * 1e9);
-    return copy;
-  };
   game.AI.next = (s, id) => {
     const luck = Math.floor(mix() * 1e9);
     game.AI.random = seeded(game, luck);
     const answer = think(s, id);
     game.AI.random = seeded(game, luck);
-    assert.deepEqual(think(disguise(s, id), id), answer, 'hidden cards changed the decision in phase ' + s.phase);
+    assert.deepEqual(think(disguise(s, id, mix), id), answer, 'hidden cards changed the decision in phase ' + s.phase);
     compared++;
     return answer;
   };
@@ -963,40 +980,93 @@ test('every change is announced in the events and told in the log, but secrets s
       if (Object.values(change).some(n => n > 0)) assert.ok(traded.includes(p.id), 'cards from nowhere');
     }
     for (const e of of('buyCard')) assert.ok(!lines.some(l => l.text.includes(game.CARDS[e.card].name)), 'a new card is a secret');
-    if (of('steal').length || of('discard').length) assert.ok(!lines.some(l => RESOURCE.test(l.text)), 'so is a stolen or lost one');
+    if (of('discard').length) assert.ok(!lines.some(l => RESOURCE.test(l.text)), 'so is a lost one');
+    for (const { player, victim, res } of of('steal')) {
+      const stolen = lines.find(l => / took /.test(l.text)).text, mine = player === 0 || victim === 0;
+      assert.equal(RESOURCE.test(stolen), mine, 'a stolen card is known to two players only');
+      if (mine) assert.ok(stolen.includes(' took 1 ' + res + ' from '));
+    }
     return result;
   };
   for (let seed = 1; seed <= 3; seed++) playGame(game, { seed, human: true });
   assert.deepEqual([...seen].sort(), ['build', 'buyCard', 'discard', 'gain', 'offer', 'playCard', 'produce', 'raider', 'raiderRoll', 'reply', 'roll', 'steal', 'trade', 'turn', 'win']);
 });
 
-test('the human is asked politely: once a turn, only for cards they hold, and never if offers are off', () => {
-  const game = load();
-  let asked = 0;
-  for (const offers of [true, false]) {
-    for (let seed = 1; seed <= 6; seed++) {
-      let turn = 0, offer = [];
-      playGame(game, {
-        human: true, settings: { offers }, levels: seed % 2 ? 'normal' : 'hard', seed,
-        onMove(s, a) {
-          if (a.type !== 'proposeTrade') return;
-          if (s.turn !== turn) { turn = s.turn; offer = []; }
-          const text = JSON.stringify([a.give, a.get]);
-          assert.ok(!offer.some(o => o.text === text), 'the same offer twice in a turn');
-          offer.push({ text, human: a.to.includes(0) });
-          assert.ok(offer.length <= 3, 'too many offers in one turn');
-          if (!a.to.includes(0)) return;
-          asked++;
-          assert.ok(offers, 'offers are switched off');
-          assert.equal(offer.filter(o => o.human).length, 1, 'asked twice in a turn');
-          assert.ok(game.State.canAfford(s.players[0], a.get), 'asked for cards the human does not hold');
-          const count = bundle => Object.values(bundle).reduce((n, c) => n + c, 0);
-          assert.ok(count(a.give) >= count(a.get), 'asked for more than was offered');
-        }
-      });
+test('people are asked politely: once a turn, only for cards they hold, and never if offers are off', () => {
+  const game = load(), count = bundle => Object.values(bundle).reduce((n, c) => n + c, 0);
+  for (const seats of [undefined, table('Mako*', 'Ana', 'Tansy*', 'Ben'), table('Ana', 'Ben', 'Cleo', 'Mako*')]) {
+    const asked = new Set();
+    for (const offers of [true, false]) {
+      for (let seed = 1; seed <= 3; seed++) {
+        let turn = 0, made = [], heard = [];
+        playGame(game, {
+          human: true, seats, settings: { offers }, levels: seed % 2 ? 'normal' : 'hard', seed,
+          onMove(s, a) {
+            if (a.type !== 'proposeTrade') return;
+            if (s.turn !== turn) { turn = s.turn; made = []; heard = []; }
+            const text = JSON.stringify([a.give, a.get]);
+            assert.ok(!made.includes(text), 'the same offer twice in a turn');
+            made.push(text);
+            assert.ok(made.length <= 3, 'too many offers in one turn');
+            for (const id of a.to.filter(id => s.players[id].human)) {
+              assert.ok(offers, 'offers are switched off');
+              assert.ok(!heard.includes(id), 'asked twice in a turn');
+              assert.ok(S.canAfford(s.players[id], a.get), 'asked for cards they do not hold');
+              assert.ok(count(a.give) >= count(a.get), 'asked for more than was offered');
+              heard.push(id);
+              asked.add(id);
+            }
+          }
+        });
+      }
     }
+    assert.deepEqual([...asked].sort(), seats ? seats.flatMap((p, id) => (p.human ? [id] : [])) : [0], 'every one of them gets offers');
   }
-  assert.ok(asked > 10, 'the human does get offers');
+});
+
+test('a rival who is asked the same again in one turn gives the same answer', () => {
+  const game = load(), random = seeded(game, 11), said = { true: 0, false: 0 };
+  const onMove = real => {
+    if (real.phase !== 'main' || real.proposal || random() < 0.7) return;
+    const s = structuredClone(real), me = s.players[s.current], give = pickFrom(RES.filter(r => me.hand[r]), random), get = pickFrom(RES.filter(r => r !== give), random);
+    if (!give) return;
+    const ask = () => {
+      ok(s, 'proposeTrade', { give: { [give]: 1 }, get: { [get]: 1 }, to: s.players.map(p => p.id).filter(id => id !== me.id) }, me.id);
+      while (S.waitingOn(s)[0] !== me.id) { const a = game.AI.next(s, S.waitingOn(s)[0]); ok(s, a.type, a, a.player); }
+      const { replies } = s.proposal;
+      ok(s, 'cancelTrade', {}, me.id);
+      return replies;
+    };
+    const first = ask(), idea = randomMove(game, s, me.id, random);
+    if (/build|buy/.test(idea.type)) ok(s, idea.type, idea, me.id);     // the game may have moved on a little
+    if (s.phase !== 'main' || !me.hand[give]) return;
+    assert.deepEqual(ask(), first);
+    for (const yes of Object.values(first)) said[yes]++;
+  };
+  for (const levels of ['easy', 'normal', 'hard']) for (let seed = 1; seed <= 3; seed++) playGame(game, { levels, seed, onMove });
+  assert.ok(said.true > 50 && said.false > 50, JSON.stringify(said));
+});
+
+test('an answer stands until the two have traded or the turn is over', () => {
+  const s = scene(), offer = { give: { timber: 1, ore: 0 }, get: { clay: 1 } }, same = { give: { timber: 1 }, get: { fiber: 0, clay: 1 } };
+  const ask = accept => { ok(s, 'proposeTrade', { ...offer, to: [1] }); ok(s, 'replyTrade', { accept }, 1); return IT.Trading.answerTo(s, 1, same); };
+  give(s, 0, { timber: 2 }); give(s, 1, { clay: 2 });
+  assert.equal(IT.Trading.answerTo(s, 1, same), undefined);
+  assert.equal(ask(true), true);
+  ok(s, 'closeTrade', { with: 1 });
+  assert.equal(IT.Trading.answerTo(s, 1, same), undefined, 'the hand is another one now');
+  assert.equal(ask(false), false);
+  assert.equal(IT.Trading.answerTo(s, 2, same), undefined, 'others have not been asked');
+  ok(s, 'cancelTrade');
+  ok(s, 'endTurn');
+  assert.equal(IT.Trading.answerTo(s, 1, same), undefined);
+  const old = scene();
+  delete old.answers;                     // a game saved by an older version
+  give(old, 0, { timber: 1 }); give(old, 1, { clay: 1 });
+  ok(old, 'proposeTrade', { ...offer, to: [1] });
+  const a = IT.AI.next(old, 1);
+  ok(old, a.type, a, 1);
+  assert.equal(IT.Trading.answerTo(old, 1, same), a.accept);
 });
 
 test('computer players cope with a rival who plays blindly', () => {
@@ -1021,4 +1091,225 @@ test('the safety net is legal in every situation', () => {
   };
   for (let seed = 1; seed <= 4; seed++) playGame(game, { seed });
   assert.deepEqual([...caught].sort(), ['cancelTrade', 'discard', 'endTurn', 'moveRaider', 'replyTrade', 'roll', 'setupOutpost', 'setupRoad', 'steal']);
+});
+
+/* ---- Online games ------------------------------------------------------------------------------------------------- */
+
+test('an online game has the names it was given, and a solo game is as it always was', () => {
+  const s = S.create(IT.DEFAULT_SETTINGS, 1, 1, table('Ana', 'Mako*', 'Ben'));
+  assert.deepEqual(s.players.map(p => [p.id, p.name, p.human]), [[0, 'Ana', true], [1, 'Mako', false], [2, 'Ben', true]]);
+  assert.deepEqual([s.online, s.settings.players, s.setup.order], [true, 3, [0, 1, 2, 2, 1, 0]]);
+  const solo = S.create(IT.DEFAULT_SETTINGS, 1, 1);
+  assert.deepEqual(solo.players.map(p => [p.id, p.name, p.human]), [[0, 'You', true], [1, 'Mako', false], [2, 'Tansy', false], [3, 'Sable', false]]);
+  assert.equal(solo.online, false);
+});
+
+test('log entries are numbered, also after the oldest ones are gone', () => {
+  const s = scene();
+  for (let i = 0; i < 450; i++) R.help.log(s, null, 'Entry ' + (i + 1));
+  assert.deepEqual(s.log.map(l => l.id), Array.from({ length: 200 }, (_, i) => 251 + i));
+  assert.equal(s.log[199].text, 'Entry 450');
+  for (const l of s.log) delete l.id;       // a game saved by an older version
+  R.help.log(s, null, 'One more');
+  assert.equal(s.log[199].id, 1);
+});
+
+test('everyone reads the log in their own words', () => {
+  const s = scene({ phase: 'roll', seats: table('Ana', 'Ben', 'Mako*') }), corners = oreTile(s);
+  /* The new entries as each seat reads them. */
+  const read = () => {
+    const all = s.players.map(p => S.viewFor(s, p.id).log.map(l => l.text));
+    for (const l of s.log) assert.ok(Object.values(l.alt || {}).every(text => text !== l.text), 'only what differs is kept');
+    s.log = [];
+    return all;
+  };
+  place(s, 0, corners[0]); place(s, 1, corners[2], 'haven');
+  rig(s, 8); ok(s, 'roll');
+  assert.deepEqual(read(), [
+    ['You rolled 8.', 'You received 1 ore.', 'Ben received 2 ore.'],
+    ['Ana rolled 8.', 'Ana received 1 ore.', 'You received 2 ore.'],
+    ['Ana rolled 8.', 'Ana received 1 ore.', 'Ben received 2 ore.']
+  ]);
+
+  const offer = { give: { timber: 1, grain: 2, clay: 1 }, get: { ore: 1 } }, cards = '1 timber, 2 grain and 1 clay';
+  give(s, 0, { timber: 1, grain: 2, clay: 1 });
+  ok(s, 'proposeTrade', { ...offer, to: [1, 2] }); ok(s, 'replyTrade', { accept: false }, 2); ok(s, 'replyTrade', { accept: false }, 1); ok(s, 'cancelTrade');
+  assert.deepEqual(read(), ['You', 'Ana', 'Ana'].map(ana => [`${ana} offered ${cards} for 1 ore.`, 'Nobody agreed.']));
+  ok(s, 'proposeTrade', { ...offer, to: [1] }); ok(s, 'replyTrade', { accept: false }, 1); ok(s, 'cancelTrade');
+  assert.deepEqual(read().map(lines => lines[1]), ['Ben did not agree.', 'You did not agree.', 'Ben did not agree.']);
+  ok(s, 'proposeTrade', { ...offer, to: [1, 2] }); ok(s, 'replyTrade', { accept: true }, 1); ok(s, 'replyTrade', { accept: false }, 2); ok(s, 'closeTrade', { with: 1 });
+  assert.deepEqual(read().map(lines => lines.slice(1)), [[`You traded ${cards} to Ben for 1 ore.`], [`Ana traded ${cards} to you for 1 ore.`], [`Ana traded ${cards} to Ben for 1 ore.`]]);
+
+  // Seat 1 is Ben's, whoever plays for him at the moment. Later it belongs to somebody else.
+  s.players[1].human = false;
+  Object.assign(s, { current: 1, phase: 'raider', raider: 0 }); give(s, 0, { ore: -2 }); give(s, 0, { fiber: 1 });
+  ok(s, 'moveRaider', { hex: 9 }, 1);
+  const raid = ['Ben took 1 fiber from you.', 'You took 1 fiber from Ana.', 'Ben took a card from Ana.'];
+  assert.deepEqual(S.eventsFor([{ type: 'steal', player: 1, victim: 0, res: 'fiber' }], 2), [{ type: 'steal', player: 1, victim: 0 }]);
+  Object.assign(s.players[1], { name: 'Cleo', human: true });
+  s.phase = 'main'; give(s, 1, { ore: 1, grain: 1, fiber: 1 });
+  ok(s, 'buyCard', {}, 1);
+  assert.deepEqual(read().map(lines => lines.slice(1)), [[raid[0], 'Cleo bought a development card.'], [raid[1], 'You bought a development card.'], [raid[2], 'Cleo bought a development card.']]);
+
+  // The few sentences in the present tense.
+  const road = trail(5, COAST);
+  pave(s, 1, road.edges.slice(0, 4)); give(s, 1, { timber: 1, clay: 1 }); ok(s, 'buildRoad', { edge: road.edges[4] }, 1);
+  assert.deepEqual(read().map(lines => lines[1]), ['Cleo now holds', 'You now hold', 'Cleo now holds'].map(t => t + ' the longest road (+2 points).'));
+  assert.ok(playGame(load(), { players: 2, human: true }).state.log.every(l => !l.alt), 'a solo game needs one wording');
+});
+
+test('a view shows what a player may know, and a finished game is open to all', () => {
+  const s = scene({ seats: table('Ana', 'Ben', 'Mako*') });
+  give(s, 0, { ore: 2 }); give(s, 1, { grain: 3, clay: 1 }); give(s, 2, { timber: 18 });
+  hold(s, 0, 'guard', 3); hold(s, 1, 'cache', 4); hold(s, 1, 'scout', s.turn);
+  const before = JSON.stringify(s), v = S.viewFor(s, 0), hidden = { type: 'hidden', turn: 0 };
+  assert.deepEqual(v.players[0], s.players[0], 'your own things are all there');
+  assert.deepEqual([v.players[1].hand, v.players[1].handCount, v.players[1].cards], [S.emptyHand(), 4, [hidden, hidden]]);
+  assert.deepEqual(v.deck, Array(24).fill(null));
+  assert.deepEqual([v.supply, v.rng, v.boardSeed], [{ timber: 1, grain: 2, clay: 2, ore: 2, fiber: 2 }, { seed: 0 }, 0]);
+  assert.deepEqual([v.tiles, v.buildings, v.settings], [s.tiles, s.buildings, s.settings], 'the table is open to all');
+  assert.deepEqual([S.score(v, 1).total, S.score(s, 1).total], [0, 1], 'a Hidden Cache stays hidden');
+  v.players[0].hand.ore = 9; v.tiles[0].token = 1;
+  assert.equal(JSON.stringify(s), before, 'a view is a copy');
+  s.phase = 'over';
+  assert.deepEqual(S.viewFor(s, 0).players, s.players);
+  const buy = { type: 'buyCard', player: 1, card: 'cache' }, steal = { type: 'steal', player: 0, victim: 2, res: 'ore' }, roll = { type: 'roll', player: 0, dice: [1, 2] };
+  assert.deepEqual([0, 1, 2].map(seat => S.eventsFor([buy, steal, roll], seat)), [
+    [{ type: 'buyCard', player: 1 }, steal, roll], [buy, { type: 'steal', player: 0, victim: 2 }, roll], [{ type: 'buyCard', player: 1 }, steal, roll]
+  ]);
+  assert.deepEqual([buy.card, steal.res], ['cache', 'ore'], 'the host still knows');
+});
+
+/* Something a player might try, legal or not. */
+function attempt(s, id, random) {
+  const below = n => Math.floor(random() * n), res = () => pickFrom(RES, random), bundle = () => ({ [res()]: below(3), [res()]: 1 });
+  const type = pickFrom(Object.keys(R.actions), random), side = type === 'proposeTrade' ? bundle : res;
+  return {
+    type, player: id, vertex: below(55), edge: below(73), hex: below(20), target: below(4), with: below(4), give: side(), get: side(),
+    to: s.players.map(p => p.id).filter(() => random() < 0.5), cards: bundle(), card: pickFrom(Object.keys(IT.CARDS), random), take: [res(), res()], accept: random() < 0.5
+  };
+}
+
+/* The view v of a player must hide everything that is hidden from them. */
+function checkSecrets(s, v, id, random) {
+  assert.ok(v.deck.length === s.deck.length && v.deck.every(c => c === null), 'the deck is face down');
+  assert.ok(v.rng.seed === 0 && v.boardSeed === 0, 'no seed to look ahead with');
+  assert.ok(v.log.every(l => !('alt' in l)), 'nobody reads what was written for others');
+  if (s.phase === 'over') return;
+  const text = t => JSON.stringify({ ...t, log: null }), open = v.players.map(({ played, cards, ...p }) => (p.id === id ? p : { ...p, cards }));
+  assert.ok(!/"(scout|builder|surge|guard|marketday|cache)"/.test(text({ ...v, players: open })), 'a hidden card shows');
+  assert.ok(v.players.every(p => p.id === id || (RES.every(r => p.hand[r] === 0) && p.cards.every(c => c.type === 'hidden' && !c.turn))), 'a hand shows');
+  // Deal everything hidden anew: this player must not see any difference at all.
+  assert.equal(text(S.viewFor(disguise(s, id, random), id)), text(v), 'something hidden shines through');
+}
+
+/* Everything else in it is true: questions and rules have the same answers as in the real game. */
+function checkAnswers(s, v, id, random) {
+  const moves = Array.from({ length: 25 }, () => attempt(s, id, random));
+  if (S.waitingOn(s).includes(id)) moves.push(randomMove(IT, s, id, random));
+  const ask = t => [
+    t.players[id],
+    S.waitingOn(t), S.roadSpots(t, id), S.outpostSpots(t, id), S.havenSpots(t, id), S.score(t, id), S.victims(t, t.raider, id), S.victims(t, (t.raider + 1) % 19, id),
+    t.players.map(p => [S.handSize(p), p.cards.length, S.score(t, p.id).visible, S.piecesLeft(t, p.id), S.isGuarded(t, p.id), S.marketRate(t, p.id), S.roadLength(t, p.id)]),
+    ['road', 'outpost', 'haven', 'card'].map(piece => [R.buildBlocker(t, id, piece), S.canAfford(t.players[id], IT.COSTS[piece])]),
+    Object.keys(IT.CARDS).map(card => IT.Cards.playBlocker(t, { player: id, card })), moves.map(a => R.validate(t, a))
+  ];
+  assert.deepEqual(ask(v), ask(s), 'the rules see the view differently');
+}
+
+/* What happened, told by somebody who was not involved. */
+const retold = (text, name) => text.replace(/^You (start|now hold|now run)\b/, 'You $1s').replace(/^You /, name + ' ').replace(/ you( for |\.)/, ` ${name}$1`).replace(/took 1 \w+ from/, 'took a card from');
+
+test('online games with any seats, where people leave and come back at any moment', () => {
+  const game = load(), random = seeded(game, 21);
+  const tables = [
+    table('Ana', 'Mako*'), table('Ana', 'Ben'), table('Ana', 'Mako*', 'Ben'), table('Mako*', 'Ana', 'Tansy*', 'Ben'), table('Ana', 'Mako*', 'Tansy*', 'Sable*'),
+    table('Ana', 'Ben', 'Cleo', 'Mako*'), table('Ana', 'Ben', 'Cleo', 'Dov')
+  ];
+  tables.forEach((seats, i) => {
+    let last = 0;
+    const g = playGame(game, {
+      // In every other game the people play blindly, so a computer may have to sort out a mess.
+      seats, chaos: i % 2 === 1, levels: ['easy', 'normal', 'hard'][i % 3], seed: 300 + i, board: 'random',
+      onMove(s, action, events) {
+        checkState(s);
+        const views = s.players.map(p => S.viewFor(s, p.id)), fresh = s.log.filter(l => l.id > last), one = pickFrom(s.players, random).id;
+        views.forEach((v, id) => checkSecrets(s, v, id, random));
+        if (s.phase !== 'over') checkAnswers(s, views[one], one, random);
+
+        for (const l of fresh) {
+          const texts = views.map(v => v.log.find(e => e.id === l.id).text), stories = new Set(texts.map((t, id) => retold(t, seats[id].name)));
+          assert.equal(l.id, ++last, 'no number is skipped');
+          assert.equal(texts[0], l.text);
+          assert.equal(stories.size, 1, 'everyone is told the same: ' + texts.join(' '));
+          assert.ok(texts.every((t, id) => !t.includes(seats[id].name)), 'nobody reads their own name');
+        }
+        for (const e of events.filter(e => e.type === 'steal')) {
+          views.forEach((v, id) => {
+            const involved = [e.player, e.victim].includes(id), line = v.log.find(l => l.id >= fresh[0].id && / took /.test(l.text)).text;
+            assert.equal(line.includes(' took 1 ' + e.res + ' from '), involved);
+            assert.equal(S.eventsFor(events, id).find(x => x.type === 'steal').res, involved ? e.res : undefined);
+          });
+        }
+        if (random() < 0.04) { const p = pickFrom(s.players, random); p.human = !p.human; }
+      }
+    });
+    assert.notEqual(g.winner, null, 'table ' + i);
+  });
+  assert.equal(game.AI.misfires, 0, 'the computer can take over anywhere');
+});
+
+/* Values that no honest browser sends. JSON can hold all of them. */
+const ODD = [null, true, 0, -1, 0.5, 3, 99, 1e21, Infinity, '', '0', '1', 'ore', 'guard', 'length', 'constructor', 'toString', '__proto__',
+  [], [1], ['1'], ['ore', 'ore'], ['roll'], ['guard'], [[1]], {}, { ore: 1 }, { ore: 1e21 }, { ore: '1' }, { ore: [1] }, { ore: -1, clay: 2 }, { length: 1, 0: 1 }, { toString: 1 },
+  JSON.parse('{"__proto__": {"ore": 1}}'), JSON.parse('{"__proto__": 1, "ore": 1}'), JSON.parse('{"constructor": {"prototype": {"ore": 1}}}')];
+
+/* Does every value that this action uses exist, and is it of the right kind? */
+function wellFormed(s, a) {
+  const one = list => n => Number.isInteger(n) && n >= 0 && n < list.length, player = one(s.players);
+  const bundle = b => Object.keys(b).every(r => RES.includes(r) && Number.isInteger(b[r]) && b[r] >= 0 && b[r] <= 19);
+  const corner = () => one(topo.vertices)(a.vertex), path = () => one(topo.edges)(a.edge), nothing = () => true;
+  const needs = {
+    setupOutpost: corner, buildOutpost: corner, buildHaven: corner, setupRoad: path, buildRoad: path, moveRaider: () => one(topo.hexes)(a.hex),
+    roll: nothing, endTurn: nothing, buyCard: nothing, cancelTrade: nothing, steal: () => player(a.target), closeTrade: () => player(a.with),
+    replyTrade: () => typeof a.accept === 'boolean', discard: () => bundle(a.cards), marketTrade: () => RES.includes(a.give) && RES.includes(a.get),
+    proposeTrade: () => bundle(a.give) && bundle(a.get) && Array.isArray(a.to) && a.to.every(player) && !a.to.includes(a.player),
+    playCard: () => Object.keys(IT.CARDS).includes(a.card) && (a.card !== 'surge' || (Array.isArray(a.take) && a.take.length === 2 && a.take.every(r => RES.includes(r))))
+  };
+  return Object.keys(needs).includes(a.type) && player(a.player) && needs[a.type]();
+}
+
+test('whatever another browser sends, it is a proper move or it changes nothing', () => {
+  const game = load(), random = seeded(game, 33), tally = { refused: 0, accepted: 0 };
+  /* A move with one or two values replaced by something odd. */
+  const spoil = a => {
+    for (let n = 1 + Math.floor(random() * 2); n > 0; n--) a = { ...a, [pickFrom([...Object.keys(a), 'extra', '__proto__'], random)]: pickFrom(ODD, random) };
+    return a;
+  };
+  const snapshot = s => JSON.stringify({ ...s, log: s.log.slice(-1) });
+  const attack = s => {
+    let before = snapshot(s);
+    for (let i = 0; i < 10 && s.phase !== 'over'; i++) {
+      const id = pickFrom(S.waitingOn(s), random), action = spoil(random() < 0.5 ? attempt(s, id, random) : randomMove(IT, s, id, random));
+      const label = JSON.stringify(action), { ok, error } = R.perform(s, action);
+      if (ok) {
+        assert.ok(wellFormed(s, action), 'slipped through: ' + label);
+        checkState(s);
+        before = snapshot(s);
+        assert.deepEqual(JSON.parse(before), { ...s, log: s.log.slice(-1) }, 'the state is still plain data');
+        tally.accepted++;
+      } else {
+        assert.ok(typeof error === 'string' && error.length > 9, label);
+        assert.equal(snapshot(s), before, 'changed by ' + label);
+        tally.refused++;
+      }
+    }
+  };
+  for (let seed = 1; seed <= 4; seed++) playGame(game, { seed, chaos: seed % 2 === 0, seats: table('Ana', 'Ben', 'Mako*').slice(0, 2 + seed % 2), board: 'random', onMove: attack });
+  const s = scene();
+  for (const junk of [undefined, null, 0, 7, true, '', 'roll', [], ['roll'], {}, [{ type: 'endTurn', player: 0 }], { type: 'endTurn' }, { type: 'endTurn', player: '0' }, { type: ['endTurn'], player: 0 }]) {
+    assert.equal(R.perform(s, junk).ok, false, JSON.stringify(junk));
+  }
+  assert.ok(tally.refused > 3000 && tally.accepted > 300, JSON.stringify(tally));
+  assert.deepEqual([{}.ore, [].ore, Object.keys(Object.prototype)], [undefined, undefined, []], 'nothing leaked into every object');
 });

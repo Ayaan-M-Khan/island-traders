@@ -14,7 +14,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { seeded } = require('../load.js');
-const { IT, launch, open, points } = require('./page.js');
+const { IT, launch, open, points, path, deal, scene, HOMES } = require('./page.js');
 
 const { State: S, Rules: R, RESOURCES: RES, Board: { topo } } = IT;
 const SEED = Number(process.env.SEED) || 6;        // a short game in which I make almost every kind of move
@@ -31,35 +31,14 @@ function flow(name, options, play) {
   });
 }
 
-/* ---- Setting a scene ------------------------------------------------------------------------- */
+/* ---- Small words for big states ----------------------------------------------------------------- */
 
-const path = (a, b) => topo.edges.find(e => e.a === Math.min(a, b) && e.b === Math.max(a, b)).id;
 const hand = (s, id) => Object.fromEntries(RES.filter(r => s.players[id].hand[r]).map(r => [r, s.players[id].hand[r]]));
 const sizes = s => s.players.map(S.handSize);
 const total = list => list.reduce((n, m) => n + m, 0);
 const myTurn = s => s.current === 0 && s.phase === 'roll';
 /* Everybody else has answered, and the game waits for me alone. */
 const mine = s => String(S.waitingOn(s)) === '0';
-
-/* Give out cards. The rest of the 19 of each kind stays in the supply. */
-function deal(s, hands) {
-  s.players.forEach((p, id) => { p.hand = { ...S.emptyHand(), ...hands[id] }; });
-  for (const r of RES) s.supply[r] = 19 - s.players.reduce((n, p) => n + p.hand[r], 0);
-}
-
-/* The middle of a game on the charted island, always the same: two outposts and two roads each, my
- * turn, and only the cards that are handed out here. Places have the numbers of IT.Board.topo. */
-const HOMES = [[18, 43], [2, 32], [12, 38], [25, 36]];
-const PATHS = [[[18, 9], [43, 44]], [[2, 3], [32, 41]], [[12, 22], [38, 39]], [[25, 26], [36, 37]]];
-function scene(hands = [], { players = 4, ...more } = {}) {
-  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players, offers: false }, 1, 1);
-  for (let player = 0; player < players; player++) {
-    for (const v of HOMES[player]) s.buildings[v] = { player, type: 'outpost' };
-    for (const ends of PATHS[player]) s.roads[path(...ends)] = player;
-  }
-  deal(s, hands);
-  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
-}
 
 /* ---- The rules of the map, once more ------------------------------------------------------------ */
 
@@ -234,10 +213,10 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
       await g.press('roll');
       const paid = await g.state();
       assert.deepEqual(paid.players.map(p => p.hand), owed, `a ${roll} with the raider on ${raider}`);
-      // The log tells everyone's share, and little labels on the map add up to all of it.
+      // The log starts with the roll and everyone's share, and little labels on the map add up to all of it.
       const lines = paid.players.filter(S.handSize).map(p => `${p.name} received ${R.help.listCards(owed[p.id])}.`);
-      const told = lines.length ? lines : ['No one collected anything.'];
-      assert.deepEqual((await g.texts('#log-list li')).slice(0, told.length).reverse(), told);
+      const told = [`You rolled ${roll}.`, ...(lines.length ? lines : ['No one collected anything.'])];
+      assert.deepEqual((await g.texts('#log-list li')).slice(0, told.length), told);
       assert.equal(total((await g.texts('.gain')).map(Number)), total(sizes(paid)));
     }
   });
@@ -262,7 +241,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // Without cards the buttons are greyed out, say what is missing, and lead nowhere.
     await g.stage(scene());
-    assert.equal(await g.why('outpost'), 'You need 1 more timber and 1 more grain and 1 more clay and 1 more fiber.');
+    assert.equal(await g.why('outpost'), 'You need 1 more timber, 1 more grain, 1 more clay and 1 more fiber.');
     await g.hover('road');
     assert.equal(await g.text('#float-tip b'), 'You need 1 more timber and 1 more clay.');
     await g.poke('road');
@@ -271,7 +250,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // My road runs from 18 over 9 to Mako's outpost on 2, where it has to stop.
     await g.stage(s => { s.roads[path(9, 2)] = 0; deal(s, [{ timber: 2, clay: 2, grain: 1, fiber: 1 }]); });
-    assert.equal(await g.why('outpost'), 'None of your roads reach an open intersection. Extend a road first.');
+    assert.equal(await g.why('outpost'), 'None of your roads reach an open corner. Extend a road first.');
     await g.press('road');
     assert.equal(await g.text('[data-do=road] .build-name'), 'Cancel');
     await onlyLegal(g, 'road');

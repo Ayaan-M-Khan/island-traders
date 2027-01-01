@@ -1,12 +1,12 @@
-/* render.js: puts the island on the page, keeps it up to date, and lets the human point at it.
+/* render.js: puts the island on the page, keeps it up to date, and lets you point at it.
  *
  * boardArt.js draws the pictures, this file decides when. The sea is drawn once, the tiles once
  * per board, and a piece only when it appears or changes. Whatever stays keeps its DOM node, so
  * nothing flickers and no animation starts twice.
  *
- * The places the human may choose ("picks") are one more layer. It slips in where it belongs:
- * tiles lie under the tokens, paths under the buildings, and corners above everything. Each
- * pick is a real button for the mouse, for fingers, for the keyboard and for screen readers.
+ * The places you may choose ("picks") are one more layer. It slips in where it belongs: tiles
+ * lie under the tokens, paths under the buildings, and corners above everything. Each pick is
+ * a real button for the mouse, for fingers, for the keyboard and for screen readers.
  *
  * 1 words   2 layers and pieces   3 picks   4 mouse and keyboard   5 motion   6 public functions
  */
@@ -18,6 +18,7 @@
   const RAIDER_Y = -14;              // the raider stands just above the number of its tile
 
   let svg = null, onPick = null;
+  let you = 0;                       // the seat at this screen
   const layer = {};                  // name -> <g>
   const drawn = new Map();           // 'roads12' -> { node, look }
   let raider = null;                 // { node, hex, from }, tile ids
@@ -28,6 +29,7 @@
 
   const list = new Intl.ListFormat('en-GB');          // "a, b and c"
   const resName = terrain => IT.RES_INFO[terrain].name.toLowerCase();
+  const nameOf = p => (p.id === you ? 'you' : p.name);
 
   function tileName(state, h) {
     const { terrain, token } = state.tiles[h];
@@ -37,7 +39,8 @@
   function tileTip(state, h) {
     const { terrain, token } = state.tiles[h], name = IT.TERRAIN_NAMES[terrain];
     if (state.raider === h) {
-      return 'The raider is here: this tile pays ' + (IT.State.isGuarded(state, 0) ? 'only you, thanks to your Raider Guard' : 'nothing');
+      const safe = state.players.filter(p => token && IT.State.isGuarded(state, p.id)).map(nameOf);
+      return 'The raider is here: this tile pays ' + (safe.length ? `only ${list.format(safe)}, thanks to Raider Guard` : 'nothing');
     }
     if (terrain === 'barrens') return name + ': pays nothing';
     return `${name}: pays ${resName(terrain)} on a${token === 8 || token === 11 ? 'n' : ''} ${token}`;
@@ -50,8 +53,7 @@
   /* Who has a building on this tile? */
   function neighbours(state, h) {
     const owners = topo.hexes[h].vertices.map(v => state.buildings[v] && state.buildings[v].player);
-    const names = state.players.filter(p => owners.includes(p.id)).map(p => (p.human ? 'you' : p.name));
-    return list.format(names) || 'nobody';
+    return list.format(state.players.filter(p => owners.includes(p.id)).map(nameOf)) || 'nobody';
   }
 
   /* What a screen reader says for each pick. `n` is "3 of 24". */
@@ -61,6 +63,10 @@
     road: (state, id, n) => `Road spot ${n}, between ${around(state, topo.edges[id], 2)}`,
     raider: (state, id) => `Move the raider to ${tileName(state, id)}, next to ${neighbours(state, id)}`
   };
+
+  /* A piece that stands already: "Haven beside jungle 9, clay pit 6 and the sea". */
+  const describe = (state, piece, id) => (piece === 'road' ? `Road between ${around(state, topo.edges[id], 2)}`
+    : `${piece === 'haven' ? 'Haven' : 'Outpost'} beside ${around(state, topo.vertices[id], 3)}`);
 
   /* ---- 2. Layers and pieces ----------------------------------------------------------------- */
 
@@ -92,12 +98,13 @@
       const nearer = [...layer.buildings.children].find(node => node.dataset.y > y);
       const node = put('buildings', v, type + player, () => Art[type](x, y, IT.SEATS[player].color), nearer);
       node.dataset.y = y;
-      node.dataset.tip = (owner.human ? 'Your ' : owner.name + '’s ') + type;
+      node.dataset.tip = (player === you ? 'Your ' : owner.name + '’s ') + type;
     }
   }
 
   /* The raider, and what it does to the numbers and tooltips of the tiles it leaves and enters. */
   function drawRaider(state) {
+    layer.tips.children[state.raider].dataset.tip = tileTip(state, state.raider);      // a Raider Guard comes and goes
     if (raider.hex === state.raider) return;
     const { x, y } = topo.hexes[state.raider];
     raider.from = raider.hex;
@@ -125,7 +132,7 @@
   const PICTURE = {
     outpost: circles(['spot-pulse', 13], ['spot', 10], ['spot-core', 5], ['pick-halo', 19]) + GHOST + circles(['pick-ring', 22], ['pick-hit', 25]),
     haven: circles(['spot-pulse', 19], ['spot-ring-edge', 20], ['spot-ring', 20], ['pick-halo', 20]) + GHOST + circles(['pick-ring', 24], ['pick-hit', 26]),
-    road: stack(['spot-pulse-road', 'spot-road-edge', 'spot-road'], name => `<path class="${name}" d="M-17 0H17"/>`) +
+    road: stack(['spot-pulse-road', 'spot-road-edge', 'spot-road', 'spot-road-core'], name => `<path class="${name}" d="M-17 0H17"/>`) +
       '<rect class="pick-halo" x="-28" y="-10.5" width="56" height="21" rx="7"/>' + GHOST + '<rect class="pick-ring" x="-31" y="-13.5" width="62" height="27" rx="9"/>' +
       '<path class="pick-hit" d="M-30 0L-20.8-16H20.8L30 0L20.8 16H-20.8z"/>',
     raider: '<use class="pick-ring" href="#ba-hex"/><use class="spot-tile" href="#ba-hex"/>' +
@@ -151,9 +158,10 @@
   const nearest = (to, cost) => picks.reduce((best, p) => (cost(p, to) < cost(best, to) ? p : best), picks[0]);
   const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 
+  /* Returns whether the keyboard was on a pick and now has nothing to hold on to. */
   function drawPicks(state, targets) {
     const look = targets ? [targets.piece, targets.color, ...targets.ids].join() : '';
-    if (look === picksLook) return;
+    if (look === picksLook) return false;
     picksLook = look;
     const held = picks.find(p => p.node === document.activeElement && p.node.matches(':focus-visible'));
     picks = [];
@@ -162,17 +170,21 @@
       const { kind, piece, ids, color } = targets;
       picks = ids.map(id => place(kind, id)).sort((p, q) => Math.round(p.y - q.y) || p.x - q.x);
       drawGhost(piece, color);
-      layer.picks.style.setProperty('--pc', color);
+      // The heart of every mark has your colour. White would not show on white, so that seat has ink.
+      const { ink } = IT.SEATS[you], pale = ink !== '#ffffff';
+      layer.picks.style.setProperty('--pc', pale ? ink : color);
       layer.picks.classList.toggle('is-crowded', ids.length > 12);
       layer[BELOW[kind]].before(layer.picks);
     }
-    layer.picks.innerHTML = picks.map((p, i) => {
-      const label = LABEL[targets.piece](state, p.id, i + 1 + ' of ' + picks.length);
-      return `<g class="pick" role="button" tabindex="${i ? -1 : 0}" aria-label="${label}" transform="${p.transform}">${PICTURE[targets.piece]}</g>`;
-    }).join('');
-    picks.forEach((p, i) => { p.node = layer.picks.children[i]; });
+    layer.picks.innerHTML = picks.map((p, i) =>
+      `<g class="pick" role="button" tabindex="${i ? -1 : 0}" transform="${p.transform}">${PICTURE[targets.piece]}</g>`).join('');
+    picks.forEach((p, i) => {
+      p.node = layer.picks.children[i];
+      p.node.setAttribute('aria-label', LABEL[targets.piece](state, p.id, i + 1 + ' of ' + picks.length));
+    });
     // The keyboard was on a pick that is gone now. Someone using the mouse is left in peace.
-    if (held) { if (picks.length) nearest(held, distance).node.focus(); else IT.UI.focusDashboard(); }
+    if (held && picks.length) nearest(held, distance).node.focus();
+    return Boolean(held) && !picks.length;
   }
 
   /* ---- 4. Mouse and keyboard --------------------------------------------------------------------- */
@@ -180,10 +192,9 @@
   const pickAt = target => picks.find(p => p.node === target.closest('.pick'));
   const choose = ({ kind, id }) => onPick({ kind, id });
 
-  /* The second half of a double click does not count: after the first outposts it would hit a path. */
   function onClick(e) {
     const here = pickAt(e.target);
-    if (here && e.detail < 2) choose(here);
+    if (here) choose(here);
   }
 
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -201,19 +212,10 @@
   function onKey(e) {
     const here = pickAt(e.target);
     if (!here || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      if (!e.repeat) { spent = e.key; choose(here); }
-    } else if (ARROWS[e.key]) toward(here, ARROWS[e.key]).node.focus();
-    else return;
+    if (ARROWS[e.key]) toward(here, ARROWS[e.key]).node.focus();
+    else if (e.key !== 'Enter' && e.key !== ' ') return;
+    else if (!e.repeat) choose(here);      // one press, one choice, however long it lasts
     e.preventDefault();                    // no scrolling
-  }
-
-  /* A key press chooses once, however long it lasts. By the time the key repeats, the focus has moved
-   * on, perhaps to "End Turn", and that must wait for a press of its own. */
-  let spent = null;                        // the key that chose the last place
-  function onAnyKey(e) {
-    if (!e.repeat) spent = null;
-    else if (e.key === spent) e.preventDefault();
   }
 
   /* One tab stop for all picks: the last one that had the focus. */
@@ -227,7 +229,9 @@
   /* Lend a node a class while its animation plays. A timer takes it back, which also works in a
    * hidden tab or when the animation never ran. */
   const timers = new WeakMap();
-  function lend(node, name, ms) {
+  function lend(what, name, ms) {
+    const { node } = drawn.get(what) || {};
+    if (!node) return;
     clearTimeout(timers.get(node));
     if (node.classList.contains(name)) { node.classList.remove(name); node.getBoundingClientRect(); }   // start over
     node.classList.add(name);
@@ -258,7 +262,7 @@
 
   /* ---- 6. Public functions ----------------------------------------------------------------------------- */
 
-  /* pick({ kind: 'vertex' | 'edge' | 'hex', id }) is called when the human chooses a place. */
+  /* pick({ kind: 'vertex' | 'edge' | 'hex', id }) is called when you choose a place. */
   function init(map, pick) {
     svg = map;
     onPick = pick;
@@ -269,8 +273,8 @@
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
     svg.addEventListener('click', onClick);
     svg.addEventListener('keydown', onKey);
-    svg.addEventListener('focusin', onFocus);
-    document.addEventListener('keydown', onAnyKey, true);
+    // Not on the map itself: Chromium makes an SVG that listens to the focus a tab stop of its own.
+    svg.parentNode.addEventListener('focusin', onFocus);
   }
 
   /* A new island: draw the tiles and clear everything that stood on the old ones. */
@@ -286,11 +290,13 @@
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
   }
 
-  /* Bring the picture up to date. targets is null or { kind, piece, ids, color }. */
-  function draw(state, targets) {
+  /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.
+   * Returns true if that took the focus away from the keyboard. */
+  function draw(state, targets, seat) {
+    you = seat;
     drawRaider(state);
     drawPieces(state);
-    drawPicks(state, targets);
+    return drawPicks(state, targets);
   }
 
   /* Show what just happened. draw() has already drawn the result, so this may be skipped. */
@@ -298,14 +304,14 @@
     if (document.hidden) return;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const e of events) {
-      if (e.type === 'build' && !calm) lend(drawn.get(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex).node, 'is-new', 600);
+      if (e.type === 'build' && !calm) lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', 600);
       if (e.type === 'raider' && !calm) glide();
       if (e.type === 'produce') {
-        for (const h of e.hexes) lend(drawn.get('tokens' + h).node, 'is-rolled', 1700);
+        for (const h of e.hexes) lend('tokens' + h, 'is-rolled', 1700);
         showGains(e.paid);
       }
     }
   }
 
-  IT.Render = { init, newBoard, draw, animate };
+  IT.Render = { init, newBoard, draw, animate, describe };
 })(globalThis.IT = globalThis.IT || {});
