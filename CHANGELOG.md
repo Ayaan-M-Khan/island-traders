@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3 — Ambient Ocean Weather Effects
+
+### Added
+- **Drifting Coastal Clouds & Passing Rain Showers** (`src/weather.js`, `src/render.js`, `styles.css`):
+  - Hand-drawn translucent coastal cumulus clouds and matching soft ocean cloud shadows drift continuously across the sea chart without interrupting gameplay or resetting between new boards.
+  - Two staggered gentle passing rain showers bring soft cool rain-cloud banks, slanted translucent rain streaks, faint atmospheric haze, and perspective ocean splash ripples tucked beneath the moving cloud and hidden naturally behind the island shoreline.
+  - Completely non-interactive (`pointer-events: none`, `aria-hidden="true"`), lightweight pure SVG + CSS animations, and fully hidden under `prefers-reduced-motion: reduce`.
+
 ## 1.2.2 — Victory Confetti & Celebration Effects
 
 ### Added
