@@ -19,7 +19,7 @@
 
   const Art = IT.BoardArt;
   let topo = IT.Board.topo;          // the geometry of the island on the table, see newBoard()
-  const LAYERS = ['tiles', 'tips', 'tokens', 'roads', 'buildings', 'raider', 'picks', 'floats'];
+  const LAYERS = ['tiles', 'tips', 'shore', 'tokens', 'roads', 'buildings', 'raider', 'picks', 'floats'];
   const RAIDER_Y = -14;              // the raider stands just above the number of its tile
 
   let svg = null, onPick = null;
@@ -196,6 +196,7 @@
       p.node.setAttribute('aria-label', LABEL[piece](state, p.id, i + 1 + ' of ' + picks.length));
     });
     // The keyboard was on a pick that is gone now. Someone using the mouse is left in peace.
+    IT.Camera.approach(picks);
     if (picks.length) IT.Camera.seek(picks);
     if (held && picks.length) nearest(held, distance).node.focus();
     return Boolean(held) && !picks.length;
@@ -269,19 +270,25 @@
   }
 
   /* A tap becomes a click on the pick that was meant. So what ui.js knows about double clicks holds for it too. */
+  let tiny = false;                  // was it that small when the finger came down?
   function onTap(x, y, { pointerType }) {
-    const here = under(x, y);
+    tiny = IT.Camera.tiny();
+    const here = under(x, y), berth = berthUnder(x, y, here);
+    if (berth) { inspect(berth); return true; }
+    if (here && here !== aimed) IT.Camera.magnify(x, y);
     if (here) here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
     return Boolean(here);
   }
 
   const coarse = matchMedia('(pointer: coarse)');
   function onClick(e) {
-    const here = pickAt(e.target);
+    const here = pickAt(e.target), berth = berthAt(e.target);
+    if (berth) return inspect(berth);
     if (!here) return;
     // A screen reader on a phone may click without any pointer.
     const finger = e.pointerType ? e.pointerType !== 'mouse' : !e.detail && coarse.matches;
-    if (finger && here !== aimed && IT.game.settings.confirm) aim(here); else choose(here);
+    // Where places are smaller than a finger, there is always the question.
+    if (finger && here !== aimed && (IT.game.settings.confirm || tiny)) aim(here); else choose(here);
   }
 
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -297,8 +304,10 @@
   }
 
   function onKey(e) {
-    const here = pickAt(e.target);
-    if (!here || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const here = pickAt(e.target), berth = berthAt(e.target);
+    if (berth) return onBerthKey(e, berth);
+    if (!here) return;
     if (ARROWS[e.key]) toward(here, ARROWS[e.key]).node.focus();
     else if (e.key !== 'Enter' && e.key !== ' ') return;
     else if (!e.repeat) choose(here);      // one press, one choice, however long it lasts
@@ -307,10 +316,55 @@
 
   /* One tab stop for all picks: the last one that had the focus. */
   function onFocus(e) {
-    const here = pickAt(e.target);
+    const here = pickAt(e.target), berth = berthAt(e.target);
+    if (berth) {
+      for (const node of berths()) node.setAttribute('tabindex', node === berth ? 0 : -1);
+      if (berth.matches(':root:not(.by-pointer) :focus-visible')) IT.Camera.seek([middleOf(berth)]);
+    }
     if (!here) return;
     for (const p of picks) p.node.setAttribute('tabindex', p === here ? 0 : -1);
     if (here.node.matches(':root:not(.by-pointer) :focus-visible')) IT.Camera.seek([here]);
+  }
+
+  /* Ports and shipwrecks are drawn by portArt.js, which also knows what to say about one of them. They share one
+   * tab stop, and the arrow keys walk along the coast. */
+  const BERTH = '.port, .wreck';
+  const berths = () => [...layer.shore.querySelectorAll(BERTH)];
+  const berthAt = target => { const node = target.closest(BERTH); return node && layer.shore.contains(node) ? node : null; };
+  const nameOfBerth = node => (node.matches('.port') ? ['port', +node.dataset.port] : ['wreck', +node.dataset.wreck]);
+  const inspect = node => { if (IT.PortArt.inspect) IT.PortArt.inspect(...nameOfBerth(node)); };
+
+  /* Its place on the map: the middle of the path that leads to it. */
+  function middleOf(node) {
+    const [kind, i] = nameOfBerth(node), { a, b } = topo.edges[IT.game.state[kind + 's'][i].edge];
+    return { x: (topo.vertices[a].x + topo.vertices[b].x) / 2, y: (topo.vertices[a].y + topo.vertices[b].y) / 2 };
+  }
+
+  /* The port under a finger, unless that is nearer to the place it may choose. */
+  function berthUnder(x, y, pick) {
+    const top = document.elementFromPoint(x, y), node = top && berthAt(top);
+    if (!node || !pick) return node;
+    const r = node.getBoundingClientRect(), at = IT.Camera.toMap(x, y);
+    return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) < distance(pick, at) * IT.Camera.pixels() ? node : null;
+  }
+
+  function onBerthKey(e, berth) {
+    const all = berths(), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (step) all[(all.indexOf(berth) + step + all.length) % all.length].focus();
+    else if (e.key !== 'Enter' && e.key !== ' ') return;
+    else if (!e.repeat) inspect(berth);
+    e.preventDefault();
+  }
+
+  let shore = null;                  // the markup that lies there
+  function drawShore(state) {
+    const markup = IT.PortArt.layer(state, topo, you);
+    if (markup === shore) return;
+    shore = markup;
+    const held = layer.shore.contains(document.activeElement) ? berths().indexOf(document.activeElement) : -1;
+    layer.shore.innerHTML = markup;
+    berths().forEach((node, i) => node.setAttribute('tabindex', i === Math.max(0, held) ? 0 : -1));
+    if (held >= 0 && berths()[held]) berths()[held].focus({ preventScroll: true });
   }
 
   /* ---- 6. Motion ------------------------------------------------------------------------------------ */
@@ -401,18 +455,46 @@
     onPick = pick;
     svg.setAttribute('role', 'group');
     const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
-    svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
-      Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + '<g class="map-ground"></g>' +
+    const weather = where => (wx ? `<g class="map-weather">${IT.Weather[`render${where}Markup`](wx)}</g>` : '');
+    svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs><defs id="map-pictures"></defs>' +
+      `<defs>${IT.PortArt.defs()}</defs>` +
+      '<g class="map-sea"></g>' + weather('Sea') + '<g class="map-ground"></g>' +
       // The clouds pass over the land, but never over numbers and pieces.
-      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' && wx ? IT.Weather.renderSkyMarkup(wx) : ''}`).join('');
+      LAYERS.map(name => `<g class="map-${name}"${['picks', 'shore'].includes(name) ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' ? weather('Sky') : ''}`).join('');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
     drawBar();
+    IT.Minimap.init(svg);
     IT.Camera.init(svg, onTap);
     svg.addEventListener('click', onClick);
     document.addEventListener('focusin', e => { if (e.target.closest('dialog')) aim(null); });      // a dialog has opened
     svg.addEventListener('keydown', onKey);
     // Not on the map itself: Chromium makes an SVG that listens to the focus a tab stop of its own.
     svg.parentNode.addEventListener('focusin', onFocus);
+  }
+
+  /* The sea begins further out around a larger island, and so does the weather. */
+  let away = 0;
+  function drawSea() {
+    if (Art.far(topo) === away) return;
+    away = Art.far(topo);
+    svg.querySelector('.map-sea').innerHTML = Art.sea(away);
+    for (const node of svg.querySelectorAll('.map-weather')) node.setAttribute('transform', `scale(${away.toFixed(3)})`);
+  }
+
+  /* How far what is drawn here lies from the middle, so that the map has room for it. */
+  function reachOf(node) {
+    const { x, y, width, height } = node.getBBox();
+    return width ? { x: Math.max(-x, x + width) + 6, y: Math.max(-y, y + height) + 6 } : undefined;
+  }
+
+  /* The tiles. Those of one terrain take turns with its pictures, so that two alike are rarely close. */
+  function drawLand(state) {
+    const store = svg.querySelector('#map-pictures'), count = {};
+    layer.tiles.innerHTML = topo.hexes.map(h => {
+      const { terrain } = state.tiles[h.id], n = count[terrain] = (count[terrain] || 0) + 1;
+      if (!store.querySelector('#' + Art.pictureId(terrain, n))) store.append(make(Art.picture(terrain, n)));
+      return Art.stamp(terrain, n, h);
+    }).join('');
   }
 
   /* A new island: draw the tiles and clear everything that stood on the old ones. */
@@ -422,16 +504,20 @@
     for (const name of LAYERS) layer[name].replaceChildren();
     drawn.clear();
     picks = [];
-    picksLook = null;
+    picksLook = shore = null;
     topo = IT.Board.topoOf(state);
+    you = IT.game.seat || 0;
+    drawSea();
     svg.querySelector('.map-ground').innerHTML = Art.island(topo);
-    layer.tiles.innerHTML = topo.hexes.map(h => Art.tile(state.tiles[h.id].terrain, h)).join('');
+    drawLand(state);
     // Slightly larger than the tile, so that a tooltip sits above the mark on the tile's top corner.
     layer.tips.innerHTML = topo.hexes.map(h => `<use href="#ba-hex" transform="${at(h.x, h.y)}scale(1.16)"/>`).join('');
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
     aim(null);
-    IT.Camera.reset(topo);
+    drawShore(state);
+    IT.Minimap.board(state);
+    IT.Camera.reset(topo, reachOf(layer.shore));
   }
 
   /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.
@@ -440,6 +526,8 @@
     you = seat;
     drawRaider(state);
     drawPieces(state);
+    drawShore(state);
+    IT.Minimap.draw(state);
     IT.Camera.label();
     return drawPicks(state, targets);
   }
