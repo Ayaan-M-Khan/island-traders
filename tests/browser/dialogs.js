@@ -37,7 +37,7 @@ after(async () => { const b = await browser; if (b.close) await b.close(); });
 function cardboard() {
   Object.assign(window, { room: null, invited: '', asked: [] });
   const note = name => (...args) => { asked.push([name, ...args]); return { ok: true, pending: true, error: null, events: [] }; };
-  for (const name of ['open', 'join', 'leave', 'retry', 'set', 'setLevel', 'addBot', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
+  for (const name of ['open', 'join', 'leave', 'retry', 'set', 'reseed', 'setLevel', 'addBot', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
   addEventListener('submit', note('submit'), true);      // a frame around the page may forbid forms, so there should be none
   Object.assign(IT.Room, {
     info: () => structuredClone(room), invite: () => invited, savedName: () => 'Ayla', share() {},
@@ -50,7 +50,7 @@ const CODE = 'K7M2Q', LINK = 'https://example.org/play/#join-' + CODE;
  * Seats that are left are free in the waiting room. In a game there is no free seat, so Mako has it. */
 function room(role, status, people = [], { settings, ...more } = {}) {
   const you = role === 'host' ? 0 : 1, rest = status === 'playing' ? 'Mako*' : { kind: 'open', name: '', connected: false };
-  const seats = people.length ? Array.from({ length: 4 }, (_, seat) => {
+  const seats = people.length ? Array.from({ length: (settings && settings.players) || 4 }, (_, seat) => {
     const who = people[seat] || rest, { name, ...special } = typeof who === 'string' ? { name: who } : who, bot = name.endsWith('*');
     return { seat, kind: bot ? 'computer' : 'human', name: name.replace('*', ''), level: bot ? 'easy' : null, connected: true, away: false, host: !seat, you: seat === you, ...special };
   }) : [];
@@ -148,11 +148,20 @@ test('the host sees who comes in, and decides', { permissions: ['clipboard-read'
   assert.deepEqual(await g.page.evaluate(() => all('[name="players"]:disabled').map(i => i.value)), ['2'], 'everybody keeps a seat');
   await g.pick('players', 3);
   await g.pick('fill');
+  await g.pick('map', 'large');
+  await g.press('abundance:75');
+  await g.pick('goal', 15);
+  await g.press('shuffle');
+  await g.press('unfold');
+  await g.pick('timer', 60);
+  await g.pick('wrecks');
   await g.pick('board', 'charted');
+  await g.press('unfold');
   await g.press('room-add:3');
   await g.press('room-free:Ben & <i>Co</i>');
   await g.press('room-start');
-  assert.deepEqual(await notes(g), [['set', 'players', 3], ['set', 'fill', true], ['set', 'board', 'charted'], ['addBot'], ['free', 1], ['start']]);
+  assert.deepEqual(await notes(g), [['set', 'players', 3], ['set', 'fill', true], ['set', 'map', 'large'], ['set', 'abundance', 75], ['set', 'goal', 15], ['reseed'],
+    ['set', 'timer', 60], ['set', 'wrecks', true], ['set', 'board', 'charted'], ['addBot'], ['free', 1], ['start']]);
 
   for (const [what, text] of [['code', CODE], ['link', LINK]]) {
     await g.press('room-copy:' + what);
@@ -252,8 +261,14 @@ test('a guest waits for the host, and may play alone meanwhile', {}, async g => 
   await show(g);
   assert.equal(await g.text('.dialog-foot .progress'), 'Waiting for Ayla to start with 2 humans and 1 bot.');
   assert.deepEqual(await g.texts('.seats li'), ['AylaHuman Host', 'BenHuman You', 'MakoBot Level: Hard', 'Free seatFor a friend']);
-  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Fill empty seats with AIOff', 'IslandShuffled']);
+  assert.deepEqual((await g.texts('.room-facts div')).filter(text => !text.startsWith('Cards')), ['Players4', 'Fill empty seats with AIOff', 'Map sizeStandard', 'Resource Abundance25, Classic',
+    'Points to win10', 'Turn timerOff', 'Shipwreck TradersOff', '6 and 8 kept apartOn', 'Balanced resourcesOn']);
   assert.equal((await g.texts('.room-cols :is(input, button), [data-do="room-start"]')).length, 0, 'nothing here can be changed');
+  const island = () => g.page.evaluate(() => document.querySelector('.house-map').dataset.still), before = await island();
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben', { name: 'Mako*', level: 'hard' }], { seed: 9, settings: { map: 'huge', abundance: 60, goal: 20, timer: 90, wrecks: true, apart: false } }));
+  assert.deepEqual((await g.texts('.room-facts div')).filter(text => !text.startsWith('Cards')).slice(2), ['Map sizeHuge', 'Resource Abundance60, between Abundant and Frenzy',
+    'Points to win20', 'Turn timer1:30 min', 'Shipwreck TradersOn', '6 and 8 kept apartOff', 'Balanced resourcesOn'], 'what the host changes is there at once');
+  assert.notEqual(await island(), before, 'and the picture as well');
   await g.press('close');
   await now(g, room('guest', 'lobby', ['Ayla', 'Ben', 'Cleo']));
   assert.ok((await g.texts('.toast')).some(t => t.startsWith('Cleo has joined the room')), 'the news comes to the board');
@@ -516,17 +531,24 @@ test('the result: the host decides what comes next', { speed: 0.01 }, async g =>
 test('the menu, and a new game that costs nothing', {}, async g => {
   await show(g, 'menu');
   assert.equal(await g.title(), 'Island Traders');
-  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules']);
+  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'New GameChoose players, island and rules', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules']);
   await g.press('online');
   assert.equal(await g.title(), 'Play online');
   await g.press('close');
+  const seed = () => g.page.evaluate(() => IT.game.state.rng.seed), first = await seed();
+  await show(g, 'menu');
+  await g.press('quick');
+  assert.equal(await g.title(), null, 'the quick way: one press, and the game is there');
+  assert.notEqual(await seed(), first);
   await g.press('new');
-  assert.equal(await g.title(), null, 'nothing was lost, so nothing was asked');
-  await g.press('new');
+  assert.equal(await g.title(), 'New game');
+  assert.equal(await focused(g), 'begin', 'Enter is enough for the same game as last time');
+  await g.press('begin');
   assert.equal(await g.title(), null);
   await g.place('vertex', (await g.offered())[0]);
   await g.press('new');
-  assert.equal(await g.title(), 'Start a new game?');
+  assert.match(await g.text('.dialog-foot .progress'), /ends the game on the table/);
+  assert.notEqual(await focused(g), 'begin', 'now Enter must not end a game');
   await g.press('close');
   await show(g, 'menu');
   assert.match((await g.texts('button'))[0], /^Continue/);
@@ -536,14 +558,95 @@ test('settings that belong to the host', {}, async g => {
   const open = () => g.page.evaluate(() => [...new Set(all('input:not(:disabled)').map(i => i.name))]);
   await sit(g, table(HANDS), 1);
   await show(g, 'settings');
-  assert.match(await g.text('.field-group'), /Ayla chooses in the waiting room/);
-  assert.ok((await open()).every(name => ['confirm', 'sound', 'keys'].includes(name)), 'a guest has only these');
+  assert.match(await g.text('.field-hint'), /Ayla chooses them in the waiting room/);
+  assert.ok((await open()).every(name => ['confirm', 'minimap', 'sound', 'keys'].includes(name)), 'a guest has only these');
   await g.press('close');
   await sit(g, table(HANDS), 0);
   await show(g, 'settings');
-  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'sound', 'keys']);
+  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'minimap', 'sound', 'keys']);
   await g.pick('level-3', 'easy');
   assert.deepEqual(await notes(g), [['setLevel', 3, 'easy']], 'the only bot in this room');
+});
+
+/* ---- A new game against the computer ------------------------------------------------------------------------------ */
+
+const PLAIN = { island: () => document.querySelector('.house-map').dataset.still, range: name => { const { value, ariaValueText } = document.querySelector(`input[name="${name}"]`); return [value, ariaValueText]; } };
+const island = g => g.page.evaluate(PLAIN.island), range = (g, name) => g.page.evaluate(PLAIN.range, name);
+const wishes = (g, ...names) => g.page.evaluate(names => names.map(name => IT.game.settings[name]), names);
+
+test('a new game: players, their levels, the island and the rules', {}, async g => {
+  await g.page.evaluate(() => { IT.game.reseed = () => asked.push(['reseed']); });
+  await show(g, 'setup');
+  const chosen = () => g.page.evaluate(() => all('input:checked').filter(i => i.name === 'map')[0].value);
+  assert.equal(await chosen(), 'standard');
+  const maps = [];
+  for (const players of [2, 3, 4, 5, 6, 7]) {
+    await g.pick('players', players);
+    maps.push(await chosen());
+    assert.deepEqual(await g.texts('.size i'), ['Suits ' + players], 'one size is marked');
+  }
+  assert.deepEqual(maps, ['small', 'standard', 'standard', 'large', 'huge', 'massive'], 'the island grows with the players');
+  await g.pick('map', 'large');
+  assert.match(await g.text('.house-note'), /Tight for 7 players/);
+  await g.pick('players', 6);
+  assert.deepEqual([await chosen(), ...await wishes(g, 'map', 'players')], ['large', 'large', 6], 'a choice stays');
+
+  // Six numbers and a slider for it. Each is another island.
+  const seen = [await island(g)];
+  for (const [n, name] of IT.ABUNDANCE) {
+    await g.press('abundance:' + n);
+    assert.deepEqual(await g.texts('.stops [aria-pressed="true"]'), [name]);
+    const [value, text] = await range(g, 'abundance');
+    assert.equal(value, String(n));
+    assert.ok(text.startsWith(`${n}, ${name}`), text);
+    seen.push(await island(g));
+  }
+  assert.equal(new Set(seen).size, 5, 'Classic was there before');
+  await g.pick('map', 'custom');
+  await g.page.focus('input[name="tiles"]');
+  await g.key('End');
+  assert.deepEqual([(await range(g, 'tiles'))[1], ...await wishes(g, 'map', 'tiles')], ['91 tiles', 'custom', 91]);
+  await g.key('ArrowLeft');
+  assert.deepEqual([...await wishes(g, 'tiles'), await focused(g)], [90, 'house-tiles'], 'the keyboard stays on the slider');
+  await g.press('shuffle');
+  assert.deepEqual(await notes(g), [['reseed']]);
+
+  // The levels of the rivals, all together and one by one. The game on the table goes on as it was until there is a new one.
+  await g.pick('rivals', 'hard');
+  await g.press('each');
+  await g.pick('level-2', 'easy');
+  assert.equal(await g.text('#h-rivals'), 'Mixed');
+  await g.pick('goal', 15);
+  await g.press('unfold');
+  for (const [name, value] of [['timer', 90], ['wrecks'], ['apart'], ['fair'], ['opening', 'quick']]) await g.pick(name, value);
+  assert.ok((await g.page.evaluate(() => IT.game.state.players.slice(1).map(p => p.level))).every(level => level === 'easy'));
+  await g.press('begin');
+  const s = await g.page.evaluate(() => IT.game.state);
+  assert.deepEqual([s.players.length, s.tiles.length, s.limits.goal, s.phase], [6, 90, 15, 'roll']);
+  assert.deepEqual(s.players.slice(1).map(p => p.level), ['hard', 'easy', 'hard', 'hard', 'hard']);
+  const { abundance, timer, wrecks, apart, fair } = s.settings;
+  assert.deepEqual([abundance, timer, wrecks, apart, fair], [100, 90, true, false, false]);
+  assert.deepEqual([await g.text('#goal'), (await g.text('.vp')).replace(/\s/g, '')], ['First to 15 points wins the island', '2/15points']);
+
+  // All of it is there again next time, and the charted island needs none of it.
+  await g.page.reload();
+  await show(g, 'setup');
+  assert.deepEqual(await wishes(g, 'players', 'map', 'tiles', 'abundance', 'goal', 'timer', 'wrecks', 'apart', 'fair'), [6, 'custom', 90, 100, 15, 90, true, false, false]);
+  await g.press('unfold');
+  await g.pick('board', 'charted');
+  assert.deepEqual(await g.texts('.size, .plenty, [data-do="shuffle"]'), []);
+});
+
+test('the market takes less where a port is open', {}, async g => {
+  const s = table([{}, { ore: 2, timber: 3, grain: 1 }, {}, {}], { current: 1 });
+  const edge = s.tiles.length && IT.Board.topo.coast.find(e => { const { a, b } = IT.Board.topo.edges[e]; return [a, b].every(v => !s.buildings[v]); });
+  s.ports = [{ edge, kind: 'ore' }];
+  s.buildings[IT.Board.topo.edges[edge].a] = { player: 1, type: 'outpost' };
+  await sit(g, s, 1);
+  await show(g, 'trade');
+  assert.deepEqual(await g.texts('.choices.give .choice small'), ['Needs 4', 'Needs 4', 'Needs 4', '2 for 1', 'Needs 4']);
+  await g.pick('take', 'clay');
+  assert.equal(await g.text('[data-do="market"]'), 'Trade 2 ore for 1 clay');
 });
 
 /* ---- Sheets on small screens ------------------------------------------------------------------------------------ */
@@ -597,6 +700,14 @@ const LONG = ['W'.repeat(14), 'Maximiliane-Jo', 'Wilhelmina Mae'];
 const RICH = [{ timber: 12, grain: 4, clay: 3, ore: 11, sheep: 2 }, { ore: 12, sheep: 3, grain: 2, clay: 10 }, { ore: 1, grain: 1, timber: 13 }, { clay: 11, sheep: 12 }];
 const MUCH = { give: { timber: 12, grain: 4, clay: 3 }, get: { ore: 10, sheep: 2 } };
 const long = more => { const s = table(RICH, more); LONG.forEach((name, id) => { s.players[id].name = name; }); return s; };
+const CROWD = [...LONG, 'Briar*', 'Finch*', 'Lark*'];
+/* Seven at the table. Three of them have a little. */
+function crowd(more) {
+  const seats = [...LONG, 'Mako', 'Tansy', 'Briar', 'Finch'].map((name, i) => ({ name, human: i < 3 }));
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 7 }, 1, 1, seats);
+  s.players.forEach((p, i) => { p.hand = { ...S.emptyHand(), ...(RICH[i] || { timber: 13 }) }; });
+  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
+}
 const isOpen = (g, name) => g.page.evaluate(name => IT.Dialogs.isOpen() || IT.Dialogs.open(name), name);
 
 /* Every dialog there is, with the longest names and with numbers above nine. */
@@ -622,6 +733,28 @@ const FULL_TABLE = {
   async confirmRestart(g) { await sit(g, long(), 0); await show(g, 'confirmRestart'); },
   async result(g) {
     const s = long({ phase: 'over', winner: 0, turn: 76 });
+    s.players.forEach(p => Object.assign(p.stats, { collected: 188, trades: 17, robbed: 12 }));
+    await sit(g, s, 0);
+    await isOpen(g, 'result');
+  },
+  async setup(g) {
+    await clear(g);
+    await g.page.evaluate(() => { IT.game.setSetting('players', 7); IT.game.setSetting('map', 'custom'); });
+    await show(g, 'setup');
+    for (const command of ['each', 'unfold']) await g.press(command);
+    await g.page.evaluate(() => { document.querySelector('.dialog-body').scrollTop = 0; });      // further down the picture covers what passes below it
+  },
+  async seven(g) { await now(g, room('host', 'lobby', CROWD, { settings: { players: 7, map: 'custom', tiles: 50, abundance: 60, wrecks: true } })); await show(g); },
+  async sevenGuest(g) { await now(g, room('guest', 'lobby', CROWD, { settings: { players: 7, abundance: 60 } })); await show(g); },
+  async sevenAnswers(g) {
+    const s = crowd({ current: 1 });
+    R.perform(s, { type: 'proposeTrade', player: 1, give: { ore: 12 }, get: { timber: 10 }, to: [0, 2, 3, 4, 5, 6] });
+    for (const [player, accept] of [[0, true], [3, false], [6, true]]) R.perform(s, { type: 'replyTrade', player, accept });
+    await sit(g, s, 1);
+    await isOpen(g, 'trade');
+  },
+  async sevenResult(g) {
+    const s = crowd({ phase: 'over', winner: 0, turn: 133 });
     s.players.forEach(p => Object.assign(p.stats, { collected: 188, trades: 17, robbed: 12 }));
     await sit(g, s, 0);
     await isOpen(g, 'result');
@@ -761,6 +894,34 @@ test('a swipe starts on a button without pressing it, and leaves a slider alone'
   assert.ok(await g.page.evaluate(() => document.querySelector('#float-tip').hidden), 'no tooltip');
 });
 
+test('a finger on the slider: the island follows, and neither a repaint nor the sheet gets in between', PHONE, async g => {
+  for (const host of [false, true]) {
+    await clear(g);
+    await turn(g, [390, 844]);
+    if (host) await now(g, room('host', 'lobby', ['Ayla', 'Ben'], { settings: { abundance: 25 } }));
+    await show(g, host ? 'online' : 'setup');
+    await moment(g);
+    await g.page.evaluate(() => document.querySelector('.plenty').scrollIntoView({ block: 'end' }));
+    const spot = await g.page.evaluate(() => { const { x, y, width, height } = document.querySelector('input[name="abundance"]').getBoundingClientRect(); return [x + 14 + (width - 28) / 4, y + height / 2]; });
+    const scroll = () => g.page.evaluate(() => document.querySelector('.dialog-body').scrollTop), top = await scroll(), before = await island(g);
+    await notes(g);
+    await drag(g, spot, [120, 60], 300, { lift: false });
+    await g.page.waitForTimeout(200);
+    const [value] = await range(g, 'abundance');
+    assert.ok(+value > 50, value);
+    assert.notEqual(await island(g), before);
+    await g.page.evaluate(() => IT.UI.update([]));          // somebody else has moved
+    assert.deepEqual([(await range(g, 'abundance'))[0], await scroll(), !!await g.title()], [value, top, true]);
+    assert.equal(await g.text('.plenty output'), value);
+    if (host) assert.ok((await notes(g)).some(([name, key]) => name === 'set' && key === 'abundance'), 'the others see it while it moves');
+    await g.wire.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await g.page.waitForTimeout(100);
+    if (host) assert.deepEqual((await notes(g)).pop(), ['set', 'abundance', +value]);
+    else assert.deepEqual(await wishes(g, 'abundance'), [+value]);
+    await g.press('close');
+  }
+});
+
 test('swiping does not get in the way of scrolling', PHONE, async g => {
   await turn(g, [390, 664]);
   await show(g, 'rules');
@@ -804,9 +965,9 @@ test('a question that has to be answered stays, and a tap beside a sheet closes 
   await clear(g);
   await g.place('vertex', (await g.offered())[0]);
   await show(g, 'rules');
-  await show(g, 'confirmNew');
+  await show(g, 'confirmRestart');
   await drag(g, await spotOf(g, 'dialog:last-of-type h2'), [0, 300]);
-  assert.equal(await g.title(), 'Start a new game?');
+  assert.equal(await g.title(), 'Restart this game?');
   await g.press('close');
   assert.equal(await g.title(), 'Rules');
   await drag(g, await spotOf(g, 'h2'), [0, 300]);

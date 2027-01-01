@@ -295,8 +295,8 @@
     if (rival) IT.Room.setLevel(info().seats.findIndex(s => isBot(s) && s.name === rival), value);
     else if (name === 'fill') IT.Room.set(name, checked);
     else {
-      const choice = IT.House.picked({ name, value, checked }, info().settings.players);
-      if (!choice) return;
+      const choice = info() && IT.House.picked({ name, value, checked }, info().settings.players);
+      if (!choice) return;              // a name or a code
       IT.Room.set(...choice);
     }
     repaint();                          // in case it was not possible

@@ -1070,6 +1070,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .prompt h2 { font-size: 17px; line-height: 22px; text-align: center; }
   .prompt p { display: none; }
   #prompt-clock { display: block; position: absolute; top: 5px; right: var(--right); }
+  #prompt-clock .turn-clock { font-size: 13px; line-height: 20px; }
   .prompt:has(.turn-clock) h2 { padding-inline: 50px; }
   .log-strip {
     grid-area: board; align-self: start; justify-self: center; position: relative; inset: auto; max-width: calc(100% - 16px); height: 24px; margin-top: 30px; padding: 0 12px;
@@ -1174,6 +1175,12 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque .marks { right: 4px; bottom: 4px; }
   .plaque .mark:not(.bad, .guard) { display: none; }
   .plaque:has(.mark:is(.bad, .guard)) .plaque-stats { visibility: hidden; }
+}
+@container chip (max-width: 46px) {
+  .plaque-name, .plaque-name.long { font-size: 11.5px; }
+  .plaque-name > span:first-child { text-overflow: clip; }
+  .plaque-points { font-size: 16px; }
+  .plaque-stats .icon { width: 11px; height: 11px; }
 }
 @container chip (min-width: 84px) { .plaque .plaque-points .icon { display: block; width: 14px; height: 14px; } }
 @container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } .plaque:has(.marks > *) .plaque-stats { padding-right: 38px; } .plaque:has(.marks > *) .plaque-stats li:last-child { display: none; } }
@@ -1534,6 +1541,15 @@ fieldset:disabled .choices { opacity: .6; }
 .deal-head p { color: var(--ink-soft); font-size: 14px; }
 .deal-art { flex: none; display: flex; }
 .deal-art .seat + .seat { margin-left: -12px; }
+.deal-art:empty { display: none; }
+/* Six rivals: who holds how many cards, and short answers. */
+.holds { display: flex; flex-wrap: wrap; gap: 2px 13px; }
+.holds > span { white-space: nowrap; }
+.holds > span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 1.5px var(--ink); forced-color-adjust: none; }
+.holds b { color: var(--ink); }
+.answers.crowd li { min-height: 52px; padding: 3px 0; }
+.answers.crowd b { flex-basis: 3em; }
+@container dialog (min-width: 420px) { .answers.crowd { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; } .answers.crowd li { gap: 6px 9px; } }
 .deal-note { margin-top: auto; color: var(--ink-soft); font-size: 14px; }
 .deal-note.lack { color: #94291c; font-weight: 700; }
 .deal > .btn { width: 100%; min-height: 48px; }
@@ -1786,6 +1802,12 @@ fieldset:disabled .choices { opacity: .6; }
 @media (max-height: 800px) { .score-table tbody :is(th, td) { height: 44px; } .stats tbody :is(th, td) { height: 36px; } }
 
 @container dialog (min-width: 900px) { .score-table thead th, .stats thead th { height: 74px; } }
+/* Seven players on a short window: everybody at one glance. */
+@media (max-height: 800px) {
+  .dialog:has(.result-tables.crowd) .result-banner { height: 104px; }
+  .crowd .paper { padding-block: 9px 6px; }
+  @container dialog (min-width: 900px) { .crowd :is(.score-table, .stats) thead th { height: 62px; padding-bottom: 2px; } .crowd :is(.score-table, .stats) tbody :is(th, td) { height: 35px; } }
+}
 @container dialog (min-width: 900px) and (max-width: 1099px) {
   .score-table thead th, .stats thead th { padding-inline: 1px; font-size: 13px; letter-spacing: -.01em; }
   .score-table thead th:first-child { width: 22%; }
@@ -2363,7 +2385,10 @@ section > .share p { flex-basis: 100%; }
 .rival { flex: 1 0 auto; min-width: 4.8em; line-height: 1.2; }
 .rival small { display: block; color: var(--ink-soft); font-size: 14px; white-space: nowrap; }
 .room-settings .field { column-gap: 14px; }
-.room-settings .seg span { min-width: 48px; padding-inline: 7px; }
+.room-settings .field:not(.switch) { grid-template-columns: minmax(0, 1fr); }
+.room-settings .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
+.room-settings .seg { gap: 3px; }
+.room-settings .seg span { min-width: 0; padding-inline: 2px; }
 .room-facts { display: grid; margin: 6px 0 0; }
 .room-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; }
 .room-facts div + div { border-top: 1px solid var(--line); }
@@ -2385,11 +2410,6 @@ section > .share p { flex-basis: 100%; }
   .levels li { flex-wrap: wrap; }
   .levels .seg { flex: 1 0 180px; }
   .levels .seg span { padding-inline: 2px; }
-}
-/* On a tablet half the dialog is too narrow for a name beside its buttons. */
-@container dialog (max-width: 760px) {
-  .room-settings .field { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 11px 13px; }
-  .room-settings .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
 }
 @container dialog (max-width: 620px) {
   .doors, .room-cols { grid-template-columns: minmax(0, 1fr); }
@@ -2512,6 +2532,7 @@ section > .share p { flex-basis: 100%; }
     .house-view .btn { padding-inline: 12px 16px; }
   }
 }
+:is(.house-rest, .house-top) .seg { gap: 2px; }
 :is(.house-rest, .house-top) .seg span { min-width: 0; padding-inline: 2px; }
 .house-top .levels .seg { flex: 1 0 150px; }
 @media (forced-colors: active) {

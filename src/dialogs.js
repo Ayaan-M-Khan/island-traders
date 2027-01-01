@@ -142,11 +142,11 @@
         <div><h3 id="${id}-title">${name}</h3><p>${hint}</p></div></header>${main}${note}${go}
     </section>`;
 
-  const rateOf = r => S.marketRate(state, game.seat, r);      // a port can make one resource cheaper than the others
+  const rateOf = r => S.marketRate(state, game.seat, r);      // a port may make one resource cheaper than the others
+  const crowd = () => rivals().length > 3;                   // so many that everything about them has to be short
   const payable = () => RES.filter(r => me().hand[r] >= rateOf(r));
   function market() {
-    const { hand } = me(), rates = RES.map(rateOf), rate = Math.min(...rates), even = Math.max(...rates) === rate;
-    const { pick } = draft, locked = !!myOffer(), can = payable();
+    const { hand } = me(), rate = S.marketRate(state, game.seat), { pick } = draft, locked = !!myOffer(), can = payable();
     // Forget a choice that no longer works. Where there is only one, it needs no choosing.
     if (!can.includes(pick.give)) pick.give = can.length === 1 ? can[0] : null;
     if (pick.take === pick.give || !state.supply[pick.take]) pick.take = null;
@@ -162,20 +162,20 @@
       }).join('')}</div></fieldset>`;
 
     const give = choices('give', 'You give', locked, r => {
-      const rate = rateOf(r), open = hand[r] >= rate;
-      return [`Give ${low(r)}, you hold ${hand[r]}`, open ? rate + ' for 1' : 'Needs ' + rate, open, hand[r]];
+      const open = hand[r] >= rateOf(r);
+      return [`Give ${low(r)}, you hold ${hand[r]}`, open ? rateOf(r) + ' for 1' : 'Needs ' + rateOf(r), open, hand[r]];
     });
     const take = choices('take', 'You take', locked || !can.length, r => {
       const small = !state.supply[r] ? 'None left' : r === pick.give ? 'Giving' : '';
       return ['Take ' + low(r), small, !small];
     });
     const next = locked ? 'Settle your offer to the rivals first.'
-      : !can.length ? even ? `You need ${rate} cards of one kind to trade here.` : 'You do not have enough of any kind yet. Each card says what it takes.'
+      : !can.length ? 'You do not have enough cards of one kind to trade here.'
         : state.tradedThisTurn.market ? 'You already have this turn’s trade link from the market.'
           : 'Your first market trade this turn earns a trade link.';
-    const ready = pick.give && pick.take;
+    const ready = pick.give && pick.take, better = RES.filter(r => rateOf(r) < rate);
     return {
-      id: 'market', picture: card('marketday'), name: 'Market', hint: even ? `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : ''}` : 'Any 1 card for what each card says. Your ports count.',
+      id: 'market', picture: card('marketday'), name: 'Market', hint: `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : better.length ? `, and ${IT.PORT_RATE.own} ${list.format(better.map(low))} at your port${better.length > 1 ? 's' : ''}` : ''}`,
       main: `<div class="sides">${give}${take}</div>`, note: line('deal-note', next, 'market'),
       go: button('market', ready ? `Trade ${rateOf(pick.give)} ${low(pick.give)} for 1 ${low(pick.take)}`
         : pick.give ? 'Choose what to take' : 'Choose what to give', 'deep2', off(!ready || locked))
@@ -209,11 +209,11 @@
       : !yes.length ? `Waiting for ${names(waiting)}.`
         : waiting.length ? `${names(yes)} agreed. Trade now, or wait for ${names(waiting)}.` : 'Choose who to trade with.';
     const answer = id => (replies[id] === undefined ? '<span class="answer">Thinking it over</span>'
-      : replies[id] ? button('with:' + id, 'Trade with ' + nameOf(id), 'jungle') : '<span class="answer no">No, thanks</span>');
+      : replies[id] ? button('with:' + id, crowd() ? 'Trade' : 'Trade with ' + nameOf(id), 'jungle', crowd() ? ` aria-label="Trade with ${nameOf(id)}"` : '') : '<span class="answer no">No, thanks</span>');
     return {
       main: `<h4 class="sr-only" tabindex="-1" data-home>Your offer</h4>
       <div class="swap"><div><b>You give</b>${cards(give)}</div>${svg('trade')}<div><b>You want</b>${cards(get)}</div></div>
-      <ul class="answers">${to.map(id => `<li>${crest(id)}<b>${nameOf(id)}</b>${answer(id)}</li>`).join('')}</ul>` +
+      <ul class="answers${crowd() ? ' crowd' : ''}">${to.map(id => `<li>${crest(id)}<b>${nameOf(id)}</b>${answer(id)}</li>`).join('')}</ul>` +
         (waiting.length ? clock('to answer. After that it counts as no.') : ''),
       note: line('deal-note', next, 'rivals'), go: button('back', open ? 'Take back offer' : 'Change the offer', open ? 'quiet' : 'jungle')
     };
@@ -221,12 +221,13 @@
 
   function trade() {
     const { links } = me(), { player, links: best } = state.network, many = rivals().length > 1;
-    const hands = rivals().map(p => (many ? nameOf(p.id) + ' ' : '') + (rivals().length > 3 ? S.handSize(p) : plural(S.handSize(p), 'card'))).join(', ');
+    const hands = crowd() ? `<span class="holds">${rivals().map(p => `<span style="--pc:${IT.SEATS[p.id].color}">${nameOf(p.id)} <b>${S.handSize(p)}</b><span class="sr-only"> cards</span></span>`).join(' ')}</span>`
+      : rivals().map(p => (many ? nameOf(p.id) + ' ' : '') + plural(S.handSize(p), 'card')).join(', ');
     const holder = player === null ? '' : mine(player) ? ' They are yours now.' : ` ${nameOf(player)} has them, with ${best}.`;
     const network = `<p class="links-line">${svg('link')}<span><b>${plural(links, 'trade link')}.</b> With ${IT.LINKS_FOR_RATE} or more,
           the market takes ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>`;
     const halves = [market(), {
-      id: 'rivals', picture: rivals().map(p => crest(p.id)).join(''), name: many ? 'Rivals' : nameOf(rivals()[0].id), hint: rivals().length > 3 ? 'Cards in hand: ' + hands : hands,
+      id: 'rivals', picture: crowd() ? '' : rivals().map(p => crest(p.id)).join(''), name: many ? 'Rivals' : nameOf(rivals()[0].id), hint: hands,
       ...(myOffer() ? answers() : composer())
     }];
     if (narrow.matches) return tabs(halves, network);
@@ -495,7 +496,7 @@
 
   const SOURCES = [['outposts', 'outpost', 'Outposts'], ['havens', 'haven', 'Havens'], ['road', 'route', 'Longest road'],
     ['network', 'link', 'Trading network'], ['cache', 'card', 'Hidden caches']];
-  const STATS = [['hand', 'Resources collected', p => p.stats.collected, 'Collected'], ['trade', 'Trades made', p => p.stats.trades, 'Trades'],
+  const STATS = [['hand', 'Resources collected', p => p.stats.collected, 'Gained'], ['trade', 'Trades made', p => p.stats.trades, 'Trades'],
     ['route', 'Longest road length', p => S.roadLength(state, p.id), 'Road'], ['card', 'Cards played', p => p.played.length, 'Cards'],
     ['raider', 'Times robbed', p => p.stats.robbed, 'Robbed']];
 
@@ -541,7 +542,7 @@
         <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}${draft.medFx || ''}</div>
           <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
           <p id="result-text">${howTheyWon(winner)}</p></div>
-        <div class="result-tables"><div class="paper">${scores}</div><div class="paper">${stats}</div></div></div>` +
+        <div class="result-tables${wide ? ' crowd' : ''}"><div class="paper">${scores}</div><div class="paper">${stats}</div></div></div>` +
       foot(...next, button('close', 'View Board', 'quiet'));
   }
 
