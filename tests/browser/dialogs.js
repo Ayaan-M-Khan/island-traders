@@ -1,0 +1,427 @@
+/* dialogs.js: the dialogs for playing with other people, in a real browser but without a network.
+ *
+ *   node --test tests/browser/dialogs.js            all of it, in about a quarter of a minute
+ *
+ * It needs Playwright with Chromium. Without them every test is skipped, and says so.
+ *
+ * The room is made of cardboard: info() says whatever a test wants to see, and the other functions
+ * of room.js only leave a note that they were called. The game on the table is a real one. It lies
+ * here, in `s`, and the page gets to see of it what a guest in that seat would see.
+ */
+'use strict';
+
+const { it, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { IT, launch, open } = require('./page.js');
+
+const { State: S, Rules: R, RESOURCES: RES } = IT;
+const browser = launch();
+
+function test(name, options, play) {
+  it(name, { timeout: 30000 }, async t => {
+    const b = await browser;
+    if (typeof b === 'string') return t.skip(b);
+    const g = await open(b, options);
+    try {
+      await g.page.evaluate(cardboard);
+      await play(g);
+    } finally { await g.close(); }
+    assert.deepEqual(g.problems, [], 'the console stays empty');
+  });
+}
+after(async () => { const b = await browser; if (b.close) await b.close(); });
+
+/* ---- The cardboard room ------------------------------------------------------------------------ */
+
+/* Runs in the page. */
+function cardboard() {
+  Object.assign(window, { room: null, invited: '', asked: [] });
+  const note = name => (...args) => { asked.push([name, ...args]); return { ok: true, pending: true, error: null, events: [] }; };
+  for (const name of ['open', 'join', 'leave', 'retry', 'set', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
+  Object.assign(IT.Room, {
+    info: () => structuredClone(room), invite: () => invited, savedName: () => 'Ayla', share() {},
+    isHost: () => !!room && room.role === 'host', isGuest: () => !!room && room.role === 'guest'
+  });
+}
+
+const CODE = 'K7M2Q', LINK = 'https://example.org/play/#join-' + CODE;
+/* What info() would say. `people` are names, or seats with something special about them. */
+function room(role, status, people = [], more = {}) {
+  const you = role === 'host' ? 0 : 1, kind = status === 'playing' ? 'computer' : 'open';
+  const seats = people.length ? Array.from({ length: 4 }, (_, seat) => {
+    const who = people[seat], person = typeof who === 'string' ? { name: who } : who;
+    return { seat, kind: who ? 'human' : kind, name: who ? '' : kind === 'computer' ? 'Mako' : '', connected: !!who, away: false, host: !seat, you: seat === you, ...person };
+  }) : [];
+  return {
+    role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && people.length > 1,
+    settings: { players: 4, difficulty: 'easy', board: 'balanced' }, ...more
+  };
+}
+const now = (g, info) => g.page.evaluate(info => { room = info; IT.UI.update([]); }, info);
+const notes = g => g.page.evaluate(() => asked.splice(0));
+const show = (g, name = 'online') => g.page.evaluate(name => IT.Dialogs.open(name), name);
+const focused = g => g.page.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.do || a.name || a.localName; });
+const said = g => g.text('#room-said');
+
+/* ---- The way in ------------------------------------------------------------------------------------ */
+
+test('the form keeps what is typed, whatever happens around it', {}, async g => {
+  await show(g);
+  assert.equal(await g.title(), 'Play online');
+  assert.equal(await g.page.inputValue('#room-name'), 'Ayla', 'it remembers the name');
+  await g.page.fill('#room-name', 'Ben');
+  await g.page.fill('#room-code', 'k7');
+  await g.page.locator('#room-code').press('Home');
+  await g.page.keyboard.type('x');
+  await now(g, null);                                   // somebody else did something, and everything is drawn again
+  await g.page.keyboard.type('y');
+  assert.equal(await g.page.inputValue('#room-code'), 'xyk7', 'neither text nor caret were lost');
+  assert.equal(await g.page.inputValue('#room-name'), 'Ben');
+  assert.deepEqual(await g.texts('.flag b'), ['X', 'Y', 'K', '7', ''], 'the flags spell it out');
+});
+
+test('opening a room, or joining one with a code or a whole link', {}, async g => {
+  await show(g);
+  await g.page.fill('#room-name', 'Ben');
+  await g.key('Enter');
+  assert.equal(await focused(g), 'room-open', 'Enter after the name leads to the next step');
+  await g.key('Enter');
+  assert.deepEqual(await notes(g), [['open', 'Ben']]);
+
+  await g.press('room-join');
+  assert.match(await g.text('#room-error'), /^Type the code first/);
+  await g.page.fill('#room-code', 'K7');
+  await g.key('Enter');
+  assert.match(await g.text('#room-error'), /A code has 5 letters and numbers/);
+  assert.equal(await focused(g), 'room-code');
+  assert.deepEqual(await notes(g), [], 'nobody was bothered with it');
+
+  await g.page.fill('#room-code', 'Come and play! ' + LINK);
+  assert.equal(await g.page.inputValue('#room-code'), CODE, 'a link shrinks to its code');
+  assert.equal(await g.text('#room-error'), '');
+  await g.key('Enter');
+  assert.deepEqual(await notes(g), [['join', CODE, 'Ben']]);
+
+  await now(g, room('guest', 'opening'));
+  assert.equal(await g.title(), `Joining room ${CODE}`);
+  await now(g, room('guest', 'failed', [], { error: 'There is no open room with this code.' }));
+  assert.equal(await g.title(), 'Play online');
+  assert.equal(await g.text('#room-error'), 'There is no open room with this code.');
+  assert.equal(await g.page.inputValue('#room-code'), CODE, 'ready to be put right');
+  await g.press('close');
+  assert.deepEqual(await notes(g), [['leave']], 'a failed attempt is over when it has been read');
+});
+
+test('an invitation asks for nothing but a name', {}, async g => {
+  await g.page.evaluate(code => { invited = code; }, CODE);
+  await show(g);
+  assert.equal(await g.title(), `You are invited to room ${CODE}`);
+  await g.page.fill('#room-name', 'Ben');
+  await g.key('Enter');
+  assert.deepEqual(await notes(g), [['join', CODE, 'Ben']]);
+  await g.page.evaluate(() => { invited = 'CDFGH'; });  // another link, while the dialog is open
+  await show(g);
+  assert.equal(await g.title(), 'You are invited to room CDFGH');
+  assert.equal(await g.page.inputValue('#room-name'), 'Ben');
+  await g.press('room-other');
+  assert.equal(await g.title(), 'Play online');
+});
+
+/* ---- The waiting room --------------------------------------------------------------------------------- */
+
+test('the host sees who comes in, and decides', { permissions: ['clipboard-read', 'clipboard-write'] }, async g => {
+  await show(g);
+  await now(g, room('host', 'opening', ['Ayla']));
+  assert.equal(await g.title(), 'Opening your room');
+  await now(g, room('host', 'lobby', ['Ayla']));
+  assert.equal(await g.title(), 'Waiting room');
+  assert.match(await said(g), /The code is K 7 M 2 Q/);
+  assert.equal(await g.why('room-start'), 'greyed out', 'nobody to play with yet');
+  await g.poke('room-start');
+
+  await now(g, room('host', 'lobby', ['Ayla', 'Ben & <i>Co</i>', { name: 'Cleo', connected: false }]));
+  assert.deepEqual(await g.texts('.seats li'), ['AylaYou, the host', 'Ben & <i>Co</i>Ready to play', 'CleoConnection lost. Seat kept for now.', 'Free seatFor a friend, or a computer player']);
+  assert.equal(await said(g), 'Ben & <i>Co</i> has joined the room. Cleo has joined the room.');
+  assert.deepEqual(await g.page.evaluate(() => all('[name="players"]:disabled').map(i => i.value)), ['2'], 'everybody keeps a seat');
+  await g.pick('players', 3);
+  await g.pick('difficulty', 'hard');
+  await g.pick('board', 'charted');
+  await g.press('room-free:1');
+  await g.press('room-start');
+  assert.deepEqual(await notes(g), [['set', 'players', 3], ['set', 'difficulty', 'hard'], ['set', 'board', 'charted'], ['free', 1], ['start']]);
+
+  for (const [what, text] of [['code', CODE], ['link', LINK]]) {
+    await g.press('room-copy:' + what);
+    await g.page.waitForFunction(text => navigator.clipboard.readText().then(t => t === text), text);
+    assert.match(await g.text(`[data-do="room-copy:${what}"]`), /Copied/);
+  }
+
+  await g.press('room-leave');
+  assert.equal(await g.text('.sure'), 'If you leave, the room closes for everybody.');
+  assert.equal(await focused(g), 'room-stay');
+  await g.press('room-stay');
+  assert.deepEqual(await notes(g), []);
+  await g.press('room-leave');
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['leave']]);
+});
+
+test('without a clipboard, the code can be taken by hand', {}, async g => {
+  await g.page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });
+    document.execCommand = () => false;
+  });
+  await now(g, room('host', 'lobby', ['Ayla']));
+  await show(g);
+  await g.press('room-copy:link');
+  await g.page.waitForSelector('#room-by-hand');
+  assert.equal(await g.page.inputValue('#room-by-hand'), LINK);
+  assert.equal(await focused(g), 'room-by-hand');
+});
+
+test('a guest waits for the host, and may play alone meanwhile', {}, async g => {
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben']));
+  await show(g);
+  assert.equal(await g.text('.progress'), 'Waiting for Ayla to start');
+  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Computer rivalsEasy', 'IslandBalanced']);
+  assert.equal((await g.texts('.room-cols input, [data-do^="room-free"], [data-do="room-start"]')).length, 0);
+  await g.press('close');
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben', 'Cleo']));
+  assert.ok((await g.texts('.toast')).some(t => t.startsWith('Cleo has joined the room')), 'the news comes to the board');
+  await show(g);
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['leave']], 'no questions asked');
+});
+
+test('when the line is down, it says so and offers a way', {}, async g => {
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben']));
+  await now(g, room('guest', 'reconnecting', ['Ayla', 'Ben'], { error: 'The connection is gone.' }));
+  await show(g);
+  assert.equal(await g.title(), 'Connection lost');
+  assert.deepEqual(await g.texts('.room-wait p'), ['Trying to get back into the room. Your seat is kept for a moment.', 'The connection is gone.']);
+  await g.press('close');
+  await now(g, room('guest', 'failed', ['Ayla', 'Ben'], { error: 'The host cannot be reached.' }));
+  assert.equal(await g.title(), 'Connection lost', 'this cannot wait, so it opens by itself');
+  await g.press('room-retry');
+  await g.press('room-leave');
+  await now(g, room('host', 'failed', ['Ayla'], { error: 'The meeting point does not answer.' }));
+  assert.equal(await g.title(), 'The room is not open');
+  await g.press('room-retry');
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['retry'], ['leave'], ['retry'], ['leave']]);
+  // The host is cut off while the others wait.
+  await now(g, room('host', 'opening', ['Ayla', 'Ben'], { error: 'You seem to be offline.' }));
+  assert.equal(await g.title(), 'Connection lost');
+  assert.match((await g.texts('.room-wait p')).join(' '), /^You seem to be offline\. .* opens again by itself/);
+  await g.press('room-leave');
+  assert.equal(await g.text('.sure'), 'If you leave, the room closes for everybody.');
+  assert.equal(await focused(g), 'room-stay');
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['leave']]);
+});
+
+/* ---- In the game ------------------------------------------------------------------------------------------ */
+
+/* The middle of an online game between three people and a computer. Ayla is the host, and it is her turn. */
+const PEOPLE = ['Ayla', 'Ben', 'Cleo'];
+function table(hands, more) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players: 4 }, 1, 1, [...PEOPLE.map(name => ({ name, human: true })), { name: 'Mako', human: false }]);
+  while (s.phase === 'setup') R.perform(s, IT.AI.next(s, s.current));
+  s.players.forEach((p, id) => { p.hand = { ...S.emptyHand(), ...hands[id] }; });
+  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
+}
+/* The page sits down in this seat. */
+async function sit(g, s, seat) {
+  const seats = s.players.map((p, i) => ({ seat: i, kind: i < 3 ? 'human' : 'computer', name: p.name, connected: true, away: false, host: !i, you: i === seat }));
+  await g.page.evaluate(([info, state]) => { room = info; IT.game.enter(state, info.seat); },
+    [{ ...room(seat ? 'guest' : 'host', 'playing'), seat, seats }, seat ? S.viewFor(s, seat) : s]);
+}
+/* Somebody makes a move, and the page in this seat hears about it. */
+async function move(g, s, seat, action) {
+  const { ok, error, events } = R.perform(s, action);
+  assert.ok(ok, error);
+  await g.page.evaluate(args => IT.game.receive(...args), [S.viewFor(s, seat), S.eventsFor(events, seat), { type: action.type, player: action.player }, false]);
+}
+const offer = (player, to) => ({ type: 'proposeTrade', player, give: { fiber: 1 }, get: { ore: 1 }, to });
+const HANDS = [{ fiber: 2, ore: 1 }, { ore: 2, fiber: 1 }, { ore: 1, grain: 1 }, {}];
+const busy = g => g.page.evaluate(() => document.querySelector('dialog').getAttribute('aria-busy'));
+
+test('an offer from somebody else: one answer, and the host has to confirm it', {}, async g => {
+  const s = table(HANDS);
+  await sit(g, s, 1);
+  await move(g, s, 1, offer(0, [1, 2]));
+  assert.equal(await g.title(), 'Ayla offers you a trade');
+  assert.equal(await g.text('.company'), 'Everyone is waiting for you and Cleo.');
+  assert.match(await g.text('.clock'), /^(30|29) ?seconds left to answer/);
+  await g.press('accept');
+  assert.equal(await busy(g), 'true');
+  await g.press('accept');
+  await g.press('decline');
+  const yes = { type: 'replyTrade', player: 1, accept: true };
+  assert.deepEqual(await notes(g), [['request', yes]], 'asked once');
+  await move(g, s, 1, { type: 'replyTrade', player: 2, accept: false });
+  assert.equal(await busy(g), 'true', 'somebody else was quicker');
+  await move(g, s, 1, yes);
+  assert.equal(await g.title(), null);
+  await move(g, s, 1, { type: 'closeTrade', player: 0, with: 1 });
+  assert.ok((await g.texts('.toast')).some(t => t.startsWith('You traded with Ayla')));
+});
+
+test('the host can say no, and time can run out', {}, async g => {
+  const s = table(HANDS);
+  await sit(g, s, 2);
+  await move(g, s, 2, offer(0, [1, 2]));
+  await g.press('accept');
+  assert.equal(await g.page.evaluate(() => IT.Dialogs.refused('That offer is gone.')), true);
+  assert.equal(await busy(g), 'false');
+  assert.equal(await g.text('.news'), 'That offer is gone.');
+  await move(g, s, 2, { type: 'replyTrade', player: 2, accept: false });
+  assert.equal(await g.title(), null);
+  assert.ok((await g.texts('.toast')).some(t => t.startsWith('Time is up')), 'an answer that was not mine');
+  assert.equal(await g.page.evaluate(() => IT.Dialogs.refused('Anything else')), false, 'nobody is waiting for that');
+});
+
+test('my own offer, as a guest', {}, async g => {
+  const s = table(HANDS, { current: 1 });
+  await sit(g, s, 1);
+  await show(g, 'trade');
+  assert.match(await g.text('#rivals-title + p'), /^Ayla 3 cards, Cleo 2 cards, Mako 0 cards$/);
+  await g.count('give', { fiber: 1 });
+  await g.count('get', { ore: 1 });
+  await g.press('ask');
+  assert.deepEqual(await notes(g), [['request', { ...offer(1, [0, 2, 3]), give: { ...S.emptyHand(), fiber: 1 }, get: { ...S.emptyHand(), ore: 1 } }]]);
+  await move(g, s, 1, offer(1, [0, 2, 3]));
+  assert.equal(await g.text('.deal:last-child .deal-note'), 'Waiting for Ayla, Cleo and Mako.');
+  for (const [player, accept] of [[3, false], [0, true]]) await move(g, s, 1, { type: 'replyTrade', player, accept });
+  assert.deepEqual(await g.texts('.answers li'), ['AylaTrade with Ayla', 'CleoThinking it over', 'MakoNo, thanks']);
+  assert.equal(await g.text('.deal:last-child .deal-note'), 'Ayla agreed. Trade now, or wait for Cleo.');
+  await g.press('with:0');
+  const close = { type: 'closeTrade', player: 1, with: 0 };
+  assert.deepEqual(await notes(g), [['request', close]]);
+  await move(g, s, 1, close);
+  assert.equal(await g.text('.deal:last-child .deal-note'), 'Ayla gave you 1 ore for 1 fiber. You both earned a link.');
+});
+
+test('a question does not wait until the rules are closed, unless you play alone', {}, async g => {
+  const s = table(HANDS);
+  await sit(g, s, 1);
+  await show(g, 'rules');
+  await move(g, s, 1, offer(0, [1]));
+  assert.equal(await g.title(), 'Ayla offers you a trade');
+  assert.equal(await g.text('.company'), 'Everyone is waiting for you.');
+  await g.key('Escape');
+  assert.deepEqual(await notes(g), [['request', { type: 'replyTrade', player: 1, accept: false }]]);
+  await move(g, s, 1, { type: 'replyTrade', player: 1, accept: false });
+  assert.equal(await g.title(), 'Rules');
+  await g.press('close');
+
+  const alone = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 }, 1, 1);
+  while (alone.phase === 'setup') R.perform(alone, IT.AI.next(alone, alone.current));
+  alone.players[0].hand.ore = alone.players[1].hand.fiber = 1;
+  await g.page.evaluate(() => { room = null; IT.game.goSolo(); });
+  await g.stage(Object.assign(alone, { phase: 'main', current: 1, turn: 8 }));
+  await show(g, 'rules');
+  await g.rival(offer(1, [0]));
+  assert.equal(await g.title(), 'Rules');
+  await g.press('close');
+  assert.equal(await g.title(), 'Mako offers you a trade');
+  assert.equal((await g.texts('.company, .clock')).length, 0, 'no hurry');
+});
+
+test('several people hand in cards at once, and a computer can take the seat of one', {}, async g => {
+  const s = table([{ ore: 8 }, { clay: 9 }, { grain: 10 }, {}], { phase: 'discard', discards: { 0: 4, 1: 4, 2: 5 }, resumePhase: 'main' });
+  await sit(g, s, 1);
+  assert.equal(await g.title(), 'Hand in 4 cards');
+  assert.match(await g.text('#discard-text'), /^Ayla rolled a 7\. You hold 9 cards/);
+  assert.equal(await g.text('.company'), 'Everyone is waiting for you, Ayla and Cleo.');
+  await g.count('cards', { clay: 4 });
+  await move(g, s, 1, { type: 'discard', player: 0, cards: { ore: 4 } });
+  assert.equal(await g.text('.company'), 'Everyone is waiting for you and Cleo.');
+  assert.equal(await g.text('.dialog-foot .progress'), '4 of 4 chosen', 'the choice is still there');
+  s.players[1].human = false;
+  await move(g, s, 1, { type: 'discard', player: 2, cards: { grain: 5 } });
+  assert.equal(await g.title(), null, 'the computer does it for me');
+});
+
+test('in the room while the game goes on', {}, async g => {
+  const s = table(HANDS), change = (who, more) => g.page.evaluate(([who, more]) => { Object.assign(room.seats[who], more); IT.UI.update([]); }, [who, more]);
+  await sit(g, s, 0);
+  await show(g);
+  assert.equal(await g.title(), `Room ${CODE}`);
+  assert.deepEqual(await g.texts('.seat-who'), ['AylaYou, the host', 'BenPlaying', 'CleoPlaying', 'MakoComputer player']);
+  await g.press('room-standin:1');
+  assert.deepEqual(await notes(g), [['standIn', 1]]);
+  await change(1, { away: true });
+  await change(2, { connected: false });
+  assert.deepEqual((await g.texts('.seat-who')).slice(1, 3), ['BenIdle. The computer plays for them.', 'CleoConnection lost. The computer takes over soon.']);
+  assert.equal(await said(g), 'Cleo has lost the connection.');
+  assert.equal((await g.texts('[data-do^="room-standin"]')).length, 0);
+  await g.press('room-leave');
+  assert.equal(await g.text('.sure'), 'If you leave, the game ends for everybody.');
+  await g.press('room-stay');
+  await g.press('close');
+
+  await sit(g, s, 1);
+  await change(1, { away: true });
+  await show(g);
+  assert.match(await g.text('.room-notice'), /^The computer is playing for you/);
+  await g.press('room-back');
+  assert.deepEqual(await notes(g), [['back']]);
+  assert.equal(await g.title(), null);
+});
+
+/* ---- Before and after ----------------------------------------------------------------------------------------- */
+
+test('the result: the host decides what comes next', { speed: 0.01 }, async g => {
+  const s = table(HANDS, { current: 2, turn: 30 });
+  s.players[2].cards = Array.from({ length: 8 }, () => ({ type: 'cache', turn: 1 }));
+  R.perform(s, { type: 'endTurn', player: 2 });
+  assert.equal(s.winner, null, 'not on the turn of somebody else');
+  Object.assign(s, { current: 2, winner: 2, phase: 'over' });
+  await sit(g, s, 1);
+  await g.page.waitForSelector('#result-title');
+  assert.equal(await g.title(), 'Cleo wins the island!');
+  assert.match(await g.text('#result-text'), /8 hidden caches/, 'no longer a secret');
+  assert.deepEqual(await g.texts('.score-table tbody th'), ['Cleo', 'Ayla', 'You', 'Mako']);
+  assert.deepEqual(await g.texts('.dialog-foot > *'), ['Waiting for Ayla to start another game', 'Leave the Room', 'View Board']);
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['leave']]);
+
+  await sit(g, s, 0);
+  await g.page.waitForSelector('#result-title');
+  assert.deepEqual(await g.texts('.dialog-foot > *'), ['New Game', 'Play Again Here', 'Room', 'View Board']);
+  await g.press('restart');
+  await g.press('new');
+  assert.deepEqual((await notes(g)).map(([name]) => name), ['again', 'regroup']);
+});
+
+test('the menu, and a new game that costs nothing', {}, async g => {
+  await show(g, 'menu');
+  assert.equal(await g.title(), 'Island Traders');
+  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'Play OnlineWith friends and a room code', 'Settings', 'Rules']);
+  await g.press('online');
+  assert.equal(await g.title(), 'Play online');
+  await g.press('close');
+  await g.press('new');
+  assert.equal(await g.title(), null, 'nothing was lost, so nothing was asked');
+  await g.press('new');
+  assert.equal(await g.title(), null);
+  await g.place('vertex', (await g.offered())[0]);
+  await g.press('new');
+  assert.equal(await g.title(), 'Start a new game?');
+  await g.press('close');
+  await show(g, 'menu');
+  assert.match((await g.texts('button'))[0], /^Continue/);
+});
+
+test('settings that belong to the host', {}, async g => {
+  const open = () => g.page.evaluate(() => [...new Set(all('input:not(:disabled)').map(i => i.name))]);
+  await sit(g, table(HANDS), 1);
+  await show(g, 'settings');
+  assert.match(await g.text('.field-group'), /Ayla chooses in the waiting room/);
+  assert.ok((await open()).every(name => ['sound', 'keys'].includes(name)), 'a guest has only these');
+  await g.press('close');
+  await sit(g, table(HANDS), 0);
+  await show(g, 'settings');
+  assert.deepEqual(await open(), ['difficulty', 'pace', 'offers', 'sound', 'keys']);
+});

@@ -874,8 +874,8 @@ html:has(dialog[open]) { overflow: hidden; }
   padding: 14px 28px 20px;
   border-top: 1px solid var(--line);
 }
-/* A remark beside the buttons, such as "3 of 5 chosen". */
-.progress { margin-right: auto; color: var(--ink-soft); }
+/* A remark beside the buttons, such as "3 of 5 chosen". It gives way, so that the buttons stay together. */
+.progress { flex: 1 1 14em; color: var(--ink-soft); }
 .progress b { font-size: 21px; color: var(--ink); }
 /* What just happened, or why a move was refused, in place of the usual remark. */
 .dialog .news { color: var(--ink); font-weight: 700; }
@@ -900,6 +900,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .dialog-head, .dialog-body, .dialog-foot { padding-inline: 16px; }
   .dialog-foot { gap: 10px; padding-block: 12px 16px; }
   .dialog-foot .btn { flex: 1 1 auto; padding-inline: 10px; }
+  .dialog-foot .clock, .dialog-foot:has(.btn ~ .btn) .progress { flex-basis: 100%; }
 }
 
 /* ---- 2. Settings controls --------------------------------------------------------------- */
@@ -1137,6 +1138,7 @@ fieldset:disabled .choices { opacity: .6; }
 .result .dialog-body { padding: 0; }
 .result .dialog-foot { padding: 16px 40px 22px; border-top-color: rgba(255, 255, 255, .16); }
 .result .dialog-foot .btn { min-width: 152px; }
+.result .progress { color: #e6efe9; }
 @media (max-width: 600px) {
   .result { width: calc(100vw - 16px); }
   .result .dialog-foot { padding: 12px 16px 16px; }
