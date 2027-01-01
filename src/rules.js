@@ -3,30 +3,42 @@
  * Rules.perform(state, action) looks the action up, runs validate() and only then apply().
  * validate() returns null when the move is legal, or a sentence that says why it is not.
  * trading.js and cards.js add their own actions to the same table. Humans and computer
- * players use exactly the same door.
+ * players use exactly the same door, and so do people in other browsers. An action can
+ * therefore hold any JSON at all, so validate() checks the kind of every value it uses.
  */
 (function (IT) {
   'use strict';
 
   const S = IT.State, { topo, nextRandom } = IT.Board;
-  const actions = {};
+  const actions = Object.create(null);   // no prototype, so that "constructor" is no action
 
   /* ---- Helpers shared with trading.js and cards.js -------------------------------- */
 
-  const say = (state, id, you, they) => {
-    const p = state.players[id];
-    return p.human ? 'You ' + you : p.name + ' ' + (they || you);
-  };
-  const who = (state, id) => (state.players[id].human ? 'you' : state.players[id].name);
+  /* Some words depend on who reads them: "You rolled 8." is "Mako rolled 8." to everyone else.
+   * perSeat() puts both versions in the text, and log() picks the right one for each reader. */
+  const perSeat = (ids, theirs, others) => `[${ids}|${theirs}|${others}]`;
+  const readAs = (text, seat) => text.replace(/\[([\d,]+)\|(.*?)\|(.*?)\]/g,
+    (all, ids, theirs, others) => (ids.split(',').includes(String(seat)) ? theirs : others));
 
+  const say = (state, id, you, they) => perSeat(id, 'You ' + you, state.players[id].name + ' ' + (they || you));
+  const who = (state, id) => perSeat(id, 'you', state.players[id].name);
+
+  /* An entry has the words for seat 0. Online, `alt` has those for the seats that need others,
+   * also where a computer plays now: a person may sit down there later and read it. */
   function log(state, player, text, kind) {
-    state.log.push({ turn: state.turn, player, text, kind: kind || 'info' });
+    const last = state.log[state.log.length - 1];
+    const entry = { id: (last && last.id || 0) + 1, turn: state.turn, player, text: readAs(text, 0), kind: kind || 'info' };
+    for (const { id } of state.online ? state.players : []) {
+      const words = readAs(text, id);
+      if (words !== entry.text) entry.alt = { ...entry.alt, [id]: words };
+    }
+    state.log.push(entry);
     if (state.log.length > 200) state.log.shift();
   }
 
-  function listCards(bundle) {
-    return IT.RESOURCES.filter(r => bundle[r]).map(r => bundle[r] + ' ' + IT.RES_INFO[r].name.toLowerCase()).join(', ');
-  }
+  const andList = words => words.join(', ').replace(/, ([^,]*)$/, ' and $1');   // "a, b and c"
+  const cardName = r => IT.RES_INFO[r].name.toLowerCase();
+  const listCards = bundle => andList(IT.RESOURCES.filter(r => bundle[r]).map(r => bundle[r] + ' ' + cardName(r)));
 
   function pay(state, id, cost) {
     for (const r in cost) { state.players[id].hand[r] -= cost[r]; state.supply[r] += cost[r]; }
@@ -39,21 +51,21 @@
     return got;
   }
 
-  /* A bundle is { timber: 2, ore: 1 }. Reject anything that is not whole and positive. */
+  /* A bundle is { timber: 2, ore: 1 }. Reject anything that is not whole and positive, and
+   * numbers of cards that do not exist. */
   function bundleSize(bundle) {
     if (!bundle || typeof bundle !== 'object') return NaN;
     let n = 0;
     for (const r in bundle) {
-      if (!IT.RESOURCES.includes(r) || !Number.isInteger(bundle[r]) || bundle[r] < 0) return NaN;
+      if (!IT.RESOURCES.includes(r) || !Number.isInteger(bundle[r]) || bundle[r] < 0 || bundle[r] > IT.SUPPLY_PER_RESOURCE) return NaN;
       n += bundle[r];
     }
     return n;
   }
 
   const missingText = (p, cost) => {
-    const need = IT.RESOURCES.filter(r => (cost[r] || 0) > p.hand[r])
-      .map(r => (cost[r] - p.hand[r]) + ' more ' + IT.RES_INFO[r].name.toLowerCase());
-    return need.length ? 'You need ' + need.join(' and ') + '.' : null;
+    const need = IT.RESOURCES.filter(r => (cost[r] || 0) > p.hand[r]).map(r => (cost[r] - p.hand[r]) + ' more ' + cardName(r));
+    return need.length ? 'You need ' + andList(need) + '.' : null;
   };
 
   /* Common gate for everything a player does in the main part of their own turn. */
@@ -80,8 +92,8 @@
 
   actions.setupOutpost = {
     validate(state, a) {
-      return setupGate(state, a, 'outpost') || (!Number.isInteger(a.vertex) || !topo.vertices[a.vertex] ? 'That is not an intersection.' : null) ||
-        (S.spacingOk(state, a.vertex) ? null : 'Outposts need at least one empty intersection between them.');
+      return setupGate(state, a, 'outpost') || (!Number.isInteger(a.vertex) || !topo.vertices[a.vertex] ? 'That is not a corner.' : null) ||
+        (S.spacingOk(state, a.vertex) ? null : 'Outposts need at least one empty corner between them.');
     },
     apply(state, a, emit) {
       state.buildings[a.vertex] = { player: a.player, type: 'outpost' };
@@ -106,7 +118,7 @@
     validate(state, a) {
       const gate = setupGate(state, a, 'road');
       if (gate) return gate;
-      const e = topo.edges[a.edge];
+      const e = Number.isInteger(a.edge) && topo.edges[a.edge];
       if (!e || state.roads[a.edge] !== undefined) return 'That path is not free.';
       return e.a === state.setup.vertex || e.b === state.setup.vertex ? null : 'This road must touch the outpost you just placed.';
     },
@@ -164,7 +176,7 @@
       // If the supply cannot pay everyone owed a resource, nobody gets it. A single
       // claimant simply takes whatever is left.
       for (const r of IT.RESOURCES) {
-        const want = owed.reduce((n, o) => n + o[r], 0), have = state.supply[r], name = IT.RES_INFO[r].name.toLowerCase();
+        const want = owed.reduce((n, o) => n + o[r], 0), have = state.supply[r], name = cardName(r);
         if (want <= have) continue;
         if (owed.filter(o => o[r]).length > 1) {
           owed.forEach(o => { o[r] = 0; });
@@ -234,7 +246,8 @@
     const res = pool[Math.floor(nextRandom(state.rng) * pool.length)];
     hand[res]--;
     state.players[thief].hand[res]++;
-    log(state, thief, say(state, thief, 'took a card from ') + who(state, victim) + '.', 'raider');
+    // Only these two know which card it was.
+    log(state, thief, say(state, thief, 'took ') + perSeat([thief, victim], '1 ' + cardName(res), 'a card') + ' from ' + who(state, victim) + '.', 'raider');
     emit('steal', { player: thief, victim, res });
   }
 
@@ -284,7 +297,7 @@
       if (short) return short;
     }
     if (piece === 'road' && !S.roadSpots(state, id).length) return 'There is no free path next to your network.';
-    if (piece === 'outpost' && !S.outpostSpots(state, id).length) return 'None of your roads reach an open intersection. Extend a road first.';
+    if (piece === 'outpost' && !S.outpostSpots(state, id).length) return 'None of your roads reach an open corner. Extend a road first.';
     if (piece === 'haven' && !S.havenSpots(state, id).length) return 'You have no outpost to upgrade.';
     return null;
   }
@@ -308,7 +321,7 @@
     validate(state, a) {
       return buildBlocker(state, a.player, 'outpost') ||
         (S.outpostSpots(state, a.player).includes(a.vertex) ? null :
-          'An outpost must sit on your road with no building on a neighbouring intersection.');
+          'An outpost must sit on your road with no building on a neighbouring corner.');
     },
     apply(state, a, emit) {
       pay(state, a.player, IT.COSTS.outpost);
@@ -341,6 +354,7 @@
       state.marketDay = false;
       state.cardPlayed = false;
       state.proposalsMade = 0;
+      state.answers = {};
       state.tradedThisTurn = {};
       emit('turn', { player: state.current });
     }
@@ -410,9 +424,9 @@
 
   function validate(state, action) {
     if (state.phase === 'over') return 'The game is over.';
-    const rule = actions[action && action.type];
+    const rule = action && typeof action.type === 'string' && actions[action.type];
     if (!rule) return 'Unknown action.';
-    if (!state.players[action.player]) return 'Unknown player.';
+    if (!Number.isInteger(action.player) || !state.players[action.player]) return 'Unknown player.';
     if (state.proposal && !proposalActions.includes(action.type)) return 'Settle the open trade offer first.';
     return rule.validate(state, action);
   }
@@ -422,6 +436,7 @@
     if (error) return { ok: false, error, events: [] };
     const events = [];
     const emit = (type, data) => events.push({ type, ...data });
+    state.answers = state.answers || {};     // games saved by older versions have none
     actions[action.type].apply(state, action, emit);
     keepStats(state, events);
     updateAwards(state);
@@ -431,6 +446,6 @@
 
   IT.Rules = {
     actions, perform, validate, buildBlocker, production,
-    help: { say, who, log, listCards, pay, collect, bundleSize, missingText, mainPhase, startRaider }
+    help: { say, who, log, cardName, listCards, pay, collect, bundleSize, missingText, mainPhase, startRaider }
   };
 })(globalThis.IT = globalThis.IT || {});

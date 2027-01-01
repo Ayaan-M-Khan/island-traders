@@ -74,7 +74,8 @@
     }
   };
 
-  /* Seat 0 is always the human. Colours were picked to stay distinct on every terrain. */
+  /* You sit in seat 0 and the computer plays the others. In an online game these names go to
+   * computer players only. Colours were picked to stay distinct on every terrain. */
   IT.SEATS = [
     { name: 'You', color: '#cf463f', ink: '#ffffff', colorName: 'red' },
     { name: 'Mako', color: '#3561c9', ink: '#ffffff', colorName: 'blue' },
