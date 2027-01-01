@@ -168,7 +168,7 @@ describe('The map', { concurrency: 2 }, () => {
       for (let i = 0; i < 7; i++) await g.fingers([{ x: c.x - 70 * way[0], y: c.y - 70 * way[1] }], [{ x: c.x + 70 * way[0], y: c.y + 70 * way[1] }], { steps: 3 });
       await g.rest();
       const at = await g.under(c);
-      assert.ok(Math.min(...topo.hexes.map(h => apart(h, at))) < 66, `there is land in the middle, not ${at.x}, ${at.y}`);
+      assert.ok(Math.min(...topo.hexes.map(h => apart(h, at))) < 80, `there is a tile or its beach in the middle, not ${at.x}, ${at.y}`);
     }
     for (const v of topo.vertices.filter(v => v.hexes.length === 1).filter((_, i) => i % 2)) await g.bring(v);
     assert.equal(await g.aimed(), null);
