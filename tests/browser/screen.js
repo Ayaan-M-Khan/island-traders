@@ -373,6 +373,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     // Somebody else's turn. What is a secret stays one.
     await hear(g, s, 2, { type: 'endTurn', player: 2 });
     assert.equal(await g.text('#turn-pill'), 'Dimitri’s turn, round 3');
+    assert.equal(await g.text('.rolled'), `You rolled ${total}`, 'the dice still show what you rolled');
     assert.match(await g.why('roll'), /^It is Dimitri’s turn/);
     Object.assign(s, { current: 0, phase: 'steal', resumePhase: 'main', stealFrom: [1] });
     s.raider = 1;
