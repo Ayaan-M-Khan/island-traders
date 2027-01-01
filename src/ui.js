@@ -472,6 +472,7 @@
   /* ---- 7. Where the keyboard is --------------------------------------------------------------------------- */
 
   let keyboard = false;               // was the last thing touched a key, rather than the pointer?
+  let finger = false;                 // or a finger?
   let strayed = false;                // what had the focus is gone
   let cameFrom = null;                // the build button that sent you to the map
   let task = '';                      // what you are asked to do: the piece to place, or the phase
@@ -660,7 +661,7 @@
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
-    sending = false;
+    sending = !!(room && room.pending);           // what comes in meanwhile may be somebody else's move
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
     const places = draw();
@@ -735,8 +736,8 @@
     const before = clicked;
     clicked = { x: e.clientX, y: e.clientY, time: e.timeStamp };
     if (!before || e.target.closest('[data-do^="step:"]')) return;
-    const quick = e.detail > 1 || clicked.time - before.time < 350;
-    if (quick && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) ignore(e);
+    const second = e.detail > 1 || (finger && clicked.time - before.time < 350);      // phones may count every tap as the first
+    if (second && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) ignore(e);
   }
 
   function init(controller) {
@@ -761,7 +762,7 @@
       row.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1);      // in lines or in pixels
       if (row.scrollLeft !== before) e.preventDefault();
     }, { passive: false });
-    addEventListener('pointerdown', () => { keyboard = false; }, true);
+    addEventListener('pointerdown', e => { keyboard = false; finger = e.pointerType === 'touch'; }, true);
     document.addEventListener('keydown', onAnyKey, true);
     document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);

@@ -266,10 +266,11 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.place('edge', path(18, 9));
     assert.equal((await g.state()).roads[path(18, 9)], 0);
     await g.until(s => IT.State.waitingOn(s).includes(0));
-    await g.place('vertex', 50);
-    await g.place('vertex', 50);
-    const landed = await g.state();
-    assert.deepEqual([landed.setup.need, landed.current], ['road', 0]);
+    const [corner] = await g.offered();
+    await g.place('vertex', corner);
+    await g.place('vertex', corner);
+    const { buildings, setup } = await g.state();
+    assert.deepEqual([buildings[corner].player, setup.vertex, setup.need], [0, corner, 'road']);
 
     await g.stage(scene([PLENTY]));
     await g.page.evaluate(() => scrollTo(0, 9999));
