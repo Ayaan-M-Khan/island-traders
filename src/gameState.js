@@ -172,16 +172,13 @@
    * others hold, the deck and the seeds, which would give away every card and roll to come.
    * All questions above, and the rules, still have the same answers for that player. */
   function viewFor(state, seat) {
-    const view = JSON.parse(JSON.stringify(state));
+    const { deck, log, ...table } = state, view = JSON.parse(JSON.stringify(table));
     view.boardSeed = 0;
     view.rng.seed = 0;
-    view.deck = view.deck.map(() => null);
-    // With exact numbers, a game for two would give away the other hand. Nothing costs more than 2.
+    view.deck = deck.map(() => null);
+    view.log = log.map(({ alt, ...e }) => ({ ...e, text: alt?.[seat] || e.text }));
+    // Exact numbers would give away the other hand in a game for two. Nothing ever asks for more than 2.
     for (const r of IT.RESOURCES) view.supply[r] = Math.min(2, view.supply[r]);
-    for (const e of view.log) {
-      if (e.alt && e.alt[seat]) e.text = e.alt[seat];
-      delete e.alt;
-    }
     if (state.phase === 'over') return view;   // the result screen shows what everybody had
     for (const p of view.players.filter(p => p.id !== seat)) {
       p.handCount = handSize(p);

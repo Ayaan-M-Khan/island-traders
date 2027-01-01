@@ -36,9 +36,9 @@
     if (state.log.length > 200) state.log.shift();
   }
 
-  const list = new Intl.ListFormat('en-GB');          // "a, b and c"
+  const andList = words => words.join(', ').replace(/, ([^,]*)$/, ' and $1');   // "a, b and c"
   const cardName = r => IT.RES_INFO[r].name.toLowerCase();
-  const listCards = bundle => list.format(IT.RESOURCES.filter(r => bundle[r]).map(r => bundle[r] + ' ' + cardName(r)));
+  const listCards = bundle => andList(IT.RESOURCES.filter(r => bundle[r]).map(r => bundle[r] + ' ' + cardName(r)));
 
   function pay(state, id, cost) {
     for (const r in cost) { state.players[id].hand[r] -= cost[r]; state.supply[r] += cost[r]; }
@@ -65,7 +65,7 @@
 
   const missingText = (p, cost) => {
     const need = IT.RESOURCES.filter(r => (cost[r] || 0) > p.hand[r]).map(r => (cost[r] - p.hand[r]) + ' more ' + cardName(r));
-    return need.length ? 'You need ' + list.format(need) + '.' : null;
+    return need.length ? 'You need ' + andList(need) + '.' : null;
   };
 
   /* Common gate for everything a player does in the main part of their own turn. */
