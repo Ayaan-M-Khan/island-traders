@@ -182,7 +182,7 @@
         return act({ type: 'playCard', card: arg });
       case 'trade': mode = null; update([]); IT.Audio.playUI('click'); return IT.Dialogs.open('trade');
       case 'cancel': mode = null; IT.Audio.playUI('cancel'); return update([]);
-      case 'new': IT.Audio.playUI('click'); return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
+      case 'new': IT.Audio.playUI('click'); return IT.Dialogs.open('new');
       case 'restart': IT.Audio.playUI('click'); return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
       case 'pause': IT.Audio.playUI(game.paused ? 'toggleOn' : 'toggleOff'); return pause();
       case 'zoom': return IT.Camera.step(arg);
@@ -288,11 +288,11 @@
   function menuItems() {
     const all = online() ? ' for everyone' : '';
     return [
-      ['new', 'plus', 'New Game', online() ? 'Back to the waiting room, for another game' : 'Start again on a new island'],
+      ['new', 'plus', 'New Game', online() ? 'Back to the waiting room, for another game' : 'Choose players, island and rules'],
       ['restart', 'restart', 'Restart', `Start again on this same island${all}`],
       game.paused ? ['pause', 'play', 'Resume', `Carry on playing${keyHint('P')}`] : ['pause', 'pause', 'Pause', `Stop the game for a while${all}${keyHint('P')}`],
       ['rules', 'rules', 'Rules', 'How to play'],
-      ['settings', 'settings', 'Settings', 'Players, difficulty, board and pace']
+      ['settings', 'settings', 'Settings', 'Difficulty, pace, sound and keys']
     ];
   }
 
@@ -305,11 +305,42 @@
     const pill = el('turn-pill'), id = over ? state.winner : state.current;
     pill.style.setProperty('--pc', IT.SEATS[id].color);
     setHTML(pill, over ? 'Game over' : (id === ME ? 'Your' : `<span>${escape(nameOf(id))}</span>’s`) + ' turn' +
-      (state.phase === 'setup' ? ', landing' : ', round ' + Math.ceil(state.turn / state.players.length)));
+      (state.phase === 'setup' ? ', landing' : ', round ' + Math.ceil(state.turn / state.players.length)) + clock());
+    setHTML(el('prompt-clock'), clock());
+    setHTML(el('goal'), `First to ${state.limits.goal} points wins the island`);
     document.title = (myMove() && !stop ? title + ' | ' : '') + 'Island Traders';
     el('veil').hidden = !stop;
     setHTML(el('veil'), !stop ? '' : `<h2>${escape(stop.title)}</h2><p>${escape(stop.text)}</p>` +
       (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
+  }
+
+  /* How long somebody still has, from clock.js. On a small screen it stands beside the headline, and dialogs that cover both
+   * have one of their own, for `seat` alone. It ticks by itself: see tick(). */
+  const SHORT = 10000;
+  const timeLeft = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function clock(seat) {
+    const time = IT.Clock.info();
+    if (!time || state.phase === 'over' || (seat !== undefined && time.seat !== seat)) return '';
+    const who = time.seat === ME ? 'you have' : nameOf(time.seat) + ' has';
+    return `<b class="turn-clock${time.left <= SHORT ? ' short' : ''}" data-seat="${time.seat}" data-tip="${escape('The time that ' + who + ' left')}" aria-hidden="true">${timeLeft(time.left)}</b>` +
+      (seat === undefined ? '' : `<span class="sr-only" role="status">${hurried ? HURRY : ''}</span>`);
+  }
+
+  const HURRY = 'Ten seconds left.';
+  let hurried = false;                // has that been said in this turn?
+  function tick() {
+    const time = IT.Clock.info(), shown = [...document.querySelectorAll('.turn-clock')];
+    if (!time || time.seat !== ME || time.left > SHORT) hurried = false;
+    else if (!hurried && time.total > SHORT) {
+      hurried = true;
+      if (!IT.Dialogs.isOpen()) speak(HURRY);
+      for (const line of document.querySelectorAll('.turn-clock + [role="status"]')) line.textContent = HURRY;
+    }
+    if (!state || !!time !== shown.length > 0 || shown.some(node => +node.dataset.seat !== time.seat)) { if (state) drawBoardTexts(); return; }
+    for (const node of shown) {
+      node.textContent = timeLeft(time.left);
+      node.classList.toggle('short', time.left <= SHORT);
+    }
   }
 
   const mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
@@ -331,13 +362,14 @@
 
   function drawPlaques() {
     const over = state.phase === 'over', waiting = online() && !trouble() ? S.waitingOn(state) : [];
+    el('plaques').classList.toggle('many', state.players.length > 4);
     setHTML(el('plaques'), state.players.map(p => {
       const you = p.id === ME, s = S.score(state, p.id), points = you || over ? s.total : s.visible, road = S.roadLength(state, p.id);
       const stat = (icon, n, tip, award, key) => `<li data-tip="${tip}"${key ? ` data-award="${key}"` : ''}${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
       return `
       <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
-        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span><span class="marks">${S.isGuarded(state, p.id) ? mark('shield', 'Raider Guard is active') : ''}${presence(p)}</span></b>
+        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span><span class="marks">${S.isGuarded(state, p.id) ? mark('shield', 'Raider Guard is active', 'guard') : ''}${presence(p)}</span></b>
         <span class="plaque-points" data-tip="Victory points${you || over ? '' : ' that everyone can see'}">${svg('star')}<span class="sr-only">Points: </span>${points}</span>
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
@@ -409,6 +441,11 @@
     haven: { colour: 'plum', label: 'Upgrade Outpost', html: 'Upgrade<span class="opt"> Outpost</span>', tip: 'Turns one of your outposts into a haven. Collects double and is worth 2 points.' },
     card: { colour: '', label: 'Buy Card', tip: 'Draw a development card. You can play it from your next turn.' }
   };
+
+  function marketText() {
+    const rates = IT.RESOURCES.map(r => S.marketRate(state, ME, r)), best = Math.min(...rates);
+    return best === Math.max(...rates) ? `Market rate ${best} for 1` : `Market from ${best} for 1`;
+  }
 
   const TRADE_TIP = 'Swap cards with the market or with your rivals. Trading earns trade links.';
 
@@ -516,7 +553,7 @@
           ${buildButtons(me)}
           <button class="btn build wide deep2"${button('trade', TRADE_TIP)}>
             <span class="bay">${svg('trade')}</span><b class="build-name">Trade</b>
-            <span class="cost"><span>Market rate ${S.marketRate(state, ME)} for 1</span></span>
+            <span class="cost"><span>${marketText()}</span></span>
           </button>
         </div>
       </section>
@@ -1135,10 +1172,11 @@
     arrange();
     wireTips();
     wireFingers();
+    setInterval(tick, 500);
   }
 
   /* For the sheets of a small screen. */
   const parts = { why, prompt, myMove, nameOf, seatOf, online, absence, plural, low, menuItems, rounds, piles, awards, atRisk, BUILDS };
 
-  IT.UI = { init, newBoard, update, toast, run, focusDashboard, parts };
+  IT.UI = { init, newBoard, update, toast, run, focusDashboard, clock, parts };
 })(globalThis.IT = globalThis.IT || {});

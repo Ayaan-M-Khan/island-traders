@@ -170,6 +170,13 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 .turn-pill span { overflow: hidden; text-overflow: ellipsis; }     /* a long name gives way, the round does not */
 
+/* The time that is left, when a game has a turn timer. The last ten seconds are gold. */
+.turn-clock { display: inline-block; min-width: 3.3em; padding: 0 .5em; border-radius: 99px; background: #fffdf7; color: var(--ink); font: 700 14px/24px var(--sans); font-variant-numeric: tabular-nums; text-align: center; transition: background-color .4s; }
+.turn-clock.short { background: var(--gold); box-shadow: 0 0 0 1.5px #8a6420; }
+.turn-pill .turn-clock { flex: none; margin: -2px -9px -2px 10px; }
+.dialog-head .turn-clock { box-shadow: inset 0 0 0 1.5px var(--line); font-size: 15px; line-height: 30px; }
+#prompt-clock { display: none; }
+
 /* ---- 3. Player plaques ---------------------------------------------------------------------------- */
 .plaques {
   position: absolute; z-index: 2; left: 12px; right: 12px; top: 50px;
@@ -236,6 +243,17 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque { padding: 11px 11px 8px 15px; box-shadow: inset 5px 0 0 var(--pc), 0 0 0 1px rgba(33, 60, 61, .25), var(--shadow-sm); }
   .plaque.is-active { box-shadow: inset 5px 0 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
 }
+/* From five players on. A low board has room for seven only if each is a little lower, and a narrow one puts them in two rows. */
+@container board (min-width: 700px) and (max-height: 760px) {
+  .plaques.many { gap: 5px; }
+  .many .plaque { padding: 5px 10px 4px 14px; }
+  .many .plaque-stats { margin-top: 1px; }
+  .many .plaque-name { line-height: 18px; }
+}
+@container board (max-width: 699px) {
+  .plaques.many { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .board-panel:has(.many) .board-map { top: 158px; height: calc(100% - 224px); }
+}
 /* Where that column hides the sea west of the island, the boat sails below it and nothing peeks out. Nor
  * does anything at the edges of a board with little sea. */
 @container board (min-width: 700px) and (max-width: 999px) and (max-aspect-ratio: 8 / 5) {
@@ -262,6 +280,11 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque-name.long { font-size: 14px; }
   .plaque-points { font-size: 23px; }
   .plaque-stats { grid-column: 2 / -1; }
+}
+@container board (min-width: 1000px) and (max-height: 900px) {
+  .plaques.many { top: 142px; gap: 7px; }
+  .many .plaque { padding-block: 5px 4px; }
+  .many .plaque-stats { margin-top: 1px; }
 }
 /* Very wide panels have sea to spare on both sides, so the island can sit in the middle. */
 @container board (min-width: 1000px) and (min-aspect-ratio: 17 / 10) {
@@ -1034,6 +1057,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque-stats { display: flex; margin: 0; }
   .plaque-stats li { padding: 0 3px 0 0; }
   .plaque .marks { position: absolute; right: 6px; bottom: 4px; }
+  .plaques.many { gap: 4px; }
+  .many .plaque { padding-inline: 5px 4px; }
   .turn-pill { display: block !important; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }      /* the gold ring says it */
 
   /* The map goes from edge to edge. */
@@ -1044,6 +1069,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .prompt::before { inset: 0 0 -38px; border-radius: 0; background: linear-gradient(#82cbe1 70%, rgba(130, 203, 225, 0)); filter: none; }
   .prompt h2 { font-size: 17px; line-height: 22px; text-align: center; }
   .prompt p { display: none; }
+  #prompt-clock { display: block; position: absolute; top: 5px; right: var(--right); }
+  .prompt:has(.turn-clock) h2 { padding-inline: 50px; }
   .log-strip {
     grid-area: board; align-self: start; justify-self: center; position: relative; inset: auto; max-width: calc(100% - 16px); height: 24px; margin-top: 30px; padding: 0 12px;
     border-radius: 12px; font-size: 13px; box-shadow: none;
@@ -1137,6 +1164,17 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dock .build.wide, .tab[data-do="build"] { display: none; }
   .dock .turn-row .btn { font-size: 17px; }
 }
+/* Seven on a phone: the name above, and below it points and cards. What else is known about somebody is one tap away. */
+@container chip (max-width: 64px) {
+  .plaque-name, .plaque-name.long { grid-column: 1 / -1; font-size: 12px; letter-spacing: -.02em; }
+  .plaque-points { grid-area: 2 / 1; font-size: 17px; }
+  .plaque-stats { grid-area: 2 / 2; }
+  .plaque-stats li { gap: 1px; padding: 0; font-size: 12.5px; }
+  .plaque-stats .icon { width: 13px; height: 13px; }
+  .plaque .marks { right: 4px; bottom: 4px; }
+  .plaque .mark:not(.bad, .guard) { display: none; }
+  .plaque:has(.mark:is(.bad, .guard)) .plaque-stats { visibility: hidden; }
+}
 @container chip (min-width: 84px) { .plaque .plaque-points .icon { display: block; width: 14px; height: 14px; } }
 @container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } .plaque:has(.marks > *) .plaque-stats { padding-right: 38px; } .plaque:has(.marks > *) .plaque-stats li:last-child { display: none; } }
 
@@ -1156,6 +1194,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .tools .in-room i { position: absolute; top: 2px; right: 0; }
   .plaques { grid-area: left; margin-top: 94px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) var(--left); grid-auto-flow: row; grid-auto-rows: minmax(44px, 58px); align-content: start; }
   .plaque { height: auto; }
+  .plaques.many { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* The sea goes on under the home bar, and nothing else does. */
   .board-panel { border-bottom: env(safe-area-inset-bottom) solid transparent; background-origin: border-box; }
   .board-panel::after { bottom: calc(-1 * env(safe-area-inset-bottom)); }
@@ -1739,6 +1778,11 @@ fieldset:disabled .choices { opacity: .6; }
 .stats tbody th { position: relative; padding-left: 32px; font-size: 15px; font-weight: 600; line-height: 1.15; white-space: normal; }
 .stats tbody th .icon { position: absolute; left: 4px; top: calc(50% - 10px); width: 20px; height: 20px; color: var(--deep-2); }
 .stats thead .icon { display: block; margin: 0 auto 2px; }
+/* One line for each player instead. */
+.stats.turned thead td { width: 26%; }
+.stats.turned tbody th { padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats.turned tbody th .icon { position: static; width: 24px; height: 24px; margin: -4px 7px -3px 0; }
+.stats.turned thead .icon { width: 22px; height: 22px; color: var(--deep-2); }
 @media (max-height: 800px) { .score-table tbody :is(th, td) { height: 44px; } .stats tbody :is(th, td) { height: 36px; } }
 
 @container dialog (min-width: 900px) { .score-table thead th, .stats thead th { height: 74px; } }
@@ -2133,7 +2177,7 @@ fieldset:disabled .choices { opacity: .6; }
   .dialog:focus-visible { box-shadow: -8px 0 30px rgba(10, 30, 34, .35); }
   .dialog.small { --side: 370px; }
   .dialog.wide { --side: 480px; width: min(100%, calc(var(--side) + var(--safe-right))); }
-  .dialog:is(.book, .room, .result) { --pl: max(18px, var(--safe-left)); width: 100%; border-radius: 0; }
+  .dialog:is(.book, .room, .setup, .result) { --pl: max(18px, var(--safe-left)); width: 100%; border-radius: 0; }
   .dialog-head { padding-block: calc(5px + var(--safe-top)) 5px; }
   .dialog-head h2 { font-size: 21px; }
   .dialog-head > .icon { width: 38px; height: 38px; }
@@ -2218,7 +2262,7 @@ fieldset:disabled .choices { opacity: .6; }
  * ============================================================================================ */
 
 /* One dialog, filled by lobby.js. 1 the harbour and its flags, 2 the way in, 3 the waiting room,
- * 4 sizes and motion. */
+ * 4 sizes and motion, 5 the island and the rules. */
 .dialog.room { --width: 920px; }
 
 /* ---- 1. The harbour ------------------------------------------------------------------------ */
@@ -2232,8 +2276,8 @@ fieldset:disabled .choices { opacity: .6; }
 .harbor-scene svg { display: block; width: 100%; height: 100%; }
 .berth { opacity: 0; transform: translateX(-260px); }
 .berth[class*="buoy"] { transform: none; }
-:is([data-boats~="0"] .boat-0, [data-boats~="1"] .boat-1, [data-boats~="2"] .boat-2, [data-boats~="3"] .boat-3) { opacity: 1; transform: none; }
-:is([data-buoys~="0"] .buoy-0, [data-buoys~="1"] .buoy-1, [data-buoys~="2"] .buoy-2, [data-buoys~="3"] .buoy-3) { opacity: 1; }
+:is([data-boats~="0"] .boat-0, [data-boats~="1"] .boat-1, [data-boats~="2"] .boat-2, [data-boats~="3"] .boat-3, [data-boats~="4"] .boat-4, [data-boats~="5"] .boat-5, [data-boats~="6"] .boat-6) { opacity: 1; transform: none; }
+:is([data-buoys~="0"] .buoy-0, [data-buoys~="1"] .buoy-1, [data-buoys~="2"] .buoy-2, [data-buoys~="3"] .buoy-3, [data-buoys~="4"] .buoy-4, [data-buoys~="5"] .buoy-5, [data-buoys~="6"] .buoy-6) { opacity: 1; }
 .flags { position: absolute; inset: 0 0 auto; display: flex; justify-content: center; gap: calc(var(--flag) * .12); filter: drop-shadow(0 4px 3px rgba(16, 42, 48, .3)); }
 .rope { position: absolute; top: 0; left: 0; width: 100%; height: 24px; overflow: visible; }
 .rope path { fill: none; stroke: #6b4327; stroke-width: 3px; vector-effect: non-scaling-stroke; }
@@ -2373,6 +2417,107 @@ section > .share p { flex-basis: 100%; }
   .flag { background: Canvas; clip-path: none; border: 1px solid; }
   .room-input, .seats .seat { border-color: CanvasText; }
   .clock b { border: 2px solid; }
+}
+
+/* ---- 5. The island and the rules ------------------------------------------------------------------- */
+/* Filled by house.js, here and in the dialog for a new game. The picture stays in sight while a slider changes it. */
+.dialog.setup { --width: 920px; }
+.house { margin-top: 8px; }
+.house-view { position: sticky; top: 0; z-index: 2; }
+.house-map {
+  height: clamp(170px, 30vh, 300px); padding-right: 112px; overflow: hidden; border-radius: var(--radius);
+  background: radial-gradient(60% 75% at 50% 46%, rgba(190, 240, 240, .5), rgba(190, 240, 240, 0)), linear-gradient(135deg, var(--ocean-hi), #5fb2cf 48%, var(--ocean-lo));
+  box-shadow: inset 0 0 0 2px rgba(255, 253, 247, .4), var(--shadow-sm);
+}
+.house-map svg { display: block; width: 100%; height: 100%; }
+.house-facts { position: absolute; right: 8px; top: 8px; width: 104px; padding: 6px 8px; border-radius: var(--radius-sm); background: rgba(255, 253, 247, .94); font-size: 14px; font-weight: 700; line-height: 1.35; text-align: center; }
+.house-facts span { display: block; }
+.house-view .btn { position: absolute; right: 8px; bottom: 8px; width: 104px; padding-inline: 4px 8px; }
+.house-choices { min-width: 0; margin-top: 12px; }
+:is(.house-choices, .house-rest) > * + * { border-top: 1px solid var(--line); }
+.house-rest { border-top: 1px solid var(--line); }
+.house-field { margin: 0; padding: 12px 0; border: 0; min-width: 0; }
+.house-field legend { padding: 0; font-weight: 700; }
+.house-choices > .house-field:first-child { padding-top: 0; }
+.house-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.house-line output { min-width: 2.2em; font: 700 22px/1 "Times New Roman", Times, serif; text-align: right; }
+.house-note:empty { display: none; }
+.house-note { margin-top: 7px; }
+
+/* The sizes, as cards. The real radio covers its card. */
+.sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 7px; }
+.size { position: relative; display: grid; }
+.size input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.size > span {
+  display: grid; align-content: start; min-height: 84px; padding: 9px 4px 8px 10px; border-radius: var(--radius-sm);
+  background: var(--panel-hi); box-shadow: inset 0 0 0 1.5px var(--line), var(--shadow-sm); line-height: 1.25;
+}
+.size b { font-size: 16px; }
+.size small { color: var(--ink-soft); font-size: 13px; }
+.size i { justify-self: start; margin-top: 4px; padding: 0 7px; border-radius: 99px; background: var(--gold); color: var(--ink); font: 700 13px/18px var(--sans); }
+@media (hover: hover) { .size input:hover:not(:checked) + span { background: #e9f3ee; } }
+.size input:checked + span { background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep); box-shadow: 0 0 0 3px var(--gold), var(--shadow-sm); color: #fff; }
+.size input:checked + span small { color: #dcebe6; }
+:root:not(.by-pointer) .size input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 4px; }
+
+/* A slider owns the finger that is on it, so the sheet neither scrolls nor closes. The five stops stand below their places
+ * on the track: the thumb, 28px wide, goes from the middle of the first to the middle of the last. */
+.house-range { display: block; height: 44px; touch-action: none; }
+.house-range::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -10px; }
+.house-range::-moz-range-thumb { width: 26px; height: 26px; }
+.plenty .house-range { width: calc(80% + 28px); margin-inline: calc(10% - 14px); }
+.stops { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.stops button { min-height: 44px; padding: 2px 0; border: 0; border-radius: var(--radius-sm); background: var(--mint); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+@media (hover: hover) { .stops button:hover { background: #cfe5da; } }
+.stops [aria-pressed="true"] { background: var(--deep); color: #fff; }
+.tally { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; margin-top: 11px; color: var(--ink-soft); font-size: 13px; font-weight: 700; line-height: 17px; text-align: center; }
+.tally span { display: grid; grid-template-rows: 34px auto; align-items: end; }
+.tally i { height: max(2px, calc(var(--n) * 100%)); border-radius: 4px 4px 0 0; background: #9db9ae; transition: height .15s; }
+.tally .hot { color: #a83426; }
+.tally .hot i { background: #c9695b; }
+.yield { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+.yield .icon { width: 20px; height: 20px; color: var(--deep-2); }
+
+/* What few people need is behind a button that says what is chosen there. */
+.fold { position: relative; display: grid; width: 100%; min-height: 52px; padding: 7px 34px 7px 0; border: 0; background: none; text-align: left; cursor: pointer; align-content: center; }
+.fold small { color: var(--ink-soft); font-size: 14px; }
+.fold::after { content: ""; position: absolute; right: 9px; top: calc(50% - 8px); width: 10px; height: 10px; border: solid var(--deep-2); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.fold[aria-expanded="true"]::after { top: calc(50% - 3px); transform: rotate(225deg); }
+.house-top .levels { grid-area: auto; margin: 0 0 8px; }
+.house-top .levels[hidden] { display: none; }
+.house-top .fold { border-top: 1px solid var(--line); }
+@container dialog (min-width: 621px) {
+  .setup .house { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 24px; align-items: start; border-top: 1px solid var(--line); padding-top: 16px; }
+  .setup .house-choices { margin-top: 0; }
+  .house-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+  .house-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 0 24px; }
+  .house-top .field { border: 0; }
+  .house-top :is(.fold, .levels) { grid-column: 1 / -1; }
+  .house-top .fold { min-height: 46px; }
+  .house-top .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+}
+:is(.house-top, .house-rest) .field:not(.switch) { grid-template-columns: minmax(0, 1fr); }
+:is(.house-top, .house-rest) .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
+.house-more[hidden] { display: none; }
+.room-cols .house { margin-top: 6px; }
+/* Where there is height to spare, the facts and the button go below the picture. */
+@media (min-height: 521px) {
+  @container dialog (min-width: 621px) {
+    .house-view { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .house-map { grid-column: 1 / -1; height: clamp(190px, 40vh, 380px); padding-right: 0; }
+    .house-facts, .house-view .btn { position: static; width: auto; }
+    .house-facts { padding: 0; background: none; text-align: left; }
+    .room-cols .house-map { height: clamp(180px, 32vh, 320px); }
+    .house-facts span { display: inline; margin-right: 9px; }
+    .house-view .btn { padding-inline: 12px 16px; }
+  }
+}
+:is(.house-rest, .house-top) .seg span { min-width: 0; padding-inline: 2px; }
+.house-top .levels .seg { flex: 1 0 150px; }
+@media (forced-colors: active) {
+  .size > span, .stops button, .house-map { border: 1px solid; }
+  .size input:checked + span, .stops [aria-pressed="true"] { outline: 3px solid Highlight; }
+  .tally i { background: CanvasText; }
 }
 
 /* ============================================================================================
