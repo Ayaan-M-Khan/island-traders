@@ -43,6 +43,19 @@ function tools({ page }) {
     }),
     focusOn: q => page.evaluate(q => document.querySelector(q).focus(), q),
     keys: async (...keys) => { for (const key of keys) await page.keyboard.press(key); },
+    /* Enter twice, or a finger twice on one spot, 90 ms apart by the clock of the browser. So it is a
+     * double press on a busy machine as well. */
+    async double(spot) {
+      const wire = await page.context().newCDPSession(page), now = Date.now() / 1000;
+      const send = (kind, what, late) => wire.send(`Input.dispatch${kind}Event`, { ...what, timestamp: now + late });
+      const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' };
+      for (const late of [0, .09]) {
+        if (spot) await send('Touch', { type: 'touchStart', touchPoints: [{ x: spot[0], y: spot[1] }] }, late);
+        else await send('Key', { type: 'keyDown', ...enter }, late);
+        if (spot) await send('Touch', { type: 'touchEnd', touchPoints: [] }, late + .03);
+        else await send('Key', { type: 'keyUp', ...enter }, late + .03);
+      }
+    },
     tip: () => page.evaluate(() => (document.querySelector('#float-tip').hidden ? null : document.querySelector('#float-tip').innerText.replace(/\n/g, ' | '))),
     box: q => page.evaluate(q => { const { x, y, width, height, right, bottom } = document.querySelector(q).getBoundingClientRect(); return { x, y, width, height, right, bottom }; }, q),
     /* Everything a screen reader has been told since the last time. */
@@ -124,7 +137,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.stage(scene([]));
     await g.stage(s => { s.players[0].cards = [{ type: 'builder', turn: 1 }]; });
     await g.focusOn('[data-do="play:builder"]');
-    await g.keys('Enter', 'Enter');
+    await g.double();
     let s = await g.state();
     assert.deepEqual([s.freeRoads, await g.focus()], [2, 'Road spot']);
     await g.page.waitForTimeout(400);
@@ -284,8 +297,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     assert.equal((await g.state()).roads[path(18, 9)], 0);
     await g.until(s => IT.State.waitingOn(s).includes(0));
     const [corner] = await g.offered();
-    await g.place('vertex', corner);
-    await g.place('vertex', corner);
+    await g.double(await g.where('vertex', corner));
     const { buildings, setup } = await g.state();
     assert.deepEqual([buildings[corner].player, setup.vertex, setup.need], [0, corner, 'road']);
 

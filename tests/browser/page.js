@@ -257,7 +257,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     press: command => click(`[data-do="${command}"]`),
     poke: command => click(`[data-do="${command}"]`, true),        // the same, although it is greyed out
     hover: async command => page.mouse.move(...await page.evaluate(onControl, [`[data-do="${command}"]`, true])),
-    place,
+    place, where: (kind, id) => page.evaluate(onMap, [kind, id]),
     pick: (name, value) => click(`label:has(input[name="${name}"]${value === undefined ? '' : `[value="${value}"]`})`),
     count,
     key: key => page.keyboard.press(key),
