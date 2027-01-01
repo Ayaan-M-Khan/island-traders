@@ -68,10 +68,20 @@ async function tools({ page, press }) {
     bar: () => page.isVisible('.aim'),
     rest: () => page.waitForFunction(() => !document.querySelector('.is-moving')),
     /* The middle of what nothing lies over. */
-    async centre() {
-      const row = await g.box('.plaques'), log = await g.box('.log-strip'), panel = await g.box('.board-panel'), column = row.bottom - row.top > 100;
-      return { x: ((column ? row.right : panel.left) + panel.right) / 2, y: ((column ? panel.top : row.bottom) + log.top) / 2 };
-    },
+    async centre() { const { left, right, top, bottom } = await g.free(); return { x: (left + right) / 2, y: (top + bottom) / 2 }; },
+    free: () => page.evaluate(() => {
+      const map = document.querySelector('.board-panel').getBoundingClientRect(), free = { left: map.left, right: map.right, top: map.top, bottom: map.bottom };
+      for (const q of ['.plaques', '.log-strip', '.turn-pill', '.prompt']) {
+        const node = document.querySelector(q);
+        if (!node || !node.checkVisibility() || getComputedStyle(node).clipPath !== 'none') continue;
+        const r = node.getBoundingClientRect();
+        if (r.right <= free.left || r.left >= free.right || r.bottom <= free.top || r.top >= free.bottom) continue;
+        if (r.height > 100) free.left = r.right;
+        else if (r.top > (map.top + map.bottom) / 2) free.bottom = r.top;
+        else free.top = r.bottom;
+      }
+      return free;
+    }),
     /* Bring a place there, with one finger, as often as it takes. */
     async bring(place) {
       const centre = await g.centre();
@@ -395,8 +405,7 @@ describe('The map', { concurrency: 2 }, () => {
     await g.press('zoom:in');
     await g.bring(topo.vertices[0]);
     await g.press('haven');
-    const panel = await g.box('.board-panel');
-    const seen = async v => { const p = await g.spot(v); return p.x > panel.left + 20 && p.x < panel.right - 20 && p.y > (await g.box('.plaques')).bottom && p.y < (await g.box('.log-strip')).top; };
+    const seen = async v => { const p = await g.spot(v), free = await g.free(); return p.x > free.left + 20 && p.x < free.right - 20 && p.y > free.top && p.y < free.bottom; };
     assert.deepEqual([await seen(topo.vertices[18]), await seen(topo.vertices[43])], [true, true]);
     await g.key('Escape');
     await g.press('zoom:in');

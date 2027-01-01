@@ -232,7 +232,7 @@
     const { id, hint, main, note, go } = halves.find(half => half.id === draft.side);
     const tab = half => `<button type="button" role="tab" id="tab-${half.id}" data-do="side:${half.id}" aria-controls="half" ${
       half.id === id ? 'aria-selected="true"' : 'aria-selected="false" tabindex="-1"'}>${half.id === 'market' ? 'Market' : rivals().length > 1 ? 'Rivals' : 'Rival'}</button>`;
-    return `<div class="dialog-head"><h2 id="trade-title">Trade</h2><div class="tabs" role="tablist" aria-labelledby="trade-title">${halves.map(tab).join('')}</div>
+    return `<div class="dialog-head"><h2 id="trade-title">Trade</h2><div class="halves" role="tablist" aria-labelledby="trade-title">${halves.map(tab).join('')}</div>
         ${button('close', svg('close'), 'quiet', ' aria-label="Close"')}</div>
       <div class="dialog-body trading"><section class="deal half" id="half" role="tabpanel" aria-labelledby="tab-${id}"><p class="half-hint">${hint}</p>${main}</section>${id === 'market' ? network : ''}</div>` +
       foot(note, go);

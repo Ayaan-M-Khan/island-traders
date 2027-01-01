@@ -57,7 +57,7 @@
    * the side where that costs the least. */
   function spare({ left, top, right, bottom }) {
     const area = r => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
-    const rest = [...panel.children]
+    const rest = [...panel.children, ...document.querySelectorAll('.prompt')]      // on a phone the prompt is no child, but lies here
       .filter(node => node !== svg && !node.matches('.zoom, .aim, .veil, .log-full') && getComputedStyle(node).clipPath === 'none')
       .map(node => node.getBoundingClientRect()).sort((a, b) => area(b) - area(a))
       .reduce((rest, r) => {
@@ -421,6 +421,7 @@
     const watch = new ResizeObserver(resized);
     for (const node of panel.children) if (node !== buttons) watch.observe(node);
     watch.observe(panel);
+    for (const node of document.querySelectorAll('.prompt')) watch.observe(node);
     settle();
   }
 

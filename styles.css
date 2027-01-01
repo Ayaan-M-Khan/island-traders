@@ -486,6 +486,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   border-radius: 14px; background: rgba(255, 253, 247, .88); box-shadow: 0 0 0 1px rgba(33, 60, 61, .22), var(--shadow-sm);
 }
 @container board (min-width: 700px) { .zoom { right: 18px; } }
+.board-panel:has(.veil:not([hidden])) .zoom { display: none; }
 .zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
 .zoom button[hidden] { display: none; }
 .zoom button + button { box-shadow: inset 0 1px 0 rgba(33, 60, 61, .16); }
@@ -1675,7 +1676,7 @@ fieldset:disabled .choices { opacity: .6; }
   .dialog:focus-visible { box-shadow: 0 -8px 30px rgba(10, 30, 34, .35); }
   .dialog::backdrop { background: rgba(16, 42, 48, .42); opacity: calc(1 - var(--away, 0)); touch-action: none; }
   .dialog.leaving { display: flex; flex-direction: column; z-index: 60; pointer-events: none; }
-  :is(.dialog-head, .dialog-foot, .tabs, .steps, .choices, .swap) { -webkit-user-select: none; user-select: none; }
+  :is(.dialog-head, .dialog-foot, .halves, .steps, .choices, .swap) { -webkit-user-select: none; user-select: none; }
 
   .dialog-head { gap: 10px; padding: 9px var(--pr) 9px var(--pl); }
   .dialog-head h2 { font-size: 23px; }
@@ -1706,10 +1707,10 @@ fieldset:disabled .choices { opacity: .6; }
   }
 
   /* Trading: one half at a time. */
-  .tabs { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; max-width: 300px; margin-left: auto; padding: 3px; border-radius: 14px; background: var(--mint); box-shadow: inset 0 1px 3px rgba(33, 60, 61, .2); }
-  .tabs button { min-height: 44px; padding: 0 8px; border: 0; border-radius: 11px; background: none; font-weight: 700; cursor: pointer; }
-  .tabs [aria-selected="true"] { background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep); color: #fff; box-shadow: var(--shadow-sm); }
-  .dialog-head:has(.tabs) h2 { flex: none; }
+  .halves { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; max-width: 300px; margin-left: auto; padding: 3px; border-radius: 14px; background: var(--mint); box-shadow: inset 0 1px 3px rgba(33, 60, 61, .2); }
+  .halves button { min-height: 44px; padding: 0 8px; border: 0; border-radius: 11px; background: none; font-weight: 700; cursor: pointer; }
+  .halves [aria-selected="true"] { background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep); color: #fff; box-shadow: var(--shadow-sm); }
+  .dialog-head:has(.halves) h2 { flex: none; }
   .half { padding: 0; gap: 8px; }
   .half-hint { color: var(--ink-soft); font-size: 14px; }
   .half:has(.answers) .half-hint { order: 1; }
