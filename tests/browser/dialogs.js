@@ -632,7 +632,7 @@ test('a thumb that hurries: every press of a stepper counts', PHONE, async g => 
 /* One finger from here to there, and how long that takes, by the clock of the browser. */
 async function drag(g, from, by, ms = 100, { lift = true } = {}) {
   const steps = 8, start = Date.now() / 1000, touch = (type, i, points) => g.wire.send('Input.dispatchTouchEvent', { type, touchPoints: points, timestamp: start + i * ms / steps / 1000 });
-  await g.page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done, 1000))));       // a dialog that has just opened has to be drawn
+  await g.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 1500)))));       // a dialog that has just opened has to be drawn
   await touch('touchStart', 0, [{ x: from[0], y: from[1] }]);
   for (let i = 1; i <= steps; i++) await touch('touchMove', i, [{ x: from[0] + by[0] * i / steps, y: from[1] + by[1] * i / steps }]);
   if (lift) await touch('touchEnd', steps + .1, []);
@@ -661,9 +661,14 @@ test('a sheet can be swiped away, by its head and by its middle', PHONE, async g
     const held = await places(g);
     assert.ok(Math.abs(held[0] - home[0]) + Math.abs(held[1] - home[1]) > 120, 'it follows the finger');
     await g.wire.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await g.page.waitForFunction(() => !document.querySelector('dialog').style.transform);      // nobody waits for this event, so it may be late
     assert.deepEqual(await places(g), home);
     assert.equal(await g.page.evaluate(() => JSON.stringify(IT.game.settings)), before);
+    // Somebody who has changed their mind may press the button right away.
+    await drag(g, await spotOf(g, 'h2'), by.map(n => n / 12), 90);
+    assert.deepEqual(await places(g), home);
     await g.press('close');
+    assert.equal(await g.title(), null);
   }
 });
 

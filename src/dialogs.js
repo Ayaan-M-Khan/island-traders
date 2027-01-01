@@ -985,7 +985,7 @@
     root.addEventListener('touchstart', onTouch, { passive: true });
     // The end of a swipe is neither a tap for a tooltip nor a click.
     root.addEventListener('pointerup', e => { if (swipe && swipe.held) e.stopPropagation(); }, true);
-    root.addEventListener('click', e => { if (e.timeStamp - swiped < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+    root.addEventListener('click', e => { if (Math.abs(e.timeStamp - swiped) < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
     root.addEventListener('scroll', () => { if (shown.length) mark(top()); }, true);
     root.addEventListener('focusin', () => { if (root.classList.contains('typing')) reveal(document.activeElement); });
     addEventListener('resize', () => { if (swipe) letGo(); shown.forEach(mark); });
