@@ -275,9 +275,10 @@
       (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
   }
 
+  const mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
   /* Online: who is no longer at the table, and who was never a person. */
   function presence(p) {
-    const seat = seatOf(p.id), mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
+    const seat = seatOf(p.id);
     if (!online() || p.id === ME) return '';
     if (seat.away) return mark('away', 'Away. The computer plays for them', 'bad');
     if (seat.kind === 'human' && !seat.connected) return mark('away', 'Their line has dropped. They may be back in a moment', 'bad');
@@ -292,7 +293,7 @@
       return `
       <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
-        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span>${S.isGuarded(state, p.id) ? `<span class="mark" data-tip="Raider Guard is active">${svg('shield')}<span class="sr-only">Raider Guard is active</span></span>` : ''}${presence(p)}</b>
+        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span><span class="marks">${S.isGuarded(state, p.id) ? mark('shield', 'Raider Guard is active') : ''}${presence(p)}</span></b>
         <span class="plaque-points" data-tip="Victory points${you || over ? '' : ' that everyone can see'}">${svg('star')}<span class="sr-only">Points: </span>${points}</span>
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
@@ -573,7 +574,6 @@
 
   let lastEntry = null;               // the newest log entry that has been told
   let lastAsked = '';                 // the last thing you were asked to do, aloud
-  let company = null;                 // who was in the waiting room at the last look
 
   /* Lines are added one by one, so that each is read and none twice. */
   function speak(text) {
@@ -622,16 +622,6 @@
     const asked = myMove() || stop ? title : '';
     if (asked && asked !== lastAsked && !IT.Dialogs.isOpen()) speak((yours && !stop ? 'Your turn. ' : '') + title + (/\w$/.test(title) ? '.' : ''));
     lastAsked = asked;
-  }
-
-  /* People come and go in the waiting room while you play on alone. */
-  function greet() {
-    const here = room && room.status === 'lobby' ? room.seats.filter(s => s.kind === 'human' && !s.you).map(s => s.name) : null;
-    if (here && company && !IT.Dialogs.isOpen()) {
-      for (const name of here) if (!company.includes(name)) toast(name + ' has joined the room', 'good', 'people');
-      for (const name of company) if (!here.includes(name)) toast(name + ' has left the room', '', 'people');
-    }
-    company = here;
   }
 
   const SOUNDS = [['win', 'win'], ['raiderRoll', 'raider'], ['steal', 'raider'], ['raider', 'raider'], ['roll', 'roll'], ['trade', 'trade'], ['playCard', 'card'], ['buyCard', 'card'], ['build', 'build']];
@@ -686,7 +676,6 @@
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;
     IT.Dialogs.sync(state, events, action);
     follow(places);
-    greet();
     ask();
   }
 

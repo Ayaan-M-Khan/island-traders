@@ -14,7 +14,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { seeded } = require('../load.js');
-const { IT, launch, open, points } = require('./page.js');
+const { IT, launch, open, points, path, deal, scene, HOMES } = require('./page.js');
 
 const { State: S, Rules: R, RESOURCES: RES, Board: { topo } } = IT;
 const SEED = Number(process.env.SEED) || 6;        // a short game in which I make almost every kind of move
@@ -31,35 +31,14 @@ function flow(name, options, play) {
   });
 }
 
-/* ---- Setting a scene ------------------------------------------------------------------------- */
+/* ---- Small words for big states ----------------------------------------------------------------- */
 
-const path = (a, b) => topo.edges.find(e => e.a === Math.min(a, b) && e.b === Math.max(a, b)).id;
 const hand = (s, id) => Object.fromEntries(RES.filter(r => s.players[id].hand[r]).map(r => [r, s.players[id].hand[r]]));
 const sizes = s => s.players.map(S.handSize);
 const total = list => list.reduce((n, m) => n + m, 0);
 const myTurn = s => s.current === 0 && s.phase === 'roll';
 /* Everybody else has answered, and the game waits for me alone. */
 const mine = s => String(S.waitingOn(s)) === '0';
-
-/* Give out cards. The rest of the 19 of each kind stays in the supply. */
-function deal(s, hands) {
-  s.players.forEach((p, id) => { p.hand = { ...S.emptyHand(), ...hands[id] }; });
-  for (const r of RES) s.supply[r] = 19 - s.players.reduce((n, p) => n + p.hand[r], 0);
-}
-
-/* The middle of a game on the charted island, always the same: two outposts and two roads each, my
- * turn, and only the cards that are handed out here. Places have the numbers of IT.Board.topo. */
-const HOMES = [[18, 43], [2, 32], [12, 38], [25, 36]];
-const PATHS = [[[18, 9], [43, 44]], [[2, 3], [32, 41]], [[12, 22], [38, 39]], [[25, 26], [36, 37]]];
-function scene(hands = [], { players = 4, ...more } = {}) {
-  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted', players, offers: false }, 1, 1);
-  for (let player = 0; player < players; player++) {
-    for (const v of HOMES[player]) s.buildings[v] = { player, type: 'outpost' };
-    for (const ends of PATHS[player]) s.roads[path(...ends)] = player;
-  }
-  deal(s, hands);
-  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
-}
 
 /* ---- The rules of the map, once more ------------------------------------------------------------ */
 
