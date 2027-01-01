@@ -814,7 +814,7 @@
   }
   const parts = {
     head, body, foot, button, off, radios, escape, LEVELS, ISLANDS, dismiss, paint,
-    draft: () => draft, entry: name => shown.find(x => x.name === name)
+    draft: () => draft, entry: name => shown.find(x => x.name === name), morph
   };
 
   IT.Dialogs = { init, sync, open, isOpen: () => shown.length > 0, refused, add, parts };
