@@ -65,23 +65,25 @@ function randomMove(IT, state, id, random) {
 /* Play one game with a computer player in every seat.
  *   levels     one difficulty for everybody, or a list with one per seat
  *   human      keeps seat 0 marked as the human, so that the courtesies to humans apply
- *   chaos      lets seat 0 play blindly with randomMove
- *   onMove     is called as onMove(state, action) after every action
+ *   seats      makes it an online game: [{ name, human }]. Who has to act does so in any order
+ *   chaos      lets seat 0, or online every human seat, play blindly with randomMove
+ *   onMove     is called as onMove(state, action, events) after every action
  * An illegal action is an error, never something to step over. */
 function playGame(IT, options = {}) {
-  const { players = 4, board = 'balanced', levels = 'normal', seed = 1, maxTurns = 1000, settings, human, chaos, onMove } = options;
-  const state = IT.State.create({ ...IT.DEFAULT_SETTINGS, players, board, ...settings }, seed * 7919 + 13, seed * 104729 + 7);
+  const { players = 4, board = 'balanced', levels = 'normal', seed = 1, maxTurns = 1000, settings, human, seats, chaos, onMove } = options;
+  const state = IT.State.create({ ...IT.DEFAULT_SETTINGS, players, board, ...settings }, seed * 7919 + 13, seed * 104729 + 7, seats);
   const random = IT.AI.random = seeded(IT, seed * 31 + 5);
-  state.players[0].human = Boolean(human);
+  if (!seats) state.players[0].human = Boolean(human);
   let actions = 0, busiest = 0, count = 0, turn = 0;
 
   while (state.phase !== 'over' && state.turn <= maxTurns) {
-    const id = IT.State.waitingOn(state)[0];
+    const waiting = IT.State.waitingOn(state), id = seats ? waiting[Math.floor(random() * waiting.length)] : waiting[0];
     state.settings.difficulty = Array.isArray(levels) ? levels[id] : levels;
-    const action = chaos && id === 0 ? randomMove(IT, state, id, random) : IT.AI.next(state, id);
+    const blind = chaos && (seats ? state.players[id].human : id === 0);
+    const action = blind ? randomMove(IT, state, id, random) : IT.AI.next(state, id);
     const result = IT.Rules.perform(state, action);
     if (!result.ok) throw new Error(result.error + ' ' + JSON.stringify(action) + ' in phase ' + state.phase);
-    if (onMove) onMove(state, action);
+    if (onMove) onMove(state, action, result.events);
     count = state.turn === turn ? count + 1 : 1;
     turn = state.turn;
     busiest = Math.max(busiest, count);
