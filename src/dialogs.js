@@ -45,9 +45,8 @@
   const me = () => state.players[game.seat], rivals = () => state.players.filter(p => !mine(p.id));
   const host = () => nameOf(0);
   const visiting = () => !!state.online && IT.Room.isGuest();       // the real game is somebody else's
-  /* Is there a game to lose? Not before somebody has done something. */
-  const begun = () => state.phase !== 'over' &&
-    (!!state.online || !!state.dice || (state.settings.opening !== 'quick' && Object.keys(state.buildings).length > 0));
+  /* Is there a game to lose? Not before somebody has landed. */
+  const begun = () => state.phase !== 'over' && (!!state.online || Object.keys(state.buildings).length > 0);
 
   const off = yes => (yes ? ' aria-disabled="true"' : '');
   const button = (command, text, look = '', more = '') =>

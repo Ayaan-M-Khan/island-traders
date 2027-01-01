@@ -815,7 +815,7 @@ button, input, select { font: inherit; color: inherit; }
   margin: auto; padding: 0; border: 0;
   border-radius: var(--radius-lg);
   background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
-  color: var(--ink);
+  color: var(--ink); overflow-wrap: break-word;          /* somebody may be called WWWWWWWWWWWWWW */
   box-shadow: 0 24px 60px rgba(10, 30, 34, .5);
   overflow: hidden;
 }
@@ -838,7 +838,7 @@ html:has(dialog[open]) { overflow: hidden; }
   padding: 16px 20px 14px 28px;
   border-bottom: 1px solid var(--line);
 }
-.dialog-head h2 { flex: 1; font-size: 28px; }
+.dialog-head h2 { flex: 1; min-width: 0; font-size: 28px; }
 .dialog-head .btn { width: 44px; padding: 0; flex: none; }
 .dialog-head > .icon { width: 46px; height: 46px; margin: -4px 6px -4px 0; }
 .dialog-head .card-art, .deal-art .card-art { width: 92px; height: 46px; box-shadow: 0 0 0 1px var(--card-edge), var(--shadow-sm); }
@@ -1014,10 +1014,11 @@ fieldset:disabled .choices { opacity: .6; }
 /* ---- 4. Trading ----------------------------------------------------------------------------- */
 /* The market and the rivals: side by side, or one above the other. */
 .trading { padding-block: 12px 14px; }
-.deals { display: grid; gap: 16px; }
+.deals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .deal { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 18px; }
 .deal-head { display: flex; align-items: center; gap: 12px; min-height: 46px; }
 .deal-head h3 { font-size: 21px; }
+.deal-head > div { min-width: 0; }
 .deal-head p { color: var(--ink-soft); font-size: 14px; }
 .deal-art { flex: none; display: flex; }
 .deal-art .seat + .seat { margin-left: -12px; }
