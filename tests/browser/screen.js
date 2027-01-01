@@ -401,7 +401,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     check(`online, names of every kind fit on ${where}`, options, async g => {
       const wide = ['WWWWWWWWWWWWWW', 'Þórður Ægisson', 'Zoë', '<b>Ann</b>&amp;'];
       for (const current of [0, 2]) {
-        const s = scene([{ ore: 12 }, { ore: 12 }, { ore: 12 }], { seats: seats(wide), phase: 'roll', current, turn: 99, network: { player: 0, links: 5 }, longestRoad: { player: 1, length: 12 } });
+        const s = scene(Array(3).fill({ ore: 6, grain: 6 }), { seats: seats(wide), phase: 'roll', current, turn: 99, network: { player: 0, links: 5 }, longestRoad: { player: 1, length: 12 } });
         s.players[3].guardUntil = 200;
         const total = safeRoll(s);
         IT.Rules.perform(s, { type: 'roll', player: current });

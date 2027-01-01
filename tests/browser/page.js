@@ -190,7 +190,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
   page.on('pageerror', e => problems.push(e.stack));
   await page.addInitScript(prepare, { speed, seed });
   await page.goto(PAGE);
-  if (await page.evaluate(() => IT.Dialogs.isOpen())) await page.keyboard.press('Escape');      // the start menu greets newcomers
+  if (await page.evaluate(() => IT.Dialogs.isOpen())) await page.reload();      // the start menu greets newcomers, and only them
   // Not by writing into localStorage in prepare(): on a page from disk, Chromium now and then loses
   // what is stored if that happens before the page itself is there.
   if (settings) {
