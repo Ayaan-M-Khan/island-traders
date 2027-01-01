@@ -513,6 +513,7 @@ function inspect(safe) {
     const { width, height } = at(node), least = innerHeight <= 360 ? 40 : 44;
     if (width < least - .5 || height < least - .5) say(`is only ${Math.round(width)} x ${Math.round(height)}`, node);
   }
+  for (const node of all('.res-num', box).filter(shows)) if (at(node).height > 40 || at(node).right > at(node.parentNode).right) say('does not fit its card', node);
   const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   for (let node; (node = text.nextNode());) {
     if (node.data.trim() && shows(node.parentElement) && parseFloat(getComputedStyle(node.parentElement).fontSize) < 13) say('is small', node.parentElement);

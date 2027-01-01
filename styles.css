@@ -1078,7 +1078,7 @@ fieldset:disabled .choices { opacity: .6; }
   .choice .res-card { --res-pic: 36px; }
 }
 /* On a tablet the two halves of the market lie side by side, so their cards are compact. */
-@container dialog (min-width: 600px) and (max-width: 859px) { .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+@container dialog (min-width: 680px) and (max-width: 859px) { .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
 @container dialog (max-width: 859px) {
   .choices { gap: 7px; }
   .choice .res-card { --res-pic: 27px; --res-num: 23px; column-gap: 3px; }
@@ -1364,6 +1364,7 @@ fieldset:disabled .choices { opacity: .6; }
     border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(10, 30, 34, .35);
     touch-action: none;                                   /* only the middle scrolls, and never the page */
   }
+  .dialog.wide { width: min(100%, 740px); }
   .dialog:focus-visible { box-shadow: 0 -8px 30px rgba(10, 30, 34, .35); }
   .dialog::backdrop { background: rgba(16, 42, 48, .42); opacity: calc(1 - var(--away, 0)); touch-action: none; }
   .dialog.leaving { display: flex; flex-direction: column; z-index: 60; pointer-events: none; }
@@ -1424,6 +1425,7 @@ fieldset:disabled .choices { opacity: .6; }
   .hands { margin: 10px 0 8px; }
   .hands tbody :is(th, td) { height: 36px; }
   .hands thead td { width: 18%; }
+  .hands tbody th { padding-inline: 0; font-size: 13px; letter-spacing: -.02em; }
   .hands .changed { font-size: 16px; letter-spacing: -.02em; }
   .hands td small { font-size: 13px; }
   /* A ring that runs down needs no words beside it. A screen reader still has its sentence. */
@@ -1460,6 +1462,11 @@ fieldset:disabled .choices { opacity: .6; }
   .typing .dialog-foot { padding-block: 7px; }
   .cramped .dialog-head, .cramped .dialog::before { display: none; }
 }
+@media (max-width: 340px) {
+  .dialog { --pl: 12px; --pr: 12px; }
+  .half .steps li, .half .step-heads { gap: 6px; }
+  .half .stepper, .half .step-heads b { width: 112px; }
+}
 /* On its side. */
 @media (max-width: 999px) and (orientation: landscape), (max-height: 520px) and (orientation: landscape) {
   .dialog {
@@ -1469,7 +1476,7 @@ fieldset:disabled .choices { opacity: .6; }
   }
   .dialog:focus-visible { box-shadow: -8px 0 30px rgba(10, 30, 34, .35); }
   .dialog.small { --side: 370px; }
-  .dialog.wide { --side: 480px; }
+  .dialog.wide { --side: 480px; width: min(100%, calc(var(--side) + var(--safe-right))); }
   .dialog:is(.book, .room, .result) { --pl: max(18px, var(--safe-left)); width: 100%; border-radius: 0; }
   .dialog-head { padding-block: calc(5px + var(--safe-top)) 5px; }
   .dialog-head h2 { font-size: 21px; }
@@ -1512,9 +1519,9 @@ fieldset:disabled .choices { opacity: .6; }
   .menu p { max-width: none; margin-top: 8px; font-size: 15px; }
   .menu-more { margin-top: 10px; }
 }
-/* The lowest windows, such as an iPhone SE on its side in Safari. The plaques beside the sheet show the
- * number of cards as well. */
-@media (max-height: 360px) and (orientation: landscape) {
+/* The low ones, such as any iPhone on its side in Safari. The plaques beside the sheet show the number of
+ * cards as well. */
+@media (max-height: 400px) and (orientation: landscape) {
   .dialog-head { padding-block: 3px; }
   .dialog-foot { padding-block: 3px calc(6px + var(--safe-bottom)); }
   .trading { padding-block: 2px; }
@@ -1523,6 +1530,8 @@ fieldset:disabled .choices { opacity: .6; }
   .half .step-heads { margin: 0; line-height: 16px; }
   .half .step-heads b { line-height: 16px; }
   .half .steps li { padding: 0; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
   .half .step { height: 40px; }
   .half .steps .res-pic { --res-pic: 30px; }
   .company { margin-top: 2px; }
