@@ -10,13 +10,15 @@
 
   const INK = '#213c3d', CREAM = '#fff6dd';
 
-  /* rock: lit, base, shade. leaf: sunlit to deep shade. grain: crop, wall, straw. flax: furrow,
-   * bloom, tips. clay, sand, trunk: surface, shade. column: left face, right face, top, grass. */
+  /* rock: lit, base, shade. leaf: sunlit to deep shade. grain: crop, wall, straw. meadow: sunlit,
+   * grass, shade. wool: lit, shade, face. clay, sand, trunk: surface, shade. column: left face,
+   * right face, top, grass. */
   const DAY = {
     rock: ['#ebe9e3', '#b9bac4', '#8a8da1'],
     leaf: ['#bfe08a', '#7ab86e', '#4f9669', '#2f6f5a'],
     grain: ['#f2ca6f', '#b98334', '#fff3c0'],
-    flax: ['#8d6ba3', '#c5a6d6', '#ecdff3'],
+    meadow: ['#e6f3a4', '#cde47c', '#a9cd62'],
+    wool: ['#fffaf0', '#d8cbb4', '#54413a'],
     clay: ['#d5814d', '#98522e'],
     sand: ['#fdf1d3', '#e9cf9b'],
     column: ['#d3d3d9', '#a0a2b2', '#eceae5', '#a5d47d'],
@@ -27,7 +29,8 @@
     rock: ['#f6c19a', '#b0869a', '#6b5e80'],
     leaf: ['#e2c765', '#86a05a', '#44765a', '#285350'],
     grain: ['#f9ca6a', '#a9672f', '#ffebad'],
-    flax: ['#80557f', '#c48db0', '#f6cfd9'],
+    meadow: ['#eee08a', '#bcc066', '#8b9e54'],
+    wool: ['#fff0d2', '#d6a78c', '#4b3038'],
     clay: ['#db7641', '#8c4432'],
     sand: ['#fde0a8', '#dba26c'],
     column: ['#dcaa95', '#94758f', '#f4d4b0', '#bfc05d'],
@@ -107,17 +110,17 @@
       `<path d="M${l + 2} ${y + 6}Q${m} ${y - 10} ${r - 2} ${y + 6}" fill="none" stroke="${straw}" stroke-width="7" stroke-dasharray="1.8 5" stroke-linecap="butt"/>`;
   }).join('');
 
-  /* The flax meadow: blooming rows that widen as they run down the slope. */
-  function flax([furrow, bloom, tip]) {
-    let rows = '', tips = '';
-    for (let i = 0; i < 8; i++) {
-      const top = 252 + i * 13, foot = 180 + i * 23, rise = Math.round(Math.abs(i - 3) * 1.6);
-      rows += `M${top} ${rise - 98}h8q${n1((foot - top) * .4 + 2)} 26 ${foot - top + 7} ${66 - rise}h-17q${n1((top - foot) * .5)}-32 ${top - foot + 2}-${66 - rise}z`;
-      tips += `M${top + 4} ${rise - 97}q${n1((foot - top) * .46)} 28 ${foot - top + 2} ${62 - rise}`;
-    }
-    return `<path d="M176-30c8-32 34-60 74-70 34-6 80-4 108 6 2 24-2 44-10 64z" fill="${furrow}"/><path d="${rows}" fill="${bloom}"/>` +
-      `<path d="${tips}" fill="none" stroke="${tip}" stroke-width="4" stroke-dasharray=".1 6.5"/>`;
-  }
+  /* The pasture: a sunny clearing with a fence along its upper edge. */
+  const pasture = ([sun, grass, shade], rail) => `<path d="M170-30c4-36 36-64 80-74 36-7 88-5 118 8 4 24 0 46-8 66z" fill="${grass}"/>
+      <path d="M189-71c14-16 36-28 61-33 36-7 88-5 118 8l1.6 13c-31-13-79-15-115-8-28 6-52 17-68 31z" fill="${sun}"/><path d="M172-41c44-22 96-28 194-18L360-30H170z" fill="${shade}" opacity=".55"/>
+      <path d="M180-69c12-24 36-39 68-46 18-4 38-5 58-4M181-62c12-24 36-39 68-46 18-4 37-5 56-4" fill="none" stroke="${rail}" stroke-width="2.2"/>
+      <path d="M183-61v-15M194-77v-15M208-89v-15M225-98v-15M244-104v-15M264-107v-15M284-108v-15" stroke="${rail}" stroke-width="3.4"/>`;
+  /* One small sheep with her nose in the grass. She stands on 0,0. */
+  const sheepDefs = (id, [lit, shade, face]) => `<g id="${id}sheep"><path d="M-5-6v6M-1.5-6v5M4.5-6v5M8-6v6" stroke="${face}" stroke-width="2.4"/>
+      <path d="M-7.9-12.6a4 4 0 0 1 5-3.3 4 4 0 0 1 6.3-.5 4 4 0 0 1 5.8 1.9 3.6 3.6 0 0 1 1.1 4.5 3.6 3.6 0 0 1-3.6 4 4 4 0 0 1-5.5 1.2 4 4 0 0 1-6-1.2 3.6 3.6 0 0 1-3.6-3.6 2.4 2.4 0 0 1 .5-3z" fill="${shade}"/>
+      <path d="M-7.3-13.2a3.4 3.4 0 0 1 4.4-2.6 3.7 3.7 0 0 1 5.6-.4 3.5 3.5 0 0 1 5.1 1.5 3 3 0 0 1 1 3.5 3.2 3.2 0 0 1-3.2 3.1 3.5 3.5 0 0 1-4.9 1 3.7 3.7 0 0 1-5.3-1 3.2 3.2 0 0 1-3.2-2.8 2 2 0 0 1 .5-2.3z" fill="${lit}"/>
+      <path d="M-6-11.5c-4 0-7 3.5-7.5 8 0 2.5 3 3 4.5 1 1-1.8 2.5-3.5 4.5-4.5z" fill="${face}"/></g>`;
+  const sheep = (id, x, y, s, flip) => `<use href="#${id}sheep" transform="translate(${x} ${y})scale(${flip ? -s : s} ${s})"/>`;
 
   /* ---- Buildings and boats ------------------------------------------------------------ */
 
@@ -203,7 +206,8 @@
       </g>
       ${foliage(22, -6, [[20, -34], [26, -18], [30, -12], [30, -12], [34, -12], [32, 0], [38, -8], [34, 4], [36, -6], [34, -4], [38, 4], [34, -8], [38, -2], [36, 2], [34, 4], [40, -2], [36, 8], [34, 6], [34, 12]], 0, leafDeep)}
       <path d="M30-8C50-58 100-82 160-88c60-16 130-14 190-16 70-18 130-16 190-2 70 12 120 32 160 54V0H30z" fill="${leafDark}"/>
-      ${flax(P.flax)}
+      ${pasture(P.meadow, P.sand[1])}
+      ${sheep(id, 206, -63, 1.1)}${sheep(id, 232, -82, .9)}${sheep(id, 254, -63, 1.1, 1)}${sheep(id, 345, -50, 1.1, 1)}
       ${terraces(P.grain)}
       <path d="M612-30l8-32 20-16 34-4 30 12 8 40z" fill="${P.clay[0]}"/><path d="M622-60l20-8 30-2 30 9M616-44l28-6h40l24 6" fill="none" stroke="${P.clay[1]}" stroke-width="5"/>
       ${foliage(40, -4, [[18, -18], [24, -18], [28, -8], [26, 4], [30, -8], [28, 10], [26, 4], [30, 8]], 0, leafDark, leaf)}
@@ -299,7 +303,7 @@
         ${gradient(id + 'sea', [[0, '#f9d092'], [.1, '#dda07f'], [.26, '#7d8f95'], [.45, '#3f7a84'], [1, '#244e55']])}
         ${gradient(id + 'beam', [[0, '#fff3b8', .8], [1, '#fff3b8', 0]], 'x1="1" x2="0"')}
         <radialGradient id="${id}glow"><stop offset="0" stop-color="#fff3c4" stop-opacity=".95"/><stop offset=".4" stop-color="#ffd87a" stop-opacity=".45"/><stop offset="1" stop-color="#ffc35c" stop-opacity="0"/></radialGradient>
-        ${palmDefs(id, P)}${hutDefs(id, P)}${boatDefs(id)}
+        ${palmDefs(id, P)}${sheepDefs(id, P.wool)}${hutDefs(id, P)}${boatDefs(id)}
         <g id="${id}big" fill="none">${burst(60, 20, 11)}</g>
         <g id="${id}small" fill="none">${burst(36, 13, 29)}</g>
         <g id="${id}lantern"><circle cy="8" r="15" fill="url(#${id}glow)"/>
@@ -344,7 +348,7 @@
     return frame(1600, 1000, `<defs>
         ${gradient(id + 'sky', [[0, '#86d0e6'], [.5, '#c4ebee'], [.82, '#f1f6e0'], [1, '#fff0cd']])}
         ${gradient(id + 'sea', [[0, '#bdeae4'], [.2, '#7fcddb'], [.5, '#58b2cd'], [1, '#2e82a2']])}
-        ${palmDefs(id, P)}${hutDefs(id, P)}${boatDefs(id)}
+        ${palmDefs(id, P)}${sheepDefs(id, P.wool)}${hutDefs(id, P)}${boatDefs(id)}
         <g id="${id}cloud"><path d="M-148 32c-24-4-28-36 0-42-2-28 34-42 58-26 12-36 68-44 90-10 24-16 58-4 60 22 28-8 54 10 52 32 22 2 24 20 6 24q-136 8-266-1z" fill="#fffdf4"/>
           <path d="M-150 36c-16-3-24-16-20-30 12 14 36 16 50 4 18 16 50 14 62-4 20 18 56 16 72-2 16 14 42 12 54-4 14 12 30 12 42 4 26 2 32 28 10 31q-136 8-270 1z" fill="#cfe9ee"/></g>
       </defs>
@@ -382,7 +386,7 @@
     return frame(1000, 260, `<defs>
         ${gradient(id + 'sky', [[0, '#8fd0e2'], [.45, '#c9eaea'], [.8, '#fdf0d2'], [1, '#ffdfae']])}
         ${gradient(id + 'sea', [[0, '#d9eede'], [.12, '#a4dcdc'], [.45, '#5fb4cc'], [1, '#3584a5']])}
-        ${palmDefs(id, P)}${hutDefs(id, P)}${boatDefs(id)}
+        ${palmDefs(id, P)}${sheepDefs(id, P.wool)}${hutDefs(id, P)}${boatDefs(id)}
       </defs>
       <path d="M0 0h1000v160H0z" fill="url(#${id}sky)"/>
       <g fill="#fff6cf"><circle cx="196" cy="140" r="74" opacity=".35"/><circle cx="196" cy="140" r="50" opacity=".55"/><circle cx="196" cy="140" r="30" fill="#fffbe6"/></g>
