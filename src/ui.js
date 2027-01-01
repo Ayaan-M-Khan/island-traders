@@ -4,44 +4,78 @@
  * button carries data-do="command". One listener sends it to run(), which asks why(command)
  * first. That same answer greys out the button and fills its tooltip, so what the button
  * looks like and what it does cannot disagree.
+ *
+ * "You" is whoever sits at this screen, in seat ME. Online that can be any seat, other people
+ * have real names, and a guest's state is only what that seat may see of the host's game.
+ * Room.info() knows the rest: whose line has dropped, and for whom the computer plays.
+ *
+ * 1 what is going on   2 commands   3 drawing helpers   4 top bar   5 over the map   6 dashboard
+ * 7 where the keyboard is   8 tooltip   9 news   10 update   11 setting up
  */
 (function (IT) {
   'use strict';
 
   const S = IT.State, Rules = IT.Rules, { topo } = IT.Board, { svg } = IT.Icons, { card, die } = IT.CardArt;
-  const ME = 0;                       // the human always sits in seat 0
   const el = id => document.getElementById(id);
   const low = r => IT.RES_INFO[r].name.toLowerCase();
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const list = new Intl.ListFormat('en-GB');   // a, b and c
+  /* Names and log entries may come from somebody else's browser. Nothing enters the page unescaped. */
   const escape = text => String(text).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
   let game = null, state = null;
+  let ME = 0;                         // the seat of whoever is at this screen
+  let room = null;                    // the online room we are in, or null: see Room.info()
   let mode = null;                    // 'road', 'outpost' or 'haven' while choosing a place
-  let lastEntry = null;               // newest log entry already announced
-  let agreedWith = null;              // the rival whose open offer the human has accepted
+  let sending = false;                // a guest's move is on its way to the host
+  let agreedWith = null;              // the rival whose open offer you have accepted
+  let warned = null;                  // the turn in which End Turn has pointed out unused free roads
 
-  /* ---- What is going on? ---------------------------------------------------------------- */
+  /* ---- 1. What is going on? --------------------------------------------------------------- */
 
   const myMove = () => S.waitingOn(state).includes(ME);
-  const nameOf = id => state.players[id].name;
+  const nameOf = id => (id === ME ? 'You' : state.players[id].name);
+  const online = () => !!state.online && !!room;              // the game on the table is an online one
+  const guest = () => online() && room.role === 'guest';
+  const seatOf = id => (online() && room.seats[id]) || {};    // who sits there, and are they still with us?
+
+  /* Why nobody can play on this screen just now, and the way out. null while all is well. */
+  function trouble() {
+    if (state.phase === 'over') return null;
+    const gone = 'The connection is gone. Trying to get it back.';
+    if (guest() && room.status === 'failed') {
+      return { title: 'The connection is lost', text: room.error || 'The game goes on without you for now.', reason: gone, button: ['online', 'people', 'See what you can do'] };
+    }
+    if (guest() && room.status === 'reconnecting') {
+      return { title: 'Reconnecting…', text: 'The line to the host has dropped. Your seat is kept for you.', reason: gone, button: ['online', 'people', 'Open the room'] };
+    }
+    if (game.paused) {
+      return guest() ? { title: nameOf(0) + ' has paused the game', text: 'Only the host can carry on. Nothing moves until then.', reason: 'The game is paused.' }
+        : { title: 'Game paused', text: 'Nothing moves until you resume.', reason: 'The game is paused.', button: ['pause', 'play', 'Resume'] };
+    }
+    if (seatOf(ME).away) {
+      return { title: 'The computer plays for you', text: 'It took over while you were away.', reason: 'The computer plays for you. Take your seat back first.', button: ['back', 'play', 'Take my seat back'] };
+    }
+    return null;
+  }
 
   /* The headline over the map: what to do now, and why. */
   function prompt() {
     const say = (title, hint) => ({ title, hint: hint || '' });
+    const stop = trouble(), { proposal } = state;
     if (state.phase === 'over') {
-      return state.winner === ME ? say('You win the island!', 'Look around, or open the results again.')
-        : say(nameOf(state.winner) + ' wins the island', 'Look around, or open the results again.');
+      return say(state.winner === ME ? 'You win the island!' : nameOf(state.winner) + ' wins the island', 'Look around, or open the results again.');
     }
-    if (game.paused) return say('Game paused', 'Nothing moves until you resume.');
+    if (stop) return say(stop.title, stop.text);
     if (!myMove()) {
-      const id = S.waitingOn(state)[0];
-      if (state.proposal) return say(nameOf(id) + ' is thinking it over', 'A trade offer is on the table.');
-      const doing = { setup: 'is choosing a place to land', roll: 'is about to roll', discard: 'is losing cards to the raid', raider: 'is moving the raider', steal: 'is moving the raider', main: 'is making plans' };
-      return say(nameOf(id) + ' ' + doing[state.phase], state.phase === 'setup' ? 'Everyone places two outposts, each with a road.' : '');
+      const ids = S.waitingOn(state), they = list.format(ids.map(nameOf)) + (ids.length > 1 ? ' are ' : ' is ');
+      if (proposal) return say(they + 'thinking it over', (proposal.from === ME ? 'Your' : 'A') + ' trade offer is on the table.');
+      const doing = { setup: 'choosing a place to land', roll: 'about to roll', discard: 'losing cards to the raid', raider: 'moving the raider', steal: 'moving the raider', main: 'making plans' };
+      return say(they + doing[state.phase], state.phase === 'setup' ? 'Everyone places two outposts, each with a road.' : '');
     }
-    if (state.proposal) {
-      return state.proposal.from === ME ? say('Your offer is on the table', 'Pick a rival who agreed, or take it back.')
-        : say(nameOf(state.proposal.from) + ' offers you a trade', 'Accept it or turn it down.');
+    if (proposal) {
+      return proposal.from === ME ? say('Your offer is on the table', 'Pick a rival who agreed, or take it back.')
+        : say(nameOf(proposal.from) + ' offers you a trade', 'Accept it or turn it down.');
     }
     switch (state.phase) {
       case 'setup':
@@ -51,41 +85,45 @@
           : say('Place your second outpost', 'You start with one card from each tile around it.');
       case 'roll': return say('Roll the dice', 'Every tile with that number pays the buildings beside it.');
       case 'discard': return say('Hand in ' + plural(state.discards[ME], 'card'), 'The raid costs large hands half their cards.');
-      case 'raider': return say('Move the raider', 'Pick a tile. It pays nothing while the raider stands there.');
+      case 'raider': return say('Move the raider', 'Pick a tile. It stops paying, and you take a card from a rival beside it.');
       case 'steal': return say('Choose who to rob', 'You take one card at random.');
       default:
-        if (state.freeRoads > 0) return say('Place a free road', plural(state.freeRoads, 'free road') + ' left. Pick a glowing path.');
-        if (mode === 'road') return say('Choose a path', 'Your road will join your own network.');
+        if (state.freeRoads > 0) return say('Place ' + plural(state.freeRoads, 'free road'), plural(state.freeRoads, 'free road') + ' left. Pick a glowing path.');
+        if (mode === 'road') return say('Choose a path', 'Your road has to join your own network.');
         if (mode === 'outpost') return say('Choose a corner', 'Corners next to another building are not allowed.');
         if (mode === 'haven') return say('Choose an outpost', 'It becomes a haven and collects double.');
         return say('Build, trade or end your turn', 'You can do as much as your cards allow.');
     }
   }
 
-  /* The places the human may click right now, for render.js to light up. */
+  /* The places you may choose right now, for render.js to light up. */
   function targets() {
-    if (game.paused || state.proposal || !myMove()) return null;
-    const list = (kind, piece, ids) => (ids.length ? { kind, piece, ids, color: IT.SEATS[ME].color } : null);
+    if (sending || state.proposal || !myMove() || trouble()) return null;
+    const spots = (kind, piece, ids) => (ids.length ? { kind, piece, ids, color: IT.SEATS[ME].color } : null);
     if (state.phase === 'setup') {
-      return state.setup.need === 'outpost' ? list('vertex', 'outpost', S.outpostSpots(state, ME))
-        : list('edge', 'road', topo.vertices[state.setup.vertex].edges.filter(e => state.roads[e] === undefined));
+      return state.setup.need === 'outpost' ? spots('vertex', 'outpost', S.outpostSpots(state, ME))
+        : spots('edge', 'road', topo.vertices[state.setup.vertex].edges.filter(e => state.roads[e] === undefined));
     }
-    if (state.phase === 'raider') return list('hex', 'raider', topo.hexes.map(h => h.id).filter(h => h !== state.raider));
+    if (state.phase === 'raider') return spots('hex', 'raider', topo.hexes.map(h => h.id).filter(h => h !== state.raider));
     if (state.phase !== 'main') return null;
-    if (mode === 'road') return list('edge', 'road', S.roadSpots(state, ME));
-    if (mode === 'outpost') return list('vertex', 'outpost', S.outpostSpots(state, ME));
-    if (mode === 'haven') return list('vertex', 'haven', S.havenSpots(state, ME));
+    if (mode === 'road') return spots('edge', 'road', S.roadSpots(state, ME));
+    if (mode === 'outpost') return spots('vertex', 'outpost', S.outpostSpots(state, ME));
+    if (mode === 'haven') return spots('vertex', 'haven', S.havenSpots(state, ME));
     return null;
   }
 
-  /* ---- Commands ----------------------------------------------------------------------------- */
+  /* ---- 2. Commands -------------------------------------------------------------------------- */
+
+  const MOVES = ['roll', 'end', 'road', 'outpost', 'haven', 'card', 'trade', 'play'];
+  const FOR_THE_HOST = { new: 'start another game', restart: 'restart this game', pause: 'pause this game' };
 
   /* Why is a command not possible now? null means go ahead. */
   function why(command) {
     const [verb, arg] = command.split(':');
-    if (!['roll', 'end', 'road', 'outpost', 'haven', 'card', 'trade', 'play'].includes(verb)) return null;
+    if (guest() && FOR_THE_HOST[verb]) return `Only ${nameOf(0)}, the host, can ${FOR_THE_HOST[verb]}.`;
+    if (!MOVES.includes(verb)) return null;
     if (state.phase === 'over') return 'The game is over.';
-    if (game.paused) return 'The game is paused.';
+    if (trouble()) return trouble().reason;
     if (state.phase === 'setup') return 'Place your outposts and roads first.';
     if (state.current !== ME) return 'It is ' + nameOf(state.current) + '’s turn.';
     if (state.phase === 'raider') return 'Move the raider first.';
@@ -101,10 +139,13 @@
     }
   }
 
+  /* Returns whether the move was accepted. Online the host may still have to confirm it. Then the
+   * glowing places go out at once, as a sign that the click has counted, and nothing else changes. */
   function act(action) {
-    const result = game.act({ player: ME, ...action });
-    if (!result.ok) refuse(result.error);
-    return result;
+    const { ok, pending, error } = game.act({ player: ME, ...action });
+    if (pending) { sending = true; draw(); }
+    if (error) refuse(error);         // an empty one only says that the last move is still on its way
+    return ok;
   }
 
   function refuse(reason) {
@@ -117,12 +158,14 @@
     const reason = why(command);
     if (reason) return refuse(reason);
     const [verb, arg] = command.split(':');
+    if (sending && MOVES.includes(verb)) return;
     switch (verb) {
       case 'roll': return act({ type: 'roll' });
-      case 'end': mode = null; return act({ type: 'endTurn' });
+      case 'end': return endTurn();
       case 'card': return act({ type: 'buyCard' });
       case 'road': case 'outpost': case 'haven':
-        if (state.freeRoads > 0) return focusMap();
+        cameFrom = command;
+        if (state.freeRoads > 0) return showPlaces();
         mode = mode === verb ? null : verb;
         IT.Audio.play('click');
         return update([]);
@@ -137,30 +180,38 @@
       case 'pause': return pause();
       case 'sound': return game.setSetting('sound', !game.settings.sound);
       case 'log': return toggleLog();
-      case 'rules': case 'settings': case 'menu': case 'result': return IT.Dialogs.open(verb);
+      case 'back': return IT.Room.back();
+      case 'online': case 'rules': case 'settings': case 'menu': case 'result': return IT.Dialogs.open(verb);
     }
+  }
+
+  /* Free roads are gone when the turn ends, and with them the card. So ask once. */
+  function endTurn() {
+    if (state.freeRoads > 0 && warned !== state.turn) {
+      warned = state.turn;
+      return toast(`You still have ${plural(state.freeRoads, 'free road')}. End the turn again to give ${state.freeRoads > 1 ? 'them' : 'it'} up.`, '', 'road');
+    }
+    mode = null;
+    act({ type: 'endTurn' });
   }
 
   function pause() {
     if (state.phase === 'over') return refuse('The game is over.');
     game.setPaused(!game.paused);
-    if (game.paused) el('resume').focus();
-    else focusDashboard();
+    if (game.paused) focusOn(el('veil').querySelector('.btn')); else focusDashboard();
   }
 
   /* A glowing place on the map was chosen. */
   function pick({ kind, id }) {
-    if (state.phase === 'setup') act(kind === 'edge' ? { type: 'setupRoad', edge: id } : { type: 'setupOutpost', vertex: id });
-    else if (kind === 'hex') act({ type: 'moveRaider', hex: id });
-    else {
-      const type = { road: 'buildRoad', outpost: 'buildOutpost', haven: 'buildHaven' }[mode];
-      if (!type) return;
-      mode = null;              // one piece per press, so nothing is built by accident
-      act(kind === 'edge' ? { type, edge: id } : { type, vertex: id });
-    }
+    if (state.phase === 'setup') return act(kind === 'edge' ? { type: 'setupRoad', edge: id } : { type: 'setupOutpost', vertex: id });
+    if (kind === 'hex') return act({ type: 'moveRaider', hex: id });
+    const piece = mode, type = { road: 'buildRoad', outpost: 'buildOutpost', haven: 'buildHaven' }[piece];
+    if (!type) return;
+    mode = null;                      // one piece per press, so nothing is built by accident
+    if (!act(kind === 'edge' ? { type, edge: id } : { type, vertex: id })) mode = piece;
   }
 
-  /* ---- Drawing helpers --------------------------------------------------------------------------- */
+  /* ---- 3. Drawing helpers --------------------------------------------------------------------- */
 
   const drawn = new WeakMap();
   /* Replace a panel's contents only when they changed, keeping keyboard focus and scrolling. */
@@ -173,10 +224,9 @@
     drawn.set(box, html);
     const again = box.querySelector('.dev-row');
     if (again) again.scrollLeft = left;
-    if (active) {
-      const same = command && box.querySelector(`[data-do="${command}"]`);
-      if (same) same.focus({ preventScroll: true }); else focusDashboard();
-    }
+    if (!active) return;
+    const same = command && box.querySelector(`[data-do="${command}"]`);
+    if (same) same.focus({ preventScroll: true }); else strayed = true;
   }
 
   /* Attributes shared by every button: its command, whether it is available, and its tooltip.
@@ -190,45 +240,60 @@
 
   const costText = cost => IT.RESOURCES.filter(r => cost[r]).map(r => cost[r] + ' ' + low(r)).join(', ');
 
-  /* ---- Top bar --------------------------------------------------------------------------------------- */
+  /* ---- 4. Top bar ------------------------------------------------------------------------------- */
+
+  const people = () => room.seats.filter(s => s.kind === 'human').length;
 
   function drawTools() {
-    const sound = game.settings.sound;
-    const tool = (command, icon, text, tip, extra = '') =>
-      `<button class="btn quiet" type="button" data-do="${command}" data-tip="${tip}"${extra}>${svg(icon)}<span>${text}</span></button>`;
-    setHTML(el('tools'),
-      tool('new', 'plus', 'New Game', 'Start again on a new island') +
-      tool('restart', 'restart', 'Restart', 'Start again on this same island') +
-      (game.paused ? tool('pause', 'play', 'Resume', 'Carry on playing (P)') : tool('pause', 'pause', 'Pause', 'Stop the game for a while (P)')) +
+    const sound = game.settings.sound, all = online() ? ' for everyone' : '';
+    const tool = (command, icon, text, tip, extra = '') => `<button class="btn quiet"${button(command, tip)}${extra}>${svg(icon)}<span>${text}</span></button>`;
+    const friends = !room ? tool('online', 'people', 'Play Online', 'Play with friends: open a room, or join one with its code')
+      : `<button class="btn quiet in-room"${button('online', `You are in room ${room.code}. Open it to see who is here, or to leave`,
+        `Room ${room.code}, ${plural(people(), 'player')} here`)}>${svg('people')}<b>${escape(room.code || 'Room')}</b><i>${people()}</i></button>`;
+    setHTML(el('tools'), friends +
+      tool('new', 'plus', 'New Game', online() ? 'Back to the waiting room, for another game' : 'Start again on a new island') +
+      tool('restart', 'restart', 'Restart', `Start again on this same island${all}`) +
+      (game.paused ? tool('pause', 'play', 'Resume', `Carry on playing${keyHint('P')}`) : tool('pause', 'pause', 'Pause', `Stop the game for a while${all}${keyHint('P')}`)) +
       tool('rules', 'rules', 'Rules', 'How to play') +
       tool('settings', 'settings', 'Settings', 'Players, difficulty, board and pace') +
       tool('sound', sound ? 'sound' : 'mute', 'Sound', sound ? 'Sound is on' : 'Sound is off', ` aria-pressed="${sound}"`));
   }
 
-  /* ---- Over the map -------------------------------------------------------------------------------------- */
+  /* ---- 5. Over the map ------------------------------------------------------------------------------ */
 
   function drawBoardTexts() {
-    const { title, hint } = prompt(), mine = myMove() && state.phase !== 'over';
+    const { title, hint } = prompt(), over = state.phase === 'over', stop = trouble();
     setHTML(el('prompt-title'), escape(title));
     setHTML(el('prompt-hint'), escape(hint));
-    const pill = el('turn-pill'), id = state.phase === 'over' ? state.winner : state.current;
+    const pill = el('turn-pill'), id = over ? state.winner : state.current;
     pill.style.setProperty('--pc', IT.SEATS[id].color);
-    setHTML(pill, state.phase === 'over' ? 'Game over' : (id === ME ? 'Your turn' : nameOf(id) + '’s turn') +
+    setHTML(pill, over ? 'Game over' : (id === ME ? 'Your' : `<span>${escape(nameOf(id))}</span>’s`) + ' turn' +
       (state.phase === 'setup' ? ', landing' : ', round ' + Math.ceil(state.turn / state.players.length)));
-    document.title = mine ? 'Your turn | Island Traders' : 'Island Traders';
-    el('veil').hidden = !game.paused;
+    document.title = (myMove() && !stop ? title + ' | ' : '') + 'Island Traders';
+    el('veil').hidden = !stop;
+    setHTML(el('veil'), !stop ? '' : `<h2>${escape(stop.title)}</h2><p>${escape(stop.text)}</p>` +
+      (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
+  }
+
+  /* Online: who is no longer at the table, and who was never a person. */
+  function presence(p) {
+    const seat = seatOf(p.id), mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
+    if (!online() || p.id === ME) return '';
+    if (seat.away) return mark('away', 'Away. The computer plays for them', 'bad');
+    if (seat.kind === 'human' && !seat.connected) return mark('away', 'Their line has dropped. They may be back in a moment', 'bad');
+    return p.human ? '' : mark('computer', 'Computer player');
   }
 
   function drawPlaques() {
-    const over = state.phase === 'over';
+    const over = state.phase === 'over', waiting = online() && !trouble() ? S.waitingOn(state) : [];
     setHTML(el('plaques'), state.players.map(p => {
-      const s = S.score(state, p.id), points = p.human || over ? s.total : s.visible, road = S.roadLength(state, p.id);
+      const you = p.id === ME, s = S.score(state, p.id), points = you || over ? s.total : s.visible, road = S.roadLength(state, p.id);
       const stat = (icon, n, tip, award) => `<li data-tip="${tip}"${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
       return `
-      <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}" style="--pc:${IT.SEATS[p.id].color}">
+      <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
-        <b class="plaque-name">${p.name}${S.isGuarded(state, p.id) ? `<span data-tip="Raider Guard is active">${svg('shield')}</span>` : ''}</b>
-        <span class="plaque-points" data-tip="Victory points${p.human ? '' : ' that everyone can see'}">${svg('star')}<span class="sr-only">Points: </span>${points}</span>
+        <b class="plaque-name${nameOf(p.id).length > 9 ? ' long' : ''}"${nameOf(p.id).length > 9 ? ` data-tip="${escape(nameOf(p.id))}"` : ''}><span>${escape(nameOf(p.id))}</span>${S.isGuarded(state, p.id) ? `<span class="mark" data-tip="Raider Guard is active">${svg('shield')}<span class="sr-only">Raider Guard is active</span></span>` : ''}${presence(p)}</b>
+        <span class="plaque-points" data-tip="Victory points${you || over ? '' : ' that everyone can see'}">${svg('star')}<span class="sr-only">Points: </span>${points}</span>
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
           stat('card', p.cards.length, 'Development cards held')}${
@@ -240,18 +305,29 @@
 
   const LOG_ICON = { roll: 'dice', gain: 'hand', build: 'outpost', raider: 'raider', trade: 'trade', card: 'card', award: 'star' };
   const logColor = e => (e.player === null ? '#b9ad95' : IT.SEATS[e.player].color);
+  const roundOf = e => Math.ceil(e.turn / state.players.length);
+
+  /* The log from the newest move back to the oldest. What one move led to stays with it, in the order
+   * in which one tells it: who rolled, what you got for it, and then the others. */
+  function moves() {
+    const all = [];
+    for (const e of state.log) {
+      const last = all[all.length - 1], rolled = last && last[0].kind === 'roll';
+      const follows = last && last[0].turn === e.turn && (e.kind === 'gain' || e.kind === 'award' || (e.kind === 'info' && rolled));
+      if (follows) last.push(e); else all.push([e]);
+    }
+    const order = e => (e.kind === 'gain' ? (e.player === ME ? 1 : 2) : e.kind === 'award' ? 3 : 0);
+    return all.reverse().map(move => move.sort((a, b) => order(a) - order(b)));
+  }
 
   function drawLog() {
     const entry = e => `<li style="--pc:${logColor(e)}">${LOG_ICON[e.kind] ? svg(LOG_ICON[e.kind]) : ''}${escape(e.text)}</li>`;
-    const newest = state.log.slice().reverse();
-    setHTML(el('log-list'), newest.slice(0, 10).map(entry).join(''));
+    const all = moves();
+    setHTML(el('log-list'), all.slice(0, 8).flatMap((move, i) => move.map(e => (i ? entry(e) : entry(e).replace('<li', '<li class="new"')))).join(''));
     const full = el('log-full');
     if (full.hidden) return;
     const rounds = new Map();
-    for (const e of newest) {
-      const round = Math.ceil(e.turn / state.players.length);
-      rounds.set(round, (rounds.get(round) || '') + entry(e));
-    }
+    for (const move of all) rounds.set(roundOf(move[0]), (rounds.get(roundOf(move[0])) || '') + move.map(entry).join(''));
     setHTML(full, [...rounds].map(([n, html]) => `<h3>${n ? 'Round ' + n : 'Landing'}</h3><ol>${html}</ol>`).join(''));
   }
 
@@ -262,7 +338,15 @@
     drawLog();
   }
 
-  /* ---- Dashboard -------------------------------------------------------------------------------------------- */
+  /* The map shows at a glance what is yours. This says the same in words, for a screen reader. */
+  function drawHoldings() {
+    const mine = Object.keys(state.buildings).map(Number).filter(v => state.buildings[v].player === ME);
+    const roads = Object.keys(state.roads).map(Number).filter(e => state.roads[e] === ME);
+    const items = [...mine.map(v => IT.Render.describe(state, state.buildings[v].type, v)), ...roads.map(e => IT.Render.describe(state, 'road', e))];
+    setHTML(el('holdings'), '<h3>Your buildings and roads</h3>' + (items.length ? `<ul>${items.map(text => `<li>${escape(text)}</li>`).join('')}</ul>` : '<p>None yet.</p>'));
+  }
+
+  /* ---- 6. Dashboard ------------------------------------------------------------------------------------- */
 
   const pile = n => Math.max(0, Math.min(3, n - 1));   // card edges visible under the top card
 
@@ -305,89 +389,148 @@
     }).join('');
   }
 
-  /* Pegs on the way to an award. When a rival holds it, the goal is one more than they have. */
-  function pegs(n, goal, marks) {
-    if (goal > 8) return `<span class="track" aria-hidden="true"><i class="goal">+2 at ${goal}</i></span>`;
-    return '<span class="track" aria-hidden="true">' + Array.from({ length: goal }, (_, i) => i + 1).map(i => {
-      const mark = i === goal ? '+2' : marks[i] || '';
+  /* An award: how far you are, and what it takes. While nobody holds it, pegs count the way there.
+   * A slim panel has no room for that and shows "2/5" instead. */
+  function award(icon, name, unit, n, held, best, least, rule, marks = {}) {
+    const rival = held !== null && held !== ME, goal = rival ? best + 1 : least;
+    const pegs = Array.from({ length: least }, (_, i) => i + 1).map(i => {
+      const mark = i === least ? '+2' : marks[i] || '';
       return `<i class="${mark ? 'goal ' : ''}${i <= n ? 'on' : ''}">${mark}</i>`;
-    }).join('') + '</span>';
+    }).join('');
+    const track = held === ME ? '<i class="goal on">+2</i>' : rival ? `<i class="goal">+2<span class="at"> at ${goal}</span></i>` : pegs;
+    const who = held === ME ? 'You hold this award, which is worth 2 points.'
+      : rival ? `${nameOf(held)} holds this award with ${best}, so you need ${goal}. It is worth 2 points.`
+        : `The first to have ${least} ${unit} gets 2 points, and keeps them until somebody has more.`;
+    return `<p class="stat" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
+  }
+
+  /* Dice, Roll Dice and End Turn. On a small screen they lie in a bar that never scrolls away. */
+  function turnPanel() {
+    const over = state.phase === 'over', rollNext = !why('roll'), rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
+    const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? nameOf(roll.player) + ' rolled ' : 'Last roll was ';
+    return `
+      <section class="dash-turn" aria-label="Turn">
+        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p>${rolled ? escape(roller) + rolled : 'No rolls yet'}</p></div>
+        <div class="turn-row">
+          <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
+          ${over ? `
+          <button class="btn next" type="button" data-do="result">${svg('star')}Results</button>
+          <button class="btn clay"${button('new', 'Play again')}>${svg('plus')}New Game</button>` : `
+          <button class="btn${rollNext ? ' next' : ''}"${button('roll', 'Roll two dice to start your turn' + keyHint('R'))}>${svg('dice')}Roll Dice</button>
+          <button class="btn coral"${button('end', 'Pass the dice to the next player' + keyHint('E'))}>${svg('endturn')}End Turn</button>`}
+        </div>
+      </section>`;
   }
 
   function drawDashboard() {
-    const me = state.players[ME], total = S.score(state, ME).total, hand = S.handSize(me), left = S.piecesLeft(state, ME);
-    const over = state.phase === 'over', rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
-    const beforeRoll = state.phase === 'roll' || state.resumePhase === 'roll', rollNext = !why('roll');
-    const roller = beforeRoll ? null : state.current;
-    const roadGoal = state.longestRoad.player > 0 ? state.longestRoad.length + 1 : IT.LONGEST_ROAD_MIN;
-    const linkGoal = state.network.player > 0 ? state.network.links + 1 : IT.NETWORK_MIN;
-    const rate = S.marketRate(state, ME), road = S.roadLength(state, ME);
-    const handText = hand > IT.HAND_LIMIT
+    const me = state.players[ME], hand = S.handSize(me), left = S.piecesLeft(state, ME), yours = state.current === ME;
+    const beforeRoll = state.phase === 'roll' || state.resumePhase === 'roll';
+    const inBar = small.matches, turn = turnPanel();
+    const handText = hand > IT.HAND_LIMIT && !S.isGuarded(state, ME)
       ? `<p class="hand-size over" data-tip="When a 7 is rolled, anyone with more than ${IT.HAND_LIMIT} cards loses half">${svg('hand')}${hand} cards: a 7 costs you half</p>`
       : `<p class="hand-size">${svg('hand')}${plural(hand, 'card')}</p>`;
 
+    document.querySelector('.game-screen').classList.toggle('has-bar', inBar);
+    setHTML(el('turn-bar'), inBar ? turn : '');
     setHTML(el('dashboard'), `<div class="dash-body">
       <header class="dash-head">
         <span class="seat" style="--pc:${IT.SEATS[ME].color}">${svg('outpost')}</span>
         <div class="who"><h2>You</h2><p>${escape(prompt().title)}</p></div>
-        <p class="vp" data-tip="Outposts 1, havens 2, longest road 2, largest trading network 2, Hidden Cache 1"><b>${total}</b> <span>/ ${IT.WIN_POINTS}</span> <small>points</small></p>
+        <p class="vp" data-tip="Outposts 1, havens 2, longest road 2, largest trading network 2, Hidden Cache 1"><b>${S.score(state, ME).total}</b> <span>/ ${IT.WIN_POINTS}</span> <small>points</small></p>
       </header>
       <section class="tray res-tray" aria-label="Resources">
         <div class="dash-title"><h3>Resources</h3>${handText}</div>
         <ul class="res-cards">${IT.RESOURCES.map(r => resCard(r, me.hand[r])).join('')}</ul>
       </section>
       <section class="dash-build" aria-label="Build and trade">
-        <div class="dash-title"><h3>Build and trade</h3>${beforeRoll && state.current === ME ? '<p>After you roll</p>' : ''}</div>
+        <div class="dash-title"><h3>Build and trade</h3>${beforeRoll && yours ? '<p>After you roll</p>' : ''}</div>
         <div class="build-grid" style="--pc:${IT.SEATS[ME].color}">
           ${buildButton('road', me.hand, left.road)}${buildButton('outpost', me.hand, left.outpost)}
           ${buildButton('haven', me.hand, left.haven)}${buildButton('card', me.hand, state.deck.length)}
           <button class="btn build wide deep2"${button('trade', 'Swap cards with the market or with your rivals. Trading earns trade links.')}>
             <span class="bay">${svg('trade')}</span><b class="build-name">Trade</b>
-            <span class="cost"><span>Market rate ${rate} for 1</span></span>
+            <span class="cost"><span>Market rate ${S.marketRate(state, ME)} for 1</span></span>
           </button>
         </div>
       </section>
       <section class="dash-dev" aria-label="Development cards">
-        <div class="dash-title"><h3>Development cards</h3><p>${state.cardPlayed && state.current === ME ? 'One played this turn' : 'Play one per turn'}</p></div>
+        <div class="dash-title"><h3>Development cards</h3><p>${state.cardPlayed && yours ? 'One played this turn' : 'Play one per turn'}</p></div>
         ${me.cards.length ? `<ul class="dev-row">${devCards(me)}</ul>`
           : `<p class="dev-empty">${svg('card')}<span><b>No cards yet</b>Buy one for a surprise: free roads, extra resources or a secret point.</span></p>`}
-      </section>
-      <section class="dash-turn" aria-label="Turn">
-        <div class="dash-title"><h3>Turn</h3><p>${!rolled ? 'No rolls yet' : roller === null ? 'Last roll was ' + rolled : (roller === ME ? 'You' : nameOf(roller)) + ' rolled ' + rolled}</p></div>
-        <div class="turn-row">
-          <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
-          ${over ? `
-          <button class="btn next" type="button" data-do="result">${svg('star')}Results</button>
-          <button class="btn clay" type="button" data-do="new">${svg('plus')}New Game</button>` : `
-          <button class="btn${rollNext ? ' next' : ''}"${button('roll', 'Roll two dice to start your turn (R)')}>${svg('dice')}Roll Dice</button>
-          <button class="btn coral"${button('end', 'Pass the dice to the next player (E)')}>${svg('endturn')}End Turn</button>`}
-        </div>
-      </section>
+      </section>${inBar ? '' : turn}
       <section class="dash-stats" aria-label="Awards">
-        <p class="stat" data-tip="Your longest unbroken road. The longest of all, with at least ${IT.LONGEST_ROAD_MIN}, is worth 2 points.">${svg('route')}Longest road <b>${road}</b>${pegs(road, roadGoal, {})}</p>
-        <p class="stat" data-tip="The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.">${svg('link')}Trade links <b>${me.links}</b>${pegs(me.links, linkGoal, { [IT.LINKS_FOR_RATE]: '3:1' })}</p>
+        ${award('route', 'Longest road', 'roads in a row', S.roadLength(state, ME), state.longestRoad.player, state.longestRoad.length, IT.LONGEST_ROAD_MIN,
+          'Your longest unbroken line of roads.')}
+        ${award('link', 'Trade links', 'trade links', me.links, state.network.player, state.network.links, IT.NETWORK_MIN,
+          `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' })}
       </section>
     </div>`);
   }
 
-  /* Where the keyboard goes when the thing it was on has gone. */
+  /* ---- 7. Where the keyboard is --------------------------------------------------------------------------- */
+
+  let keyboard = false;               // was the last thing touched a key, rather than the pointer?
+  let strayed = false;                // what had the focus is gone
+  let cameFrom = null;                // the build button that sent you to the map
+  let task = '';                      // what you are asked to do: the piece to place, or the phase
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /* Where Roll Dice and End Turn would scroll out of sight: phones, and windows that are small or zoomed. */
+  const small = matchMedia('(max-width: 723px), (max-width: 999px) and (max-height: 800px)');
+
+  /* Put the focus somewhere without opening a tooltip there. Only the keyboard makes the page follow. */
+  function focusOn(node) {
+    if (!node) return;
+    muted = true;
+    node.focus({ preventScroll: !keyboard });
+    muted = false;
+  }
+
+  /* Back from the map: to the button that led there. Otherwise to what comes next. */
   function focusDashboard() {
-    const find = c => el('dashboard').querySelector(`[data-do="${c}"]`);
+    const find = command => document.querySelector(`:is(.dashboard, .turn-bar) [data-do="${command}"]`);
     const open = ['roll', 'end', 'result'].map(find).find(b => b && !b.hasAttribute('aria-disabled'));
-    (open || find('roll') || find('result')).focus({ preventScroll: true });
+    const origin = cameFrom && find(cameFrom);
+    cameFrom = null;
+    focusOn(origin || open || find('roll') || find('result'));
   }
-  /* After a keyboard command that needs a place, go straight to the glowing places. */
-  function focusMap() {
-    const spot = el('board-map').querySelector('[role="button"][tabindex="0"]');
-    if (spot) spot.focus({ preventScroll: true });
+  const focusMap = () => focusOn(el('board-map').querySelector('.pick[tabindex="0"]'));
+
+  /* On a small screen the map may be out of sight when a place has to be chosen on it. */
+  function showPlaces() {
+    const box = document.querySelector('.board-panel'), { top, bottom } = box.getBoundingClientRect();
+    if (top < -40 || bottom > innerHeight - el('turn-bar').offsetHeight + 40) {
+      box.scrollIntoView({ block: 'start', behavior: keyboard || calm.matches ? 'auto' : 'smooth' });
+    }
+    if (keyboard) focusMap();
   }
 
-  /* ---- Tooltip: one floating label for the whole page ---------------------------------------------------------- */
+  /* After every move: is there something new for you to do? Then bring it into view and take the
+   * keyboard there, unless it is busy elsewhere, say in the log. */
+  function follow(places) {
+    const before = task, lost = strayed, at = document.activeElement;
+    task = places ? places.piece : myMove() && !trouble() ? state.phase : '';
+    strayed = false;
+    if (IT.Dialogs.isOpen()) return;
+    const playing = at === document.body || at.closest('.board-map, .dashboard, .turn-bar');
+    if (places && task !== before) {
+      toggleLog(false);               // it would cover some of the places
+      showPlaces();
+    } else if (lost || (keyboard && playing && task && task !== before)) {
+      if (places) focusMap(); else focusDashboard();
+    }
+    if (!places) cameFrom = null;
+  }
 
-  let tipOwner = null;
+  /* ---- 8. Tooltip: one floating label for the whole page ---------------------------------------------------- */
+
+  let tipOwner = null, tipTimer = null;
+  let muted = false;                  // while the page itself moves the focus
+  let pressed = null;                 // the button just clicked. Its tooltip has been read
 
   function showTip(owner) {
     const tip = el('float-tip'), parts = owner.dataset.tip.split('|');
+    clearTimeout(tipTimer);
     tipOwner = owner;
     tip.innerHTML = parts.length > 1 ? `<b>${escape(parts[0])}</b>${escape(parts[1])}` : escape(parts[0]);
     tip.hidden = false;
@@ -399,50 +542,96 @@
     tip.style.top = (below ? at.bottom + 9 : at.top - box.height - 9) + 'px';
     tip.style.setProperty('--x', Math.max(12, Math.min(box.width - 12, middle - x)) + 'px');
   }
-  function hideTip() { tipOwner = null; el('float-tip').hidden = true; }
+  function hideTip() { clearTimeout(tipTimer); tipOwner = null; el('float-tip').hidden = true; }
 
   function wireTips() {
     const ownerOf = target => target.closest && target.closest('[data-tip]');
     document.addEventListener('pointerover', e => {
       if (e.pointerType === 'touch') return;
-      const owner = ownerOf(e.target);
+      const owner = ownerOf(e.target), command = owner && owner.dataset.do;
+      if (pressed && command === pressed) return;       // the same button, drawn anew under the pointer
+      pressed = null;
       if (owner && owner !== tipOwner) showTip(owner); else if (!owner && tipOwner) hideTip();
+    });
+    /* A finger cannot hover. So a tap shows the tooltip for a while, except on buttons, which do something. */
+    document.addEventListener('pointerup', e => {
+      if (e.pointerType !== 'touch') return;
+      const owner = ownerOf(e.target);
+      if (!owner || owner.closest('button, .pick')) return hideTip();
+      showTip(owner);
+      tipTimer = setTimeout(hideTip, 3500);
     });
     document.addEventListener('focusin', e => {
       const owner = ownerOf(e.target);
-      if (owner && e.target.matches(':focus-visible')) showTip(owner); else hideTip();
+      if (owner && !muted && e.target.matches(':focus-visible')) showTip(owner); else hideTip();
     });
-    document.addEventListener('focusout', hideTip);
+    document.addEventListener('focusout', e => { if (tipOwner && tipOwner === ownerOf(e.target)) hideTip(); });
     document.addEventListener('scroll', hideTip, true);
   }
 
-  /* ---- Toasts, sounds and announcements --------------------------------------------------------------------------- */
+  /* ---- 9. News: toasts, sounds and what a screen reader says ---------------------------------------------------- */
 
-  function toast(text, kind, icon) {
+  let lastEntry = null;               // the newest log entry that has been told
+  let lastAsked = '';                 // the last thing you were asked to do, aloud
+  let company = null;                 // who was in the waiting room at the last look
+
+  /* Lines are added one by one, so that each is read and none twice. */
+  function speak(text) {
+    const live = el('live'), line = document.createElement('p');
+    line.textContent = text;
+    live.append(line);
+    while (live.children.length > 5) live.firstChild.remove();
+  }
+
+  /* silent: a screen reader hears about it anyway, from the log. */
+  function toast(text, kind, icon, silent) {
     const box = el('toasts'), note = document.createElement('div');
     note.className = 'toast ' + (kind || '');
     note.innerHTML = (icon ? svg(icon) : '') + `<span>${escape(text)}</span>`;
     for (const old of [...box.children]) if (old.textContent === note.textContent) old.remove();
     box.append(note);
     while (box.children.length > 3) box.firstChild.remove();
-    if (kind === 'bad') el('live').textContent = text;
+    if (!silent) speak(text);
     setTimeout(() => note.remove(), kind === 'bad' ? 3000 : 4200);
   }
 
-  /* News worth interrupting for: things that happen to the human, or to the awards. */
+  /* News worth interrupting for: things that happen to you, or to the awards. */
   function tell(events) {
-    for (const e of events) {
-      if (e.type === 'steal' && e.victim === ME) toast(`${nameOf(e.player)} took 1 ${low(e.res)} from you`, 'bad', 'raider');
-      if (e.type === 'steal' && e.player === ME) toast(`You took 1 ${low(e.res)} from ${nameOf(e.victim)}`, 'good', e.res);
-      if (e.type === 'buyCard' && e.player === ME) toast('You drew ' + IT.CARDS[e.card].name, 'good', 'card');
-      if (e.type === 'raiderRoll') toast('A 7! The raider is on the move', '', 'raider');
-      if (e.type === 'trade' && e.with === ME) toast('You traded with ' + nameOf(e.player), 'good', 'trade');
-      if (e.type === 'trade' && agreedWith === e.player && e.with !== ME) toast(`${nameOf(e.player)} traded with ${nameOf(e.with)} instead`, '', 'trade');
-    }
-    const fresh = state.log.slice(state.log.indexOf(lastEntry) + 1);
+    // Online the entries are copies, so go by their numbers, which only ever rise.
+    const fresh = state.log.slice(state.log.findLastIndex(e => e === lastEntry || (lastEntry && e.id <= lastEntry.id)) + 1);
     lastEntry = state.log[state.log.length - 1] || null;
-    for (const e of fresh) if (e.kind === 'award' && state.phase !== 'over') toast(e.text, e.player === ME ? 'good' : '', 'star');
-    if (fresh.length) el('live').textContent = fresh.map(e => e.text).join(' ');
+    const told = word => fresh.some(e => e.text.includes(word));
+    for (const e of events) {
+      const loot = e.res && '1 ' + low(e.res);
+      if (e.type === 'steal' && e.victim === ME) toast(`${nameOf(e.player)} took ${loot} from you`, 'bad', 'raider', told(loot));
+      if (e.type === 'steal' && e.player === ME) toast(`You took ${loot} from ${nameOf(e.victim)}`, 'good', e.res, told(loot));
+      if (e.type === 'buyCard' && e.player === ME) toast('You drew ' + IT.CARDS[e.card].name, 'good', 'card');
+      if (e.type === 'raiderRoll') toast('A 7! The raider is on the move', '', 'raider', true);
+      if (e.type === 'trade' && e.with === ME) toast('You traded with ' + nameOf(e.player), 'good', 'trade', true);
+      if (e.type === 'trade' && agreedWith === e.player && e.with !== ME) {
+        toast(`${nameOf(e.player)} traded with ${e.with === undefined ? 'the market' : nameOf(e.with)} instead`, '', 'trade', true);
+      }
+    }
+    for (const e of fresh) if (e.kind === 'award' && state.phase !== 'over') toast(e.text, e.player === ME ? 'good' : '', 'star', true);
+    if (fresh.length) speak(fresh.map(e => e.text).join(' '));
+  }
+
+  /* Say aloud what is asked of you, when that has changed. A dialog speaks for itself. */
+  function ask() {
+    const { title } = prompt(), stop = trouble(), yours = state.phase !== 'over' && state.current === ME && state.phase === 'roll';
+    const asked = myMove() || stop ? title : '';
+    if (asked && asked !== lastAsked && !IT.Dialogs.isOpen()) speak((yours && !stop ? 'Your turn. ' : '') + title + (/\w$/.test(title) ? '.' : ''));
+    lastAsked = asked;
+  }
+
+  /* People come and go in the waiting room while you play on alone. */
+  function greet() {
+    const here = room && room.status === 'lobby' ? room.seats.filter(s => s.kind === 'human' && !s.you).map(s => s.name) : null;
+    if (here && company && !IT.Dialogs.isOpen()) {
+      for (const name of here) if (!company.includes(name)) toast(name + ' has joined the room', 'good', 'people');
+      for (const name of company) if (!here.includes(name)) toast(name + ' has left the room', '', 'people');
+    }
+    company = here;
   }
 
   const SOUNDS = [['win', 'win'], ['raiderRoll', 'raider'], ['steal', 'raider'], ['raider', 'raider'], ['roll', 'roll'], ['trade', 'trade'], ['playCard', 'card'], ['buyCard', 'card'], ['build', 'build']];
@@ -456,28 +645,37 @@
   /* Short movements on the dashboard. The elements are new after every redraw, so there is
    * nothing to clean up. */
   function liven(events) {
-    const board = el('dashboard');
+    const add = (q, look) => { const node = document.querySelector('.game-screen ' + q); if (node) node.classList.add(look); };
     for (const e of events) {
-      if (e.type === 'roll') board.querySelector('.dice').classList.add('rolling');
-      const gains = e.type === 'gain' && e.player === ME ? e.gains : e.type === 'steal' && e.player === ME ? { [e.res]: 1 } : {};
-      for (const r in gains) if (gains[r]) board.querySelector(`[data-res="${r}"]`).classList.add('gained');
+      if (e.type === 'roll') add('.dice', 'rolling');
+      const gains = e.type === 'gain' && e.player === ME ? e.gains : e.type === 'steal' && e.player === ME && e.res ? { [e.res]: 1 } : {};
+      for (const r in gains) if (gains[r]) add(`[data-res="${r}"]`, 'gained');
     }
   }
 
-  /* ---- Update ---------------------------------------------------------------------------------------------------------- */
+  /* ---- 10. Update ----------------------------------------------------------------------------------------------- */
 
-  function update(events, action) {
-    state = game.state;
-    if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
-    else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
-    if (tipOwner && !tipOwner.isConnected) hideTip();
+  function draw() {
+    const places = targets();
     drawTools();
     drawBoardTexts();
     drawPlaques();
     drawLog();
     drawDashboard();
+    drawHoldings();
+    if (IT.Render.draw(state, places, ME)) strayed = true;
     if (tipOwner && !tipOwner.isConnected) hideTip();
-    IT.Render.draw(state, targets());
+    return places;
+  }
+
+  function update(events, action) {
+    state = game.state;
+    ME = game.seat || 0;
+    room = IT.Room.info();
+    sending = false;
+    if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
+    else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
+    const places = draw();
     if (events.length) {
       IT.Render.animate(state, events);
       liven(events);
@@ -487,50 +685,85 @@
     const offer = state.proposal;
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;
     IT.Dialogs.sync(state, events, action);
+    follow(places);
+    greet();
+    ask();
   }
 
   function newBoard() {
     state = game.state;
-    mode = null;
+    ME = game.seat || 0;
+    room = IT.Room.info();
+    mode = cameFrom = warned = null;
     lastEntry = state.log[state.log.length - 1] || null;
+    task = lastAsked = '';
     el('toasts').replaceChildren();
     toggleLog(false);
     IT.Render.newBoard(state);
     update([]);
   }
 
-  /* ---- Setting up ---------------------------------------------------------------------------------------------------------- */
+  /* ---- 11. Setting up --------------------------------------------------------------------------------------------- */
 
   const KEYS = { r: 'roll', e: 'end', 1: 'road', 2: 'outpost', 3: 'haven', 4: 'card', t: 'trade', p: 'pause' };
+  /* Single keys can be switched off, since they get in the way of some people's software. */
+  const keysOn = () => game.settings.keys !== false;
+  function keyHint(key) { return keysOn() ? ` (${key})` : ''; }
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || IT.Dialogs.isOpen()) return;
     if (e.key === 'Escape') {
       hideTip();
-      if (!el('log-full').hidden) { toggleLog(false); el('log-more').focus(); }
+      if (!el('log-full').hidden) { toggleLog(false); focusOn(el('log-more')); }
       else if (mode && !state.freeRoads) run('cancel');
       return;
     }
-    const command = KEYS[e.key.toLowerCase()];
+    const command = keysOn() && KEYS[e.key.toLowerCase()];
     if (!command) return;
     e.preventDefault();
     run(command);
-    if (['road', 'outpost', 'haven'].includes(command) || state.phase === 'raider') focusMap();
+  }
+
+  /* One press is one press, however long the key is held and wherever the focus has gone since. */
+  function onAnyKey(e) {
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) keyboard = true;
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest('button, [role="button"]')) e.preventDefault();
+  }
+
+  /* A double click is one click. Its second half would hit whatever the first has put there. */
+  let clicked = null;
+  function onAnyClick(e) {
+    const before = clicked;
+    clicked = { x: e.clientX, y: e.clientY };
+    if (e.detail > 1 && before && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 24) { e.stopPropagation(); e.preventDefault(); }
   }
 
   function init(controller) {
     game = controller;
+    const screen = document.querySelector('.game-screen');
     IT.Icons.mount();
-    el('resume').innerHTML = svg('play') + 'Resume';
     IT.Render.init(el('board-map'), pick);
     IT.Dialogs.init(game);
     el('brand-mark').innerHTML = '<use href="#ba-hex" fill="#4fa6c6"/><path d="M-44 25C-26 12 28 12 44 25L0 52z" fill="#f2dfae"/>' +
       '<use href="#ba-palm" transform="translate(-5 27)scale(1.75)"/><use href="#ba-rim"/>';
-    document.querySelector('.game-screen').addEventListener('click', e => {
+    screen.addEventListener('click', onAnyClick, true);
+    screen.addEventListener('click', e => {
       const target = e.target.closest('[data-do]');
-      if (target) run(target.dataset.do);
+      if (!target) return;
+      pressed = target.dataset.do;
+      run(pressed);
     });
+    /* A mouse wheel turns down, but the cards lie side by side. */
+    screen.addEventListener('wheel', e => {
+      const row = e.target.closest('.dev-row'), before = row && row.scrollLeft;
+      if (!row || e.deltaX || e.ctrlKey || e.shiftKey) return;
+      row.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1);      // in lines or in pixels
+      if (row.scrollLeft !== before) e.preventDefault();
+    }, { passive: false });
+    addEventListener('pointerdown', () => { keyboard = false; }, true);
+    document.addEventListener('keydown', onAnyKey, true);
     document.addEventListener('keydown', onKey);
+    small.addEventListener('change', () => { if (state) update([]); });
     wireTips();
   }
 
