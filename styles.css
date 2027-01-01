@@ -733,6 +733,13 @@ html:has(dialog[open]) { overflow: hidden; }
   opacity: 0; animation: appear .2s .7s forwards;
 }
 
+/* A phone on its side, or a page at 200%: the title and the buttons leave more room for the rest. */
+@media (max-height: 480px) {
+  .dialog:not(.full) { max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); }
+  .dialog-head { padding-block: 5px; }
+  .dialog-head h2 { font-size: 22px; }
+  .dialog-foot { padding-block: 7px 9px; }
+}
 @media (max-width: 600px) {
   .dialog-head, .dialog-body, .dialog-foot { padding-inline: 16px; }
   .dialog-foot { gap: 10px; padding-block: 12px 16px; }
@@ -1174,6 +1181,8 @@ fieldset:disabled .choices { opacity: .6; }
 @keyframes sc-drift { 30% { transform: translate(-7px, 9px); } 70% { transform: translate(6px, 20px); } }
 
 @media (forced-colors: active) {
+  .dialog:not(.full), .sheet { background: Canvas; }
+  .dialog:not(.full) { border: 2px solid; }
   .seg input:checked + span { outline: 2px solid Highlight; }
   .switch input { border: 1px solid; }
   .stepper, .choice .res-card, .dialog .btn:not(:focus-visible) { outline: 1px solid; }
