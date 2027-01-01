@@ -22,7 +22,7 @@ const { create, choosePort } = require('../server.js');
 
 const ROOT = path.join(__dirname, '..');
 const SHORT = { beat: 400, quiet: 2400 };                      // for the server
-const TIMES = { ...SHORT, dial: 3000, open: 5000, search: 10000 };   // for net.js
+const TIMES = { ...SHORT, dial: 3000, knock: 700, open: 5000, search: 10000 };   // for net.js
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const big = '*'.repeat(60000);
 
@@ -620,6 +620,37 @@ describe('net.js', { concurrency: 4 }, () => {
     await Promise.all([host.close(), guest.close()]);
   });
 
+  /* Chromium stumbles now and then, and the other side never hears about it. The guest used to be told that
+   * there is no such room. A slow answer is different: then there is more than one in the end. */
+  for (const [what, who, step, late] of [
+    ['the browser of the host stumbles over a knock', 'host', 'setLocalDescription'],
+    ['the browser of the guest stumbles while it knocks', 'guest', 'setLocalDescription'],
+    ['the host is slow to answer', 'host', 'setRemoteDescription', TIMES.dial / 2]
+  ]) {
+    scene('direct: ' + what, ['direct'], async code => {
+      const [host, guest] = await Promise.all([open(folder), open(folder)]);
+      await (who === 'host' ? host : guest).page.evaluate(([step, late]) => {
+        const real = RTCPeerConnection.prototype[step];
+        RTCPeerConnection.prototype[step] = function (...args) {
+          if (late) return new Promise(done => setTimeout(done, late)).then(() => real.apply(this, args));
+          RTCPeerConnection.prototype[step] = real;
+          return Promise.reject(new Error('Fingerprint provided but no identity available.'));
+        };
+      }, [step, late]);
+      await host.run('host', code);
+      await host.status('open');
+      await guest.run('join', code);
+      await guest.status('open', 'failed');
+      for (let i = 0; i < 3; i++) { await guest.run('tell', { echo: i }); await sleep(TIMES.quiet / 2); }
+      assert.deepEqual((await guest.got(3)).map(m => m.heard), [0, 1, 2]);
+      assert.deepEqual((await guest.seen()).status, ['open'], 'once, and for good');
+      assert.equal(new Set((await host.got(3)).map(([line]) => line)).size, 1, 'all on one line');
+      await host.page.evaluate(() => link.close());           // but the page stays open
+      await guest.status('lost');
+      await Promise.all([host.close(), guest.close()]);
+    });
+  }
+
   scene('relay: a guest is offline for a while', ['relay'], async code => {
     const [host, guest] = await Promise.all([open(relay), open(relay)]);
     await host.run('host', code);
@@ -646,6 +677,19 @@ describe('net.js', { concurrency: 4 }, () => {
     await Promise.all([host.status('failed'), guest.status('failed')]);
     for (const p of [host, guest]) assert.match((await p.seen()).errors.at(-1), /seem to be offline/);
     await Promise.all([host.close(), guest.close()]);
+  });
+
+  /* A preview inside another page, for instance. Nobody should have to wait there, or check their Wi-Fi. */
+  scene('a page that may not connect to others says so at once', [], async code => {
+    for (const rule of ["connect-src 'self'", "connect-src 'none'"]) {
+      const strict = await serve(bareFolder().prependListener('request', (req, res) => res.setHeader('Content-Security-Policy', rule)));
+      const [host, guest] = await Promise.all([open(strict), open(strict)]), began = Date.now();
+      await Promise.all([host.run('host', code), guest.run('join', code)]);
+      await Promise.all([host.status('failed'), guest.status('failed')]);
+      assert.ok(Date.now() - began < TIMES.dial - 500, rule);
+      for (const p of [host, guest]) assert.deepEqual((await p.seen()).keys, ['walled'], rule);
+      await Promise.all([host.close(), guest.close()]);
+    }
   });
 
   scene('mixed: the host comes from our server, a guest from a folder on the web', ['direct'], async code => {

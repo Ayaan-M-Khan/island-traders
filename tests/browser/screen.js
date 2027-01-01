@@ -355,6 +355,7 @@ describe('The game screen', { concurrency: 4 }, () => {
         const cut = await g.page.evaluate(() => [...document.querySelectorAll('.stat, .dash-title, .hand-size, .build-name, .plaque, .plaque-stats, .turn-row .btn, .dash-head, .tools .btn')]
           .filter(n => n.checkVisibility() && n.scrollWidth > n.clientWidth + 1).map(n => n.className + ': ' + n.textContent.trim().slice(0, 50)));
         assert.deepEqual(cut, [], moment);
+        assert.deepEqual(await g.clashes(), [], moment);
       }
     });
   }
@@ -413,6 +414,7 @@ describe('The game screen', { concurrency: 4 }, () => {
           return at.width && (at.left < box.left - 1 || at.right > box.right + 1);
         }).map(node => node.className + ': ' + node.textContent.trim().slice(0, 60)));
         assert.deepEqual(out, [], 'nothing sticks out of its box');
+        assert.deepEqual(await g.clashes(), []);
         assert.match(await g.page.evaluate(() => document.querySelector('.rolled').innerText), new RegExp(` rolled ${total}$`));
       }
       assert.equal(await g.page.evaluate(() => document.querySelector('.plaque-name').dataset.tip), wide[0]);

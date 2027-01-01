@@ -162,7 +162,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   content: ""; flex: none; width: 14px; height: 14px; margin-right: 9px; border-radius: 50%;
   background: var(--pc); box-shadow: 0 0 0 2.5px #fffdf7;
 }
-.turn-pill span { margin-right: -8px; overflow: hidden; text-overflow: ellipsis; }     /* a long name gives way, the round does not */
+.turn-pill span { overflow: hidden; text-overflow: ellipsis; }     /* a long name gives way, the round does not */
 
 /* ---- 3. Player plaques ---------------------------------------------------------------------------- */
 .plaques {
@@ -1226,7 +1226,8 @@ fieldset:disabled .choices { opacity: .6; }
 
 @container dialog (min-width: 900px) { .score-table thead th, .stats thead th { height: 74px; } }
 @container dialog (min-width: 900px) and (max-width: 1099px) {
-  .score-table thead th, .stats thead th { font-size: 13px; }
+  .score-table thead th, .stats thead th { padding-inline: 1px; font-size: 13px; letter-spacing: -.01em; }
+  .score-table thead th:first-child { width: 22%; }
   .stats thead td { width: 42%; }
 }
 
@@ -1254,6 +1255,7 @@ fieldset:disabled .choices { opacity: .6; }
   .stats thead th { font-size: 13px; }
   .stats tbody th { padding-left: 30px; font-size: 14px; }
 }
+@container dialog (max-width: 330px) { .score-table thead th { font-size: 12px; letter-spacing: -.02em; } }
 
 /* ---- 8. Rules ----------------------------------------------------------------------------------- */
 .rules { --dev-art: 44px; font-size: 16px; line-height: 1.5; }

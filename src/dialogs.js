@@ -608,7 +608,9 @@
     const { name, box } = top(), target = e.target.closest('[data-do]');
     // The backdrop belongs to the dialog element itself. Dragging text out there is not a click.
     if (e.target === box && pressed === box && DIALOGS[name].info) return dismiss();
-    if (!target || target.type === 'submit') return;      // a submit button speaks through its form
+    if (!target) return;
+    // Enter in a text field clicks this button too. Nothing is ever sent, and a frame around the page might not allow it.
+    if (target.type === 'submit') e.preventDefault();
     if (target.getAttribute('aria-disabled')) return nudge(target);
     const [verb, arg] = target.dataset.do.split(':');
     COMMANDS[verb](arg, target);
@@ -626,10 +628,6 @@
   function onControl({ type, target }) {
     const handler = DIALOGS[top().name][type];
     if (handler) handler(target);
-  }
-  function onSubmit(e) {
-    e.preventDefault();
-    COMMANDS[e.target.dataset.submit]();
   }
 
   const KEY_STEPS = { ArrowUp: 1, ArrowRight: 1, '+': 1, ArrowDown: -1, ArrowLeft: -1, '-': -1, Home: -99, End: 99 };
@@ -790,7 +788,6 @@
     root.addEventListener('click', onClick);
     root.addEventListener('change', onControl);
     root.addEventListener('input', onControl);
-    root.addEventListener('submit', onSubmit);
     root.addEventListener('keydown', onKey);
     // These two do not bubble. A browser may close a dialog without asking, hence the second.
     root.addEventListener('cancel', e => { e.preventDefault(); dismiss(); }, true);

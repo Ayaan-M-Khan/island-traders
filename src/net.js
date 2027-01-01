@@ -21,6 +21,7 @@
     beat: 4000,       // the two ends of a line greet each other this often
     quiet: 11000,     // a line that has been silent for this long is dead
     dial: 12000,      // one attempt to connect may take this long
+    knock: 3000,      // within it, a guest whom nobody answers knocks this often
     open: 20000,      // a host gives up if no way has opened by then
     search: 60000     // a guest looks for a lost host for this long
   };
@@ -38,6 +39,7 @@
     moved: 'You opened this room again in another tab, so it has closed here.',
     blocked: 'The room is there, but this network does not let the two of you connect. Try another network, such as a phone hotspot.',
     old: 'This browser cannot play online. Try a current version of Chrome, Edge, Firefox or Safari.',
+    walled: 'The page around this game does not let it connect to other players. Open the game at its own web address.',
     net: 'The meeting point for online games does not answer. Check your connection and try again in a minute.',
     lost: 'The connection is gone. Trying to get it back.',
     gone: 'The host cannot be reached any more. Ask if their page is still open, then try again.'
@@ -269,6 +271,12 @@
 
   const meet = (id, token) => new window.peerjs.Peer(id, { token, ...IT.Net.broker });
 
+  /* Inside another page, such as a preview, the game may be forbidden to connect to the meeting point.
+   * PeerJS would wait in vain. But the browser tells the page, and it does so at once. */
+  let forbidden = false;
+  addEventListener('securitypolicyviolation', e => { if (/^ws/.test(e.blockedURI)) forbidden = true; });
+  const ifWalled = then => pause(500).then(() => { if (forbidden) then('walled'); });
+
   /* Dress up a PeerJS connection as a line. PeerJS cuts long texts into pieces that every browser can
    * take, and puts them together again. A greeting is a bare word, which can never be JSON. */
   function direct(conn, on) {
@@ -297,6 +305,7 @@
   /* The host's side: be at the meeting point under the name of the room, and go back there whenever
    * the connection to it is lost. The lines to the guests do not depend on it. */
   function hostDirect(code, on) {
+    const lines = new Set();
     let peer = null, tries = 0, why = 'net', timer = null, closed = false;
 
     function enter() {
@@ -309,7 +318,10 @@
       peer.on('open', here);
       peer.on('error', e => { why = WHY[e.type] || 'net'; });
       peer.on('disconnected', again);
-      peer.on('connection', conn => direct(conn, { open() {}, beat: on.beat, message: on.message, gone: on.gone }));
+      peer.on('connection', conn => lines.add(direct(conn, {
+        open() {}, beat: on.beat, message: on.message,
+        gone(line) { lines.delete(line); on.gone(line); }
+      })));
     }
     function here() { clearTimeout(timer); tries = 0; on.up('direct'); }
     function again() {
@@ -320,22 +332,38 @@
     }
 
     enter();
-    return { close() { closed = true; clearTimeout(timer); peer.destroy(); } };      // hangs up on every guest
+    return {
+      close() {
+        closed = true;
+        clearTimeout(timer);
+        lines.forEach(line => line.close());        // PeerJS would forget some, if a guest had to knock twice
+        peer.destroy();
+      }
+    };
   }
 
   /* A guest's call, like callRelay(). */
   const callDirect = (code, on) => new Promise(done => {
-    const peer = meet(ID + 'guest-' + secret(), secret());
-    let conn = null, line = null;
-    const fail = why => { clearTimeout(timer); peer.destroy(); done(why); };
+    const peer = meet(ID + 'guest-' + secret(), secret()), knocks = [];
+    let line = null, again = null, upset = false;
+    const forget = except => knocks.forEach(conn => { if (conn !== except) conn.close(); });
+    const fail = why => { clearTimeout(timer); clearTimeout(again); forget(); peer.destroy(); done(why); };
+    const answered = () => knocks.some(conn => conn.peerConnection && conn.peerConnection.remoteDescription);
     // If the host has answered but there is still no line, then the networks are in the way.
-    const timer = setTimeout(() => fail(!conn ? 'net' : conn.peerConnection && conn.peerConnection.remoteDescription ? 'blocked' : 'none'), times.dial);
-    peer.on('open', () => {
-      if (conn) return;
-      conn = peer.connect(ID + code, { reliable: true });
+    const timer = setTimeout(() => fail(!knocks.length ? 'net' : upset || answered() ? 'blocked' : 'none'), times.dial);
+    ifWalled(fail);
+
+    /* Now and then a browser stumbles over a knock and does not answer. Nobody tells us, so knock again. */
+    function knock() {
+      if (line || answered() || peer.disconnected) return;
+      const conn = peer.connect(ID + code, { reliable: true });
+      knocks.push(conn);
+      again = setTimeout(knock, times.knock);
       direct(conn, {
         open(opened) {
+          if (line) return opened.close();          // a slow answer to another knock
           clearTimeout(timer);
+          forget(conn);
           line = { send: opened.send, close() { opened.close(); peer.destroy(); } };
           done(line);
           setTimeout(() => peer.disconnect(), times.dial);      // we have met, so leave the meeting point
@@ -344,8 +372,9 @@
         message: (from, data) => on.message(line, data),
         gone() { peer.destroy(); on.gone(line); }
       });
-    });
-    peer.on('error', e => { if (!line) fail(WHY[e.type] || 'net'); });
+    }
+    peer.on('open', () => { if (!knocks.length) knock(); });
+    peer.on('error', ({ type }) => { if (type === 'webrtc') upset = true; else if (!line) fail(WHY[type] || 'net'); });
   });
 
   /* ---- The host ------------------------------------------------------------------------------------------------- */
@@ -403,11 +432,11 @@
       stay();
       ways.forEach(way => way.close());
     }
-    function fail() { if (!closed) { close(); giveUp(onStatus, problem); } }
+    function fail(why = problem) { if (!closed) { close(); giveUp(onStatus, why); } }
 
-    const stay = atExit(close), timer = setTimeout(fail, times.open);
+    const stay = atExit(close), timer = setTimeout(() => fail(), times.open);
     ways.push(hostDirect(code, on));
-    findRelay().then(found => { if (found && !closed) ways.push(hostRelay(code, on)); });
+    findRelay().then(found => { if (!found) ifWalled(fail); else if (!closed) ways.push(hostRelay(code, on)); });
     return { send: (line, data) => line.send(data), drop: line => line.close(), close };
   }
 
@@ -436,7 +465,7 @@
       const why = await Promise.all(ways.map((call, i) => keepCalling(call, i * 700, time, over)));
       if (over()) return;
       close();
-      giveUp(onStatus, been ? 'gone' : ['full', 'blocked', 'none', 'old'].find(w => why.includes(w)));
+      giveUp(onStatus, been ? 'gone' : ['full', 'blocked', 'none', 'old', 'walled'].find(w => why.includes(w)));
     }
 
     async function keepCalling(call, wait, time, over) {

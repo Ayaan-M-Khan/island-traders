@@ -166,6 +166,31 @@ function greyed(command) {
   return button.getAttribute('aria-disabled') ? (button.dataset.tip || 'greyed out').split('|')[0] : null;
 }
 
+/* Words that run into other words, in the topmost dialog or on the whole page. Only the part that shows
+ * counts, and of each line the middle half, where the letters are. The bar at the bottom of a small
+ * window lies over the page, so what is under it does not count either. */
+function clashes() {
+  const box = document.querySelector('dialog:last-of-type') || document.querySelector('.game-screen'), found = [];
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode());) {
+    const parent = node.parentElement, range = new Range();
+    if (!node.data.trim() || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || parent.closest('svg, .sr-only, #toasts')) continue;
+    range.selectNode(node);
+    for (const r of range.getClientRects()) {
+      let { left, right, top, bottom } = r;
+      [top, bottom] = [top + r.height / 4, bottom - r.height / 4];
+      for (let a = parent; a !== box; a = a.parentElement) {
+        if (getComputedStyle(a).overflow === 'visible') continue;
+        const edge = a.getBoundingClientRect();
+        [left, right, top, bottom] = [Math.max(left, edge.left), Math.min(right, edge.right), Math.max(top, edge.top), Math.min(bottom, edge.bottom)];
+      }
+      if (right > left && bottom > top) found.push({ node, left, right, top, bottom, bar: !!parent.closest('.turn-bar'), text: node.data.trim().slice(0, 30) });
+    }
+  }
+  const clash = (a, b) => a.node !== b.node && a.bar === b.bar && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  return found.flatMap((a, i) => found.slice(i + 1).filter(b => clash(a, b)).map(b => `${a.text} | ${b.text}`));
+}
+
 /* ---- A window with the game ---------------------------------------------------------------------- */
 
 const sum = list => list.reduce((n, m) => n + m, 0);
@@ -251,6 +276,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     title: () => page.evaluate(() => (document.querySelector('dialog') ? words(all('h1, h2')[0]) : null)),
     why: command => page.evaluate(greyed, command),
     read: () => page.evaluate(read),
+    clashes: () => page.evaluate(clashes),
     owed: total => page.evaluate(owed, total),
     until: test => page.waitForFunction(`(${test})(IT.game.state)`),
     // act

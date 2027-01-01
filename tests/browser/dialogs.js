@@ -38,6 +38,7 @@ function cardboard() {
   Object.assign(window, { room: null, invited: '', asked: [] });
   const note = name => (...args) => { asked.push([name, ...args]); return { ok: true, pending: true, error: null, events: [] }; };
   for (const name of ['open', 'join', 'leave', 'retry', 'set', 'free', 'start', 'again', 'regroup', 'standIn', 'back', 'request']) IT.Room[name] = note(name);
+  addEventListener('submit', note('submit'), true);      // a frame around the page may forbid forms, so there should be none
   Object.assign(IT.Room, {
     info: () => structuredClone(room), invite: () => invited, savedName: () => 'Ayla', share() {},
     isHost: () => !!room && room.role === 'host', isGuest: () => !!room && room.role === 'guest'
@@ -208,7 +209,14 @@ test('when the line is down, it says so and offers a way', {}, async g => {
   assert.equal(await g.title(), 'The room is not open');
   await g.press('room-retry');
   await g.press('room-leave');
-  assert.deepEqual(await notes(g), [['retry'], ['leave'], ['retry'], ['leave']]);
+  await g.press('close');
+  assert.deepEqual(await notes(g), [['retry'], ['leave'], ['retry'], ['leave'], ['leave']], 'a room that never was does not stay behind');
+  // Here the game may still be there, and somebody is in it.
+  await now(g, room('guest', 'lobby', ['Ayla', 'Ben']));
+  await now(g, room('guest', 'failed', ['Ayla', 'Ben'], { error: 'The host cannot be reached.' }));
+  await g.press('close');
+  assert.deepEqual(await notes(g), [], 'closing the window is not leaving');
+  await show(g);
   // The host is cut off while the others wait.
   await now(g, room('host', 'opening', ['Ayla', 'Ben'], { error: 'You seem to be offline.' }));
   assert.equal(await g.title(), 'Connection lost');
@@ -391,6 +399,7 @@ test('the longest names fit, on a phone and on the smallest window', {}, async g
         });
         return [body.scrollWidth <= body.clientWidth, out.map(node => node.textContent)];
       }), [true, []], `${what} at ${width}px`);
+      assert.deepEqual(await g.clashes(), [], `${what} at ${width}px`);
     }
   }
 });

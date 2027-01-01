@@ -25,6 +25,7 @@
   const isPerson = s => s.kind === 'human';
   const hostOf = room => (room.seats.find(s => s.host) || { name: 'the host' }).name;
   const mine = room => room.seats.find(s => s.you) || {};
+  const alone = room => !room.seats.some(s => isPerson(s) && !s.you);
   /* A code is read out letter by letter. */
   const spelled = code => [...code].join(' ');
   const KEEP_OPEN = 'Keep this tab open, because the game runs here, in your browser.';
@@ -62,7 +63,7 @@
   function choose(room) {
     const d = draft(), error = d.error || (room ? room.error : '');
     const title = text => head('online', text).replace('<h2 ', '<h2 tabindex="-1" ');
-    const form = (...inside) => `<form id="room-form" class="room-form" data-submit="room-join" novalidate>${inside.join('')}</form>`;
+    const form = (...inside) => `<form id="room-form" class="room-form">${inside.join('')}</form>`;
     if (d.invite) {
       return title(`You are invited to room ${escape(d.invite)}`) + body(harbor(d.invite, berths(true)), form(nameField(), trouble(error))) +
         foot('<p class="progress">No account needed</p>', button('room-other', 'Use Another Code', 'quiet'), joinButton('jungle'));
@@ -239,8 +240,8 @@
     /* Leaving costs a guest nothing. When the host leaves, it is over for everybody, so ask. */
     'room-leave'() {
       const d = draft(), room = info();
-      const alone = !room || room.role === 'guest' || (room.status !== 'playing' && !room.seats.some(s => isPerson(s) && !s.you));
-      if (!alone && !d.sure) { d.sure = true; return repaint(); }
+      const harmless = !room || room.role === 'guest' || (room.status !== 'playing' && alone(room));
+      if (!harmless && !d.sure) { d.sure = true; return repaint(); }
       d.sure = false;
       // Whoever was inside and goes is done with this code. An attempt that was cancelled can be made again.
       if (room && room.status !== 'opening') Object.assign(d, { invite: '', code: '' });
@@ -319,7 +320,7 @@
       const code = info() ? '' : IT.Room.invite();
       if (code) { Object.assign(own().draft, { invite: code, error: '' }); repaint(); }
     },
-    /* A failed attempt is over when its message has been read. */
-    dismissed() { const room = info(); if (room && outside(room)) IT.Room.leave(); }
+    /* An attempt that failed before anybody else was there is over when its message has been read. */
+    dismissed() { const room = info(); if (room && room.status === 'failed' && alone(room)) IT.Room.leave(); }
   }, commands);
 })(globalThis.IT = globalThis.IT || {});

@@ -118,7 +118,7 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       const context = like ? like.page.context() : await b.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
       if (!like) {
         windows.push(context);
-        const net = { ...NET, dial: 4000, open: 12000, search: 15000 };
+        const net = { ...NET, dial: 4000, knock: 1700, open: 12000, search: 15000 };
         await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net, broker: await broker });
         if (broker) await context.route('**/rooms/**', route => route.fulfill({ status: 404 }));
         else await context.routeWebSocket(/peerjs/, ws => ws.close());
