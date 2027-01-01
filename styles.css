@@ -40,7 +40,7 @@
 
 /* ---- 2. Page ------------------------------------------------------------------------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: rgba(33, 60, 61, .14); }
 body {
   margin: 0;
   background: var(--grain) var(--page);
@@ -228,11 +228,13 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque { padding: 11px 11px 8px 15px; box-shadow: inset 5px 0 0 var(--pc), 0 0 0 1px rgba(33, 60, 61, .25), var(--shadow-sm); }
   .plaque.is-active { box-shadow: inset 5px 0 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
 }
-/* Where that column hides the sea west of the island, the boat sails below it and nothing peeks out. */
+/* Where that column hides the sea west of the island, the boat sails below it and nothing peeks out. Nor
+ * does anything at the edges of a board with little sea. */
 @container board (min-width: 700px) and (max-width: 999px) and (max-aspect-ratio: 8 / 5) {
   .ba-boat-small > use { translate: 0 70px; }
   .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"]) { display: none; }
 }
+@container board (max-width: 699px) { .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"]) { display: none; } }
 @container board (min-width: 700px) and (max-width: 999px) and (max-height: 600px) { .ba-boat-small { display: none; } }
 /* A low window: names and points only. */
 @container board (min-width: 480px) and (max-height: 520px) {
@@ -287,6 +289,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .log-strip li, .log-full li { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); }
 .log-strip li { flex: none; }
 .log-strip .new { color: var(--ink); font-weight: 600; }          /* the latest move, with all it led to */
+:is(.log-strip ol, .log-full):empty::after { content: "Moves appear here."; color: var(--ink-soft); }
 :is(.log-strip, .log-full) li::before {
   content: ""; width: 11px; height: 11px; flex: none; border-radius: 50%;
   background: var(--pc); box-shadow: 0 0 0 1.5px var(--ink);
@@ -359,8 +362,9 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* The whole island, and below it the bar with the dice. Upright, the panel is as tall as the island needs. */
 .has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 12px), 58vh, 780px); }
 @media (max-width: 639px) { .has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 8px), min(92vw + 140px, 100vh - 196px), 780px); } }
-.has-bar .toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); justify-items: center; max-width: none; margin: 0; }
+.has-bar .toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); justify-self: stretch; justify-items: center; max-width: none; margin: 0; }
 .has-bar .toast:nth-last-child(n + 3) { display: none; }
+@media (min-width: 640px) { .has-bar .toasts { left: 30px; justify-items: start; } }      /* below the plaques, beside the island */
 @media (max-width: 720px) {
   .brand h1 { font-size: 21px; }
   .brand button { gap: 8px; }
@@ -451,13 +455,15 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 
 /* ---- 6. Forced colours ------------------------------------------------------------------------------------ */
-/* Windows' contrast themes drop backgrounds and shadows, so edges have to say what those said. The map
- * and the player colours are pictures, and keep theirs. */
+/* Windows' contrast themes drop colours and shadows, so edges have to say what those said. The map and
+ * the player colours are pictures, and keep theirs. */
 @media (forced-colors: active) {
+  body, .game-screen :is(.panel, .board-panel, .plaque, .turn-bar) { background: Canvas !important; }
   .panel, .board-panel, .plaque, .pill, .log-strip, .log-full, .toast, .float-tip, .tray, .turn-bar { border: 1px solid CanvasText; }
   .btn, .dev-card { border: 1px solid ButtonText; }
-  [aria-disabled="true"] { border-color: GrayText; color: GrayText; }
-  .btn.next, .btn[aria-pressed="true"], .plaque.is-active { outline: 3px solid Highlight; outline-offset: 1px; }
+  .game-screen [aria-disabled="true"] { border: 1px dashed GrayText; color: GrayText !important; }
+  .btn.next, .btn[aria-pressed="true"], .plaque.is-active, .holds-award { outline: 3px solid Highlight; outline-offset: 1px; }
+  .plaque::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; border-radius: 12px 0 0 12px; background: var(--pc); box-shadow: 0 0 0 1px CanvasText; forced-color-adjust: none; }
   .board-map, .plaque-crest, .seat, .turn-pill::before, :is(.log-strip, .log-full) li::before, .res-pic, .card-art, .die, .track i { forced-color-adjust: none; }
   .veil { background: Canvas; }
   .prompt { padding: 2px 8px; background: Canvas; }
