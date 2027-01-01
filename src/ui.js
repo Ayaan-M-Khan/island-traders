@@ -686,7 +686,7 @@
     });
     document.addEventListener('focusin', e => {
       const owner = ownerOf(e.target);
-      if (owner && !muted && marked(e.target)) showTip(owner); else hideTip();
+      if (owner && !muted && marked(e.target)) showTip(owner); else if (!held) hideTip();      // a held button gets the focus when it is let go
     });
     document.addEventListener('focusout', e => { if (tipOwner && tipOwner === ownerOf(e.target)) hideTip(); });
     document.addEventListener('scroll', hideTip, true);

@@ -21,6 +21,10 @@ const TABLET = { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobil
 const PLENTY = { timber: 3, grain: 3, clay: 3, ore: 3, sheep: 3 };
 const myTurn = s => s.current === 0 && s.phase === 'roll';
 
+/* The small screens: phones and a tablet upright, phones on their side, and the same with the bars of a browser. */
+const SMALL = ['320x568', '375x553', '375x667', '390x664', '390x844', '430x932', '768x1024', '568x300', '568x320', '667x375', '844x390', '932x430'];
+const finger = size => { const [width, height] = size.split('x').map(Number); return { viewport: { width, height }, hasTouch: true, isMobile: true }; };
+
 /* One subject is one test, in a window of its own. The console has to stay empty. */
 function check(name, options, play) {
   it(name, { timeout: 60000 }, async t => {
@@ -66,6 +70,55 @@ function tools({ page }) {
         return lines.map(p => p.textContent);
       });
     },
+    /* A notch and a home bar, as a phone has them. */
+    async notch({ width, height }) {
+      const wire = await page.context().newCDPSession(page);
+      await wire.send('Emulation.setSafeAreaInsetsOverride', { insets: width > height ? { left: 59, right: 59, top: 0, bottom: 21 } : { top: 59, bottom: 34, left: 0, right: 0 } });
+    },
+    /* A finger on the middle of something for so many milliseconds. */
+    async hold(q, ms) {
+      const wire = await page.context().newCDPSession(page), { x, y, width, height } = await page.locator(q).filter({ visible: true }).first().boundingBox();
+      await wire.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+      await page.waitForTimeout(ms);
+      await wire.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+    /* Whatever is wrong with the layout of a small screen, in words. `edges` are the insets of the safe area. */
+    flaws: (edges = {}) => page.evaluate(({ top = 0, right = 0, bottom = 0, left = 0 }) => {
+      const found = [], root = document.documentElement, screen = document.querySelector('.game-screen'), name = n => n.dataset.do || n.id || n.className.baseVal || n.className;
+      const show = n => n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !n.closest('.toasts') && n.getBoundingClientRect().width > 1;
+      scrollTo(50, 50);
+      if (scrollX || scrollY || root.scrollHeight > innerHeight || root.scrollWidth > innerWidth) found.push('the page scrolls');
+      for (const n of [screen, ...screen.querySelectorAll('.dock, .topbar, .plaques, .dashboard')]) {
+        if (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1) found.push(name(n) + ' has more in it than it shows');
+      }
+      const buttons = [...screen.querySelectorAll('button')].filter(show).map(n => ({ n, at: n.getBoundingClientRect() }));
+      for (const { n, at } of buttons) {
+        if (at.left < left - .5 || at.top < top - .5 || at.right > innerWidth - right + .5 || at.bottom > innerHeight - bottom + .5) found.push(name(n) + ' is under the edge');
+        if (at.width < 44 || at.height < (n.matches('.placing .btn, .plaque .cover') ? 40 : 43.5)) found.push(`${name(n)} is only ${at.width} x ${at.height}`);
+        const there = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+        if (!there || !n.contains(there)) found.push(name(n) + ' is covered');
+      }
+      buttons.forEach((a, i) => buttons.slice(i + 1).forEach(b => {
+        if (Math.min(a.at.right, b.at.right) - Math.max(a.at.left, b.at.left) > 1 && Math.min(a.at.bottom, b.at.bottom) - Math.max(a.at.top, b.at.top) > 1) found.push(name(a.n) + ' lies on ' + name(b.n));
+      }));
+      for (const n of screen.querySelectorAll('.prompt h2, .rolled, .turn-row .btn, .placing p, .res-card, .hand-size, .build-name, .build .cost, .plaque-points')) {
+        if (show(n) && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 2)) found.push('cut off: ' + n.textContent.trim());
+      }
+      for (const n of screen.querySelectorAll('.tab > b, .tab > .icon')) {
+        const at = n.getBoundingClientRect(), tab = n.parentElement.getBoundingClientRect();      // the count at its corner may stick out
+        if (at.width && (at.left < tab.left + 1 || at.right > tab.right - 1)) found.push('sticks out: ' + n.parentElement.textContent);
+      }
+      const over = screen.querySelector('.prompt h2'), dock = screen.querySelector('.dock').getBoundingClientRect(), at = over.getBoundingClientRect();
+      if (show(over) && at.bottom > dock.top + 1 && at.right > dock.left) found.push('the dock covers the prompt');
+      // The whole island, and the words stay off it.
+      const sea = document.querySelector('.board-panel').getBoundingClientRect(), high = Math.max(sea.top, ...[...screen.querySelectorAll('.prompt h2, .log-strip')].filter(show)
+        .map(n => n.getBoundingClientRect()).filter(at => at.left < sea.right - 1 && at.right > sea.left + 1).map(at => at.bottom));
+      for (const n of document.querySelectorAll('.ba-tile')) {
+        const at = n.getBoundingClientRect();
+        if (at.left < sea.left || at.right > sea.right || at.top < high - 1 || at.bottom > Math.min(sea.bottom, innerHeight - bottom)) { found.push('a tile is out of sight'); break; }
+      }
+      return found;
+    }, edges),
     /* Is this thing in the window, all of it, with nothing on top of it in the middle? */
     inSight: q => page.evaluate(q => {
       const node = document.querySelector(q), { left, right, top, bottom } = node.getBoundingClientRect();
@@ -274,7 +327,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     assert.match(await g.tip(), /An outpost goes/);
   });
 
-  check('a finger opens tooltips too, but not on buttons', PHONE, async g => {
+  check('a finger opens tooltips too, but not on buttons', { ...TABLET, viewport: { width: 1024, height: 768 } }, async g => {
     await g.stage(scene([PLENTY]));
     await g.page.tap('.plaque:nth-child(2) .plaque-points');
     assert.equal(await g.tip(), 'Victory points that everyone can see');
@@ -309,7 +362,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     assert.equal(await tip(), 'The raider is here: this tile pays nothing');
   });
 
-  check('on a phone, what you need next is in sight, and the bar hides nothing', PHONE, async g => {
+  check('on a phone, what you need next is in sight, and the dock hides nothing', PHONE, async g => {
     // The landing. Two taps on two places are two moves, however near, and a double tap is one.
     await g.place('vertex', 18);
     await g.page.waitForTimeout(400);
@@ -322,34 +375,31 @@ describe('The game screen', { concurrency: 4 }, () => {
     assert.deepEqual([buildings[corner].player, setup.vertex, setup.need], [0, corner, 'road']);
 
     await g.stage(scene([PLENTY]));
-    await g.page.evaluate(() => scrollTo(0, 9999));
-    for (const q of ['.turn-bar [data-do=roll]', '.turn-bar [data-do=end]']) assert.ok(await g.inSight(q), q);
     await g.press('road');
-    const bar = await g.box('.turn-bar');
+    const dock = await g.box('.dock'), words = await g.box('#prompt-title');
     for (const { y } of await g.page.evaluate(() => [...document.querySelectorAll('.pick')].map(p => p.getBoundingClientRect().toJSON()))) {
-      assert.ok(y > 0 && y < bar.y - 20, 'every path is in sight');
+      assert.ok(y > words.bottom && y < dock.y - 20, 'every path is in sight');
     }
     await g.keys('Escape');
-    // All round the page with the Tab key. Nothing it stops at lies under the bar.
+    // All round the page with the Tab key. Nothing it stops at is out of sight.
     for (let i = 0; i < 24; i++) {
       await g.keys('Tab');
-      const hidden = await g.page.evaluate(() => {
-        const a = document.activeElement, at = a.getBoundingClientRect(), bar = document.querySelector('.turn-bar');
-        return !bar.contains(a) && a !== document.body && (at.bottom > bar.getBoundingClientRect().top + 1 || at.top < 0) ? a.outerHTML.slice(0, 120) : '';
-      });
-      assert.equal(hidden, '');
+      assert.equal(await g.page.evaluate(() => {
+        const a = document.activeElement, at = a.getBoundingClientRect();
+        return a !== document.body && (at.bottom > innerHeight || at.top < 0 || !at.width) ? a.outerHTML.slice(0, 120) : '';
+      }), '');
     }
   });
 
   /* Every size on its own: the page is no longer than the window where it should not be, and the two
    * buttons that are pressed every turn stay where they are, whatever happens around them. */
-  for (const [name, options, fits] of [
-    ['a laptop', { viewport: { width: 1440, height: 900 } }, true],
-    ['a small laptop', { viewport: { width: 1280, height: 720 } }, true],
-    ['a low window', { viewport: { width: 1280, height: 650 } }, true],
-    ['a tablet on its side', { viewport: { width: 1024, height: 768 } }, true],
-    ['a tablet', TABLET, false],
-    ['a phone', PHONE, false]
+  for (const [name, options] of [
+    ['a laptop', { viewport: { width: 1440, height: 900 } }],
+    ['a small laptop', { viewport: { width: 1280, height: 720 } }],
+    ['a low window', { viewport: { width: 1280, height: 650 } }],
+    ['a tablet on its side', { viewport: { width: 1024, height: 768 } }],
+    ['a tablet', TABLET],
+    ['a phone', PHONE]
   ]) {
     check(`${name}: nothing is cut off, and the turn buttons do not move`, options, async g => {
       const wide = { timber: 12, grain: 11, clay: 10, ore: 12, sheep: 13 }, cards = ['scout', 'surge', 'guard', 'builder', 'cache'].map(type => ({ type, turn: 1 }));
@@ -364,14 +414,11 @@ describe('The game screen', { concurrency: 4 }, () => {
       let first = null;
       for (const moment in moments) {
         await g.stage(moments[moment]);
-        await g.page.evaluate(() => scrollTo(0, 0));
         const roll = await g.box('[data-do=roll]'), end = await g.box('[data-do=end]'), now = [roll.y, end.y, end.x];
         first = first || now;
         assert.ok(now.every((at, i) => Math.abs(at - first[i]) < 1), `${moment}: ${now}, not ${first}`);
-        if (fits) {
-          assert.ok(await g.inSight('[data-do=roll]') && await g.inSight('[data-do=end]'), moment);
-          assert.deepEqual(await g.page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth]), [options.viewport.height, options.viewport.width], moment);
-        }
+        assert.ok(await g.inSight('[data-do=roll]') && await g.inSight('[data-do=end]'), moment);
+        assert.deepEqual(await g.page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth]), [options.viewport.height, options.viewport.width], moment);
         const cut = await g.page.evaluate(() => [...document.querySelectorAll('.stat, .dash-title, .hand-size, .build-name, .plaque, .plaque-stats, .turn-row .btn, .dash-head, .tools .btn')]
           .filter(n => n.checkVisibility() && n.scrollWidth > n.clientWidth + 1).map(n => n.className + ': ' + n.textContent.trim().slice(0, 50)));
         assert.deepEqual(cut, [], moment);
@@ -379,6 +426,180 @@ describe('The game screen', { concurrency: 4 }, () => {
       }
     });
   }
+
+  for (const size of SMALL) {
+    check(`${size}: one screen, with everything in its place whatever happens`, finger(size), async g => {
+      const { viewport } = finger(size), lying = viewport.width > viewport.height, wide = { timber: 12, grain: 11, clay: 10, ore: 12, sheep: 13 };
+      const edges = lying ? { left: 59, right: 59, bottom: 21 } : { top: 59, bottom: 34 };
+      const long = ['Þórður Ægisson', 'Zoë', 'WWWWWWWWWWWWWW', 'Dimitri'];      // the widest name ends in dots where the prompt needs it
+      const big = Object.assign(scene([wide, { ore: 1 }]), { turn: 99, longestRoad: { player: 1, length: 14 }, network: { player: 2, links: 17 } });
+      big.players[0].cards = ['scout', 'surge', 'guard', 'builder', 'cache'].map(type => ({ type, turn: 1 }));
+      const moments = {
+        landing: async () => {},
+        'before a roll': () => g.stage(scene([PLENTY], { phase: 'roll' })),
+        async 'after a roll'() { await g.stage(scene([PLENTY, { ore: 1 }], { phase: 'roll' })); await g.rig(5, 6); await g.press('roll'); },
+        'a large hand': () => g.stage(big),
+        'a place is needed': async () => { await g.stage(scene([PLENTY])); await g.press('road'); },
+        'two players': () => g.stage(scene([PLENTY], { players: 2 })),
+        'a raider': () => g.stage(scene([PLENTY, { ore: 1 }], { phase: 'raider', resumePhase: 'main' })),
+        async paused() { await g.stage(scene([PLENTY])); await g.press('pause'); },
+        async 'game over'() { await g.page.evaluate(() => IT.game.setPaused(false)); await g.stage(Object.assign(scene([PLENTY]), { phase: 'over', winner: 1 })); await g.page.waitForSelector('dialog.result'); await g.page.evaluate(() => IT.Dialogs.parts.dismiss()); },
+        online: () => sit(g, scene([{ ore: 6, grain: 6 }, PLENTY, { ore: 2 }], { seats: seats(long), turn: 99 }), 1, { who: { 2: { connected: false } } })
+      };
+      let first = null;
+      for (const notch of lying || viewport.height > 600 ? [false, true] : [false]) {
+        if (notch) { await g.page.reload(); await g.notch(viewport); }      // and away from the table of the online game
+        first = null;
+        for (const moment in moments) {
+          if (notch && moment === 'landing') continue;
+          await moments[moment]();
+          const where = moment + (notch ? ', with a notch' : '');
+          assert.deepEqual(await g.flaws(notch ? edges : {}), [], where);
+          assert.deepEqual(await g.clashes(), [], where);
+          if (moment === 'game over') continue;       // other buttons stand there now
+          const now = [await g.box('[data-do=roll]'), await g.box('[data-do=end]')].flatMap(({ x, y, width, height }) => [x, y, width, height]);
+          assert.ok(now[3] >= 46 && now[7] >= 46, where + ': the turn buttons are large');
+          assert.deepEqual(now, first = first || now, where + ': the turn buttons stay');
+        }
+      }
+      if (size === '375x553') assert.ok((await g.box('.board-panel')).height >= 295);
+    });
+  }
+
+  for (const size of ['390x664', '667x375']) {
+    check(`${size}: a turn by finger, from the landing to the end of the turn`, finger(size), async g => {
+      const sheet = async title => assert.equal(await g.title(), title);
+      await g.place('vertex', 18);
+      await g.page.waitForTimeout(400);
+      await g.place('edge', path(18, 9));
+      assert.equal((await g.state()).roads[path(18, 9)], 0);
+
+      const s = scene([{ ...PLENTY, timber: 7 }, { ore: 2 }], { phase: 'roll' });
+      s.players[0].cards = [{ type: 'surge', turn: 1 }, { type: 'guard', turn: 1 }];
+      await g.stage(s);
+      await g.rig(1, 3);
+      await g.page.tap('[data-do=roll]');
+      assert.equal((await g.state()).phase, 'main');
+      // Build a road from the sheet: it makes way for the map.
+      await g.page.tap('.tab[data-do=build]');
+      await sheet('Build');
+      await g.page.tap('dialog [data-do=road]');
+      await sheet(null);
+      await g.place('edge', path(9, 8));
+      assert.equal((await g.state()).roads[path(9, 8)], 0);
+      // The card is bought in the sheet, which says what it was.
+      await g.stage(t => { t.deck.push('cache'); });
+      await g.page.tap('.tab[data-do=build]');
+      await g.page.tap('dialog [data-do=card]');
+      await sheet('Build');
+      assert.match(await g.text('.good'), /You drew Hidden Cache/);
+      await g.page.tap('dialog [data-do=close]');
+      // Trade with the market.
+      await g.page.tap('.tab[data-do=trade]');
+      const before = (await g.state()).players[0].hand.ore;
+      await g.pick('give', 'timber');
+      await g.pick('take', 'ore');
+      await g.press('market');
+      assert.equal((await g.state()).players[0].hand.ore, before + 1);
+      if (await g.title()) await g.press('close');
+      // Play a card.
+      await g.page.tap('.tab[data-do=cards]');
+      await sheet('Your cards');
+      await g.page.tap('dialog [data-do="play:guard"]');
+      assert.ok((await g.state()).players[0].guardUntil > 9);
+      await sheet(null);
+      await g.page.tap('[data-do=end]');
+      await g.until(t => t.turn > 9);
+    });
+  }
+
+  check('every sheet says what it should, keeps up with the game, and closes', finger('390x664'), async g => {
+    const s = scene([{ timber: 9, ore: 1 }, { ore: 2 }], { phase: 'roll', longestRoad: { player: 1, length: 6 } });
+    s.players[0].cards = [{ type: 'scout', turn: 1 }, { type: 'cache', turn: 1 }];
+    await g.stage(s);
+    const open = async (q, title) => { await g.page.tap(q); assert.equal(await g.title(), title); };
+    const inside = () => g.text('dialog'), shut = async () => { await g.page.tap('dialog [data-do=close]'); assert.equal(await g.title(), null); };
+
+    await open('.tab[data-do=build]', 'Build');
+    assert.match(await inside(), /Roll the dice/);
+    assert.match(await inside(), /Road 13 left.*Outpost 3 left.*Haven 4 left.*Development card/);
+    const change = (phase, hand) => g.page.evaluate(([phase, hand]) => {
+      IT.game.state.phase = phase;
+      Object.assign(IT.game.state.players[0].hand, hand);
+      IT.UI.update([]);
+    }, [phase, hand]);
+    await change('main', { clay: 1 });
+    assert.equal(await g.page.getAttribute('dialog [data-do=road]', 'aria-disabled'), null, 'it is possible while the sheet is open');
+    assert.match(await g.text('dialog .offer:nth-child(3)'), /You need 2 more grain and 2 more ore/);
+    await shut();
+
+    await open('.tab[data-do=cards]', 'Your cards');
+    assert.match(await inside(), /Scout.*Move the raider.*Hidden Cache.*Worth 1 victory point/);
+    await shut();
+
+    await open('.cover[data-do=hand]', 'Your hand');
+    assert.match(await inside(), /11 cards\. If a 7 is rolled now, you lose 5 of them/);
+    assert.match(await inside(), /The market takes 4 for 1/);
+    assert.match(await inside(), /Longest road.*Mako/);
+    await change('main', { timber: 0, ore: 0, clay: 0, grain: 2 });
+    assert.match(await inside(), /2 cards\. With more than/);
+    await shut();
+
+    await open('.plaque:nth-child(2) [data-do=players]', 'Players');
+    assert.match(await inside(), /First to 10 points wins.*You.*Mako.*the longest road.*Tansy.*Sable/);
+    await shut();
+
+    await g.stage(scene([PLENTY], { phase: 'roll' }));
+    await g.rig(1, 3);
+    await g.press('roll');
+    await open('.tab[data-do=log]', 'Game log');
+    assert.match(await inside(), /Round 3.*You rolled 4/);
+    await shut();
+
+    await open('.topbar [data-do=more]', 'More');
+    for (const q of ['pause', 'new', 'restart', 'rules', 'settings', 'online']) assert.ok(await g.page.isVisible(`dialog [data-do="go:${q}"]`), q);
+    await g.page.locator('dialog input[name=volume]').evaluate(n => { n.value = 3; n.dispatchEvent(new Event('change', { bubbles: true })); });
+    await g.page.tap('dialog label:has([name=sound])');
+    assert.deepEqual(await g.page.evaluate(() => [IT.game.settings.volume, IT.game.settings.sound]), [3, true]);
+    await g.page.tap('dialog [data-do="go:pause"]');
+    assert.deepEqual([await g.title(), await g.page.evaluate(() => IT.game.paused)], [null, true]);
+    assert.equal(await g.text('.topbar [data-do=more]'), 'More');
+  });
+
+  check('a finger that rests on a button reads its tooltip and presses nothing', finger('390x664'), async g => {
+    await g.stage(scene([PLENTY], { phase: 'roll' }));
+    await g.hold('[data-do=roll]', 700);
+    assert.ok(await g.tip());
+    assert.equal((await g.state()).phase, 'roll');
+    await g.hold('[data-do=roll]', 60);
+    assert.equal((await g.state()).phase, 'main');
+    // A grey button that is tapped says why, unless that was the second half of a double tap.
+    await g.page.waitForTimeout(600);
+    await g.hold('[data-do=roll]', 60);
+    assert.deepEqual(await g.texts('.toast'), ['You have already rolled this turn.']);
+  });
+
+  check('turning the phone keeps the game, the open sheet and the focus', finger('390x844'), async g => {
+    await g.stage(scene([PLENTY]));
+    await g.press('build');
+    await g.focusOn('dialog [data-do=card]');
+    const before = await g.state();
+    await g.page.setViewportSize({ width: 844, height: 390 });
+    assert.deepEqual([await g.title(), await g.focus()], ['Build', 'card']);
+    assert.deepEqual(await g.state(), before);
+    await g.press('close');
+    await g.focusOn('[data-do=end]');
+    await g.press('road');
+    const spots = await g.offered();
+    await g.page.setViewportSize({ width: 390, height: 844 });
+    assert.deepEqual(await g.offered(), spots, 'the map still waits for a place');
+    // To a desktop and back: players, words and news find their places.
+    await g.page.setViewportSize({ width: 1280, height: 720 });
+    assert.deepEqual(await g.state(), before);
+    assert.ok(await g.page.isVisible('.vp'));
+    await g.page.setViewportSize({ width: 390, height: 844 });
+    assert.deepEqual([await g.state(), await g.flaws()], [before, []]);
+  });
 
   /* ---- Online ---- */
 
@@ -430,7 +651,7 @@ describe('The game screen', { concurrency: 4 }, () => {
         assert.deepEqual(await names(g), [wide[0], wide[1], 'You', wide[3]], 'a name is never markup');
         assert.equal(await g.page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
         const out = await g.page.evaluate(() => [...document.querySelectorAll('.plaque > *, .plaque .marks, .turn-pill, .rolled, .hand-size, .stat, .dash-title > *')].filter(node => {
-          const at = node.getBoundingClientRect(), box = node.closest('.plaque, .dash-turn, .dash-body, .board-panel').getBoundingClientRect();
+          const at = node.getBoundingClientRect(), box = node.closest('.plaque, .dash-turn, .dash-body, .board-panel, .game-screen').getBoundingClientRect();
           return at.width && (at.left < box.left - 1 || at.right > box.right + 1);
         }).map(node => node.className + ': ' + node.textContent.trim().slice(0, 60)));
         assert.deepEqual(out, [], 'nothing sticks out of its box');

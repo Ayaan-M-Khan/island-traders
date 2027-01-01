@@ -753,7 +753,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .log-strip ol { padding: 0 2px; }
   .log-strip li:not(.new), .log-strip:not(:has(li)) { display: none; }
   .log-strip .icon { width: 16px; height: 16px; }
-  .log-strip .log-more { position: absolute; inset: -20px 0 0; width: 100%; min-height: 0; padding: 0; background: none; box-shadow: none; color: transparent; }
+  .log-strip .log-more { position: absolute; inset: -20px 0 0; width: 100%; min-height: 0; padding: 0; background: none; box-shadow: none; font-size: 0; }
+  .veil .btn { min-width: 0; }
   .game-screen:has(.veil:not([hidden])) > :is(.prompt, .log-strip) { visibility: hidden; }      /* the veil says it */
   .toasts { place-self: start center; max-width: calc(100% - 24px); margin: calc(var(--sky) + 4px) 0 0; justify-items: center; }
   .toast:nth-last-child(n + 3) { display: none; }
@@ -792,15 +793,15 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .placing p { flex: 1; font-size: 13.5px; line-height: 16px; font-weight: 600; text-wrap: balance; }
   .placing .btn { min-height: var(--tab-h); padding: 0 16px; border: 4px solid transparent; background: var(--deep) padding-box; box-shadow: none; color: #fff; }
 
-  .dock .dash-turn { position: static; display: grid; grid-template: "dice roll end" auto "said roll end" auto / auto minmax(0, 1fr) minmax(0, 1fr); align-content: center; gap: 2px 8px; margin: 0; padding: 0; background: none; box-shadow: none; }
+  .dock .dash-turn { position: static; display: grid; grid-template: "dice roll end" auto "said roll end" auto / 86px minmax(0, 1fr) minmax(0, 1fr); align-content: center; gap: 2px 8px; margin: 0; padding: 0; background: none; box-shadow: none; }
   .dock .turn-row { display: contents; }
   .dock .dice { grid-area: dice; justify-self: center; gap: 6px; }
-  .dock .dash-turn .rolled { grid-area: said; justify-content: center; max-width: 86px; font-size: 12px; line-height: 14px; }
+  .dock .dash-turn .rolled { grid-area: said; justify-content: center; height: 14px; max-width: 100%; font-size: 11.5px; line-height: 14px; white-space: pre; }
   .dock .turn-row .btn { grid-row: 1 / 3; padding: 4px; font-size: 16px; gap: 6px; }
   .dock .turn-row .icon { width: 21px; height: 21px; }
 }
 @media (max-width: 399px) and (min-height: 521px) { .brand-name { display: none; } }
-@media (max-width: 359px) { .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
+@media (max-width: 359px) { .dock .dash-turn { grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; } .dock .dash-turn .rolled { font-size: 11px; } .plaque .marks .icon { width: 13px; height: 13px; } .plaque .marks { gap: 0; right: 3px; } .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
 /* Where a phone is tall, everything gets a little larger. */
 @media (max-width: 999px) and (min-height: 740px) {
   .game-screen { --tab-h: 50px; --turn-h: 52px; --die: 34px; --gap: 8px; }
@@ -857,6 +858,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque { height: auto; }
   /* The sea goes on under the home bar, and nothing else does. */
   .board-panel { border-bottom: env(safe-area-inset-bottom) solid transparent; background-origin: border-box; }
+  .board-panel::after { bottom: calc(-1 * env(safe-area-inset-bottom)); }
   .board-map { inset: 4px 2px; width: calc(100% - 4px); height: calc(100% - 8px); }
   .prompt { grid-area: say; align-self: center; padding: 4px var(--right) 0 8px; }
   .prompt::before { display: none; }
@@ -873,13 +875,22 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .placing { flex-wrap: wrap; align-content: center; min-height: calc(2 * var(--tab-h) + var(--gap)); gap: 5px 8px; padding: 5px 6px; }
   .placing p { font-size: 13px; }
   .placing .btn { flex: 1 0 100%; min-height: 40px; }
-  .dock .dash-turn { grid-template: "dice roll" auto "said roll" auto "end end" auto / auto minmax(0, 1fr); row-gap: 0; }
+  .dock .dash-turn { grid-template: "dice roll" auto "said roll" auto "end end" auto / 80px minmax(0, 1fr); row-gap: 0; }
   .dock .turn-row .btn:last-child { grid-area: end; margin-top: var(--gap); }
 }
 @media (max-width: 649px) and (min-aspect-ratio: 6 / 5) { .dock .turn-row .btn:first-of-type .icon { display: none; } }
 @media (max-height: 520px) and (min-aspect-ratio: 6 / 5) and (min-height: 350px) {
-  .log-strip { grid-area: news; display: flex; align-self: center; justify-self: stretch; height: 40px; max-width: none; margin: 0 var(--right) 0 8px; }
+  .log-strip { grid-area: news; display: flex; align-self: center; justify-self: stretch; height: 44px; max-width: none; margin: 0 var(--right) 0 8px; }
   .log-strip .log-more { inset: 0; }
+}
+
+/* The bars of a browser leave even less. All chips lead to the same sheet, so they may be a little lower. */
+@media (max-height: 319px) and (min-aspect-ratio: 6 / 5) {
+  .plaques { margin-top: 92px; padding-top: 5px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); gap: 4px; grid-auto-rows: minmax(40px, 58px); }
+  .plaque { padding-top: 5px; padding-bottom: 0; }
+  .prompt { padding: 1px var(--right) 2px 0; }
+  .prompt h2 { min-height: 30px; font-size: 14px; line-height: 15px; }
+  .dock { --gap: 4px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
 }
 
 /* ---- 11. What is in the sheets of a small screen --------------------------------------------------------------- */
@@ -939,7 +950,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .crew h3 { font: 700 17px/21px var(--sans); overflow-wrap: anywhere; }
 .crew-who p { color: var(--ink-soft); font-size: 14px; line-height: 18px; }
 .crew-points { display: flex; align-items: center; gap: 4px; font: 700 27px/1 "Times New Roman", Times, serif; }
-.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; }
 .figures li { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 9px; background: rgba(255, 253, 247, .75); font-size: 12.5px; line-height: 14px; }
 .figures b { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 20px; }
 .figures .icon { width: 17px; height: 17px; }
