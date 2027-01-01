@@ -178,6 +178,8 @@
       case 'new': return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
       case 'restart': return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
       case 'pause': return pause();
+      case 'zoom': return IT.Camera.step(arg);
+      case 'aim': return IT.Render.answer(arg === 'yes');
       case 'sound': return game.setSetting('sound', !game.settings.sound);
       case 'log': return toggleLog();
       case 'back': return IT.Room.back();
@@ -531,18 +533,26 @@
   let muted = false;                  // while the page itself moves the focus
   let pressed = null;                 // the last click, { command, x, y }. That tooltip has been read
 
+  /* Where a thing is. Of a tile that was zoomed in, only what shows in the board counts. */
+  function inSight(owner) {
+    const { left, right, top, bottom } = owner.getBoundingClientRect(), map = owner.closest('.board-map');
+    const edge = map ? map.parentNode.getBoundingClientRect() : { left, right, top, bottom };
+    const at = { left: Math.max(left, edge.left), right: Math.min(right, edge.right), top: Math.max(top, edge.top), bottom: Math.min(bottom, edge.bottom) };
+    return { ...at, width: at.right - at.left };
+  }
+
   function showTip(owner) {
     const tip = el('float-tip'), parts = owner.dataset.tip.split('|');
     clearTimeout(tipTimer);
     tipOwner = owner;
     tip.innerHTML = parts.length > 1 ? `<b>${escape(parts[0])}</b>${escape(parts[1])}` : escape(parts[0]);
     tip.hidden = false;
-    const at = owner.getBoundingClientRect(), box = tip.getBoundingClientRect();
+    const at = inSight(owner), box = tip.getBoundingClientRect();
     const middle = at.left + at.width / 2, x = Math.max(8, Math.min(innerWidth - box.width - 8, middle - box.width / 2));
-    const below = at.top - box.height - 10 < 0;
+    const below = at.top - box.height - 10 < 0 && at.bottom + box.height + 10 < innerHeight;
     tip.classList.toggle('below', below);
     tip.style.left = x + 'px';
-    tip.style.top = (below ? at.bottom + 9 : at.top - box.height - 9) + 'px';
+    tip.style.top = (below ? at.bottom + 9 : Math.max(8, at.top - box.height - 9)) + 'px';
     tip.style.setProperty('--x', Math.max(12, Math.min(box.width - 12, middle - x)) + 'px');
   }
   function hideTip() { clearTimeout(tipTimer); tipOwner = null; el('float-tip').hidden = true; }
@@ -561,7 +571,7 @@
     document.addEventListener('pointerup', e => {
       if (e.pointerType !== 'touch') return;
       const owner = ownerOf(e.target);
-      if (!owner || owner.closest('button, .pick')) return hideTip();
+      if (!owner || e.defaultPrevented || owner.closest('button, .pick')) return hideTip();
       showTip(owner);
       tipTimer = setTimeout(hideTip, 3500);
     });
@@ -697,7 +707,7 @@
 
   /* ---- 11. Setting up --------------------------------------------------------------------------------------------- */
 
-  const KEYS = { r: 'roll', e: 'end', 1: 'road', 2: 'outpost', 3: 'haven', 4: 'card', t: 'trade', p: 'pause' };
+  const KEYS = { r: 'roll', e: 'end', 1: 'road', 2: 'outpost', 3: 'haven', 4: 'card', t: 'trade', p: 'pause', '+': 'zoom:in', '=': 'zoom:in', '-': 'zoom:out', 0: 'zoom:all' };
   /* Single keys can be switched off, since they get in the way of some people's software. */
   const keysOn = () => game.settings.keys !== false;
   function keyHint(key) { return keysOn() ? ` (${key})` : ''; }
@@ -707,6 +717,7 @@
     if (e.key === 'Escape') {
       hideTip();
       if (!el('log-full').hidden) { toggleLog(false); focusOn(el('log-more')); }
+      else if (IT.Render.answer(false)) return;
       else if (mode && !state.freeRoads) run('cancel');
       return;
     }
@@ -741,7 +752,7 @@
     const before = clicked, since = before ? press.time - before.time : Infinity;
     const second = press.finger ? since < 350 : e.detail === 2 || (e.detail > 2 && since < 500);      // not every phone counts taps
     // A click on a label goes on to its box. That makes two clicks for one press.
-    if (second && before && before !== press && !e.target.closest('[data-do^="step:"]') &&
+    if (second && before && before !== press && !e.target.closest('[data-do^="step:"], [data-do^="zoom:"]') &&
       Math.hypot(press.x - before.x, press.y - before.y) < (press.finger ? 24 : 12)) return ignore(e);
     clicked = press;
   }
@@ -770,7 +781,7 @@
     }, { passive: false });
     addEventListener('pointerdown', e => {
       touched(false);
-      press = { x: e.clientX, y: e.clientY, time: e.timeStamp, finger: e.pointerType === 'touch' };
+      press = { x: e.clientX, y: e.clientY, time: e.timeStamp, finger: e.pointerType !== 'mouse' };
     }, true);
     if (matchMedia('(pointer: coarse)').matches) touched(false);      // a phone or a tablet
     document.addEventListener('keydown', onAnyKey, true);

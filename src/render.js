@@ -8,7 +8,11 @@
  * lie under the tokens, paths under the buildings, and corners above everything. Each pick is
  * a real button for the mouse, for fingers, for the keyboard and for screen readers.
  *
- * 1 words   2 layers and pieces   3 picks   4 mouse and keyboard   5 motion   6 public functions
+ * A finger hides what it points at. So its tap goes to the nearest pick, and at first only shows the
+ * piece there ("aims"). A second tap, or the button in the bar below, places it.
+ *
+ * 1 words   2 layers and pieces   3 picks   4 aiming   5 mouse, fingers and keyboard   6 motion
+ * 7 public functions
  */
 (function (IT) {
   'use strict';
@@ -24,6 +28,9 @@
   let raider = null;                 // { node, hex, from }, tile ids
   let picks = [];                    // [{ kind, id, x, y, node }] in reading order
   let picksLook = null;              // what they show, or null on a new board
+  let piece = null;                  // what they would place
+  let aimed = null;                  // the pick that a finger has chosen, but that is not placed yet
+  let bar = null, told = null;       // the question about it, and the same for a screen reader
 
   /* ---- 1. Words --------------------------------------------------------------------------- */
 
@@ -63,6 +70,9 @@
     road: (state, id, n) => `Road spot ${n}, between ${around(state, topo.edges[id], 2)}`,
     raider: (state, id) => `Move the raider to ${tileName(state, id)}, next to ${neighbours(state, id)}`
   };
+
+  /* What the button says that places it. */
+  const ACTION = { outpost: 'Place outpost', haven: 'Upgrade to haven', road: 'Build road', raider: 'Move raider here' };
 
   /* A piece that stands already: "Haven beside jungle 9, clay pit 6 and the sea". */
   const describe = (state, piece, id) => (piece === 'road' ? `Road between ${around(state, topo.edges[id], 2)}`
@@ -152,7 +162,7 @@
     if (kind !== 'edge') return { kind, id, x: spot.x, y: spot.y, transform: at(spot.x, spot.y) };
     const a = topo.vertices[spot.a], b = topo.vertices[spot.b];
     // The same place and angle as the road itself.
-    return { kind, id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, transform: Art.road(spot, '#000000').match(/transform="(.*?)"/)[1] };
+    return { kind, id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, along: { x: (b.x - a.x) / topo.size, y: (b.y - a.y) / topo.size }, transform: Art.road(spot, '#000000').match(/transform="(.*?)"/)[1] };
   }
 
   const nearest = (to, cost) => picks.reduce((best, p) => (cost(p, to) < cost(best, to) ? p : best), picks[0]);
@@ -163,11 +173,13 @@
     const look = targets ? [targets.piece, targets.color, ...targets.ids].join() : '';
     if (look === picksLook) return false;
     picksLook = look;
+    aim(null);
     const held = picks.find(p => p.node === document.activeElement && p.node.matches(':focus-visible'));
     picks = [];
     svg.dataset.picks = targets ? targets.kind : '';
     if (targets) {
-      const { kind, piece, ids, color } = targets;
+      const { kind, ids, color } = targets;
+      piece = targets.piece;
       picks = ids.map(id => place(kind, id)).sort((p, q) => Math.round(p.y - q.y) || p.x - q.x);
       drawGhost(piece, color);
       // The heart of every mark has your colour. White would not show on white, so that seat has ink.
@@ -177,24 +189,98 @@
       layer[BELOW[kind]].before(layer.picks);
     }
     layer.picks.innerHTML = picks.map((p, i) =>
-      `<g class="pick" role="button" tabindex="${i ? -1 : 0}" transform="${p.transform}">${PICTURE[targets.piece]}</g>`).join('');
+      `<g class="pick" role="button" tabindex="${i ? -1 : 0}" transform="${p.transform}">${PICTURE[piece]}</g>`).join('');
     picks.forEach((p, i) => {
       p.node = layer.picks.children[i];
-      p.node.setAttribute('aria-label', LABEL[targets.piece](state, p.id, i + 1 + ' of ' + picks.length));
+      p.node.setAttribute('aria-label', LABEL[piece](state, p.id, i + 1 + ' of ' + picks.length));
     });
     // The keyboard was on a pick that is gone now. Someone using the mouse is left in peace.
+    if (picks.length) IT.Camera.seek(picks);
     if (held && picks.length) nearest(held, distance).node.focus();
     return Boolean(held) && !picks.length;
   }
 
-  /* ---- 4. Mouse and keyboard --------------------------------------------------------------------- */
+  /* ---- 4. Aiming ------------------------------------------------------------------------------------ */
 
-  const pickAt = target => picks.find(p => p.node === target.closest('.pick'));
   const choose = ({ kind, id }) => onPick({ kind, id });
 
+  /* Show the piece in this place and ask, or take it back: aim(null). */
+  function aim(here) {
+    if (aimed) aimed.node.classList.remove('is-aimed');
+    if (!here && !aimed) return;
+    aimed = here;
+    bar.hidden = !here;
+    svg.classList.toggle('is-aiming', Boolean(here));
+    told.textContent = here ? `${here.node.getAttribute('aria-label')}. Choose it again, or press ${ACTION[piece]}.` : '';
+    if (here) {
+      here.node.classList.add('is-aimed');
+      bar.querySelector('span').textContent = ACTION[piece];
+    }
+    IT.Camera.makeRoom(here);
+  }
+
+  /* The answer to the question. Returns whether there was one. */
+  function answer(yes) {
+    const here = aimed;
+    if (!here) return false;
+    const inBar = bar.contains(document.activeElement);
+    if (yes) choose(here); else aim(null);
+    if (inBar && bar.hidden) { const next = here.node.isConnected ? here : picks[0]; if (next) next.node.focus({ preventScroll: true }); }
+    return true;
+  }
+
+  function drawBar() {
+    bar = document.createElement('div');
+    bar.className = 'aim';
+    bar.hidden = true;
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Place it here?');
+    bar.innerHTML = `<button class="btn jungle" type="button" data-do="aim:yes">${IT.Icons.svg('check')}<span></span></button>` +
+      `<button class="btn quiet" type="button" data-do="aim:no" aria-label="Not here">${IT.Icons.svg('close')}</button>`;
+    told = document.createElement('p');
+    told.className = 'sr-only';
+    told.setAttribute('role', 'status');
+    svg.after(bar, told);
+  }
+
+  /* ---- 5. Mouse, fingers and keyboard --------------------------------------------------------------- */
+
+  const REACH = 30;                  // pixels between a finger and the place it means
+  const HALF = { vertex: 25, edge: 16 };      // a mark may be larger than that, close up: half its size on the map
+
+  const pickAt = target => picks.find(p => p.node === target.closest('.pick'));
+
+  /* The pick that a finger means, or nothing. For a tile that is the one under it, or beside it at the coast. */
+  function under(x, y) {
+    if (!picks.length) return null;
+    const at = IT.Camera.toMap(x, y), pixels = IT.Camera.pixels();
+    if (picks[0].kind === 'hex') {
+      const h = topo.hexes.reduce((a, b) => (distance(b, at) < distance(a, at) ? b : a));
+      return distance(h, at) < topo.size + REACH / pixels ? picks.find(p => p.id === h.id) : null;
+    }
+    // A path is as long as its mark. At the corner, where three of them meet, none would be nearer.
+    const far = p => {
+      const on = p.along ? Math.max(-17, Math.min(17, (at.x - p.x) * p.along.x + (at.y - p.y) * p.along.y)) : 0;
+      return on ? Math.hypot(at.x - p.x - on * p.along.x, at.y - p.y - on * p.along.y) : distance(p, at);
+    };
+    const best = nearest(at, far);
+    return far(best) <= Math.max(REACH / pixels, HALF[best.kind]) ? best : null;
+  }
+
+  /* A tap becomes a click on the pick that was meant. So what ui.js knows about double clicks holds for it too. */
+  function onTap(x, y, { pointerType }) {
+    const here = under(x, y);
+    if (here) here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
+    return Boolean(here);
+  }
+
+  const coarse = matchMedia('(pointer: coarse)');
   function onClick(e) {
     const here = pickAt(e.target);
-    if (here) choose(here);
+    if (!here) return;
+    // A screen reader on a phone may click without any pointer.
+    const finger = e.pointerType ? e.pointerType !== 'mouse' : !e.detail && coarse.matches;
+    if (finger && here !== aimed && IT.game.settings.confirm) aim(here); else choose(here);
   }
 
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -221,10 +307,12 @@
   /* One tab stop for all picks: the last one that had the focus. */
   function onFocus(e) {
     const here = pickAt(e.target);
-    if (here) for (const p of picks) p.node.setAttribute('tabindex', p === here ? 0 : -1);
+    if (!here) return;
+    for (const p of picks) p.node.setAttribute('tabindex', p === here ? 0 : -1);
+    if (here.node.matches(':root:not(.by-pointer) :focus-visible')) IT.Camera.seek([here]);
   }
 
-  /* ---- 5. Motion ------------------------------------------------------------------------------------ */
+  /* ---- 6. Motion ------------------------------------------------------------------------------------ */
 
   /* Lend a node a class while its animation plays. A timer takes it back, which also works in a
    * hidden tab or when the animation never ran. */
@@ -260,18 +348,20 @@
     gainTimer = setTimeout(() => layer.floats.replaceChildren(), 2000);
   }
 
-  /* ---- 6. Public functions ----------------------------------------------------------------------------- */
+  /* ---- 7. Public functions ----------------------------------------------------------------------------- */
 
   /* pick({ kind: 'vertex' | 'edge' | 'hex', id }) is called when you choose a place. */
   function init(map, pick) {
     svg = map;
     onPick = pick;
-    svg.setAttribute('viewBox', '-306 -282 612 564');
     svg.setAttribute('role', 'group');
     svg.innerHTML = Art.defs() + '<defs id="map-ghosts"></defs>' + Art.sea() + Art.island(topo) +
       LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>`).join('');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
+    drawBar();
+    IT.Camera.init(svg, onTap);
     svg.addEventListener('click', onClick);
+    document.addEventListener('focusin', e => { if (e.target.closest('dialog')) aim(null); });      // a dialog has opened
     svg.addEventListener('keydown', onKey);
     // Not on the map itself: Chromium makes an SVG that listens to the focus a tab stop of its own.
     svg.parentNode.addEventListener('focusin', onFocus);
@@ -288,6 +378,8 @@
     layer.tips.innerHTML = topo.hexes.map(h => `<use href="#ba-hex" transform="${at(h.x, h.y)}scale(1.16)"/>`).join('');
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
+    aim(null);
+    IT.Camera.reset();
   }
 
   /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.
@@ -296,6 +388,7 @@
     you = seat;
     drawRaider(state);
     drawPieces(state);
+    IT.Camera.label();
     return drawPicks(state, targets);
   }
 
@@ -313,5 +406,5 @@
     }
   }
 
-  IT.Render = { init, newBoard, draw, animate, describe };
+  IT.Render = { init, newBoard, draw, animate, describe, answer };
 })(globalThis.IT = globalThis.IT || {});

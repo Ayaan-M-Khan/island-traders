@@ -91,6 +91,8 @@
     shield: `<path d="M12 2.800l7.500 2.700v5.800c0 4.700-3 8.100-7.500 9.900-4.500-1.800-7.500-5.200-7.500-9.900V5.500z" ${line}/><path d="M8.500 11.800l2.500 2.500 4.500-4.800" ${line}/>`,
     menu: `<path d="M4 6.500h16M4 12h16M4 17.500h16" ${line}/>`,
     plus: `<path d="M12 5v14M5 12h14" ${line}/>`,
+    minus: `<path d="M5 12h14" ${line}/>`,
+    whole: `<path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.500 4h3A1.500 1.500 0 0 1 20 5.500v3M20 15.500v3a1.500 1.500 0 0 1-1.500 1.500h-3M8.500 20h-3A1.500 1.500 0 0 1 4 18.500v-3" ${line}/><path d="M12 8l3.500 2v4L12 16l-3.500-2v-4z" fill="currentColor"/>`,
     restart: `<path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v4.500H9" ${line}/>`,
     pause: `<path d="M8.500 5v14M15.500 5v14" ${line} style="stroke-width:3.400"/>`,
     play: `<path d="M7.500 4.800l11.500 7.200-11.500 7.200z" fill="currentColor" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/>`,
