@@ -159,7 +159,7 @@
     const tools = s => (!hosting || s.you ? [] : s.kind === 'open'
       ? [button('room-add:' + s.seat, svg('plus') + 'Add bot', 'quiet', ` aria-label="Add bot to seat ${s.seat + 1}"`)]
       : [isBot(s) ? still(seg('level-' + s.name, `aria-label="Level of ${s.name}"`, s.level, LEVELS)) : '',
-        button('room-free:' + s.seat, svg('close'), 'quiet tiny', ` aria-label="Remove ${escape(s.name)}"`)]);
+        button('room-free:' + escape(s.name), svg('close'), 'quiet tiny', ` aria-label="Remove ${escape(s.name)}"`)]);
     const sizes = [2, 3, 4].map(n => [n, String(n), n < here.length]);
     const options = hosting ? still(`<form class="room-settings">${
       radios('players', 'Players', here.length > 2 ? `${here.length} of you are here` : 'Seats for people and bots', settings.players, sizes)}${
@@ -173,7 +173,7 @@
     return head('online', 'Waiting room').replace('<h2 ', `<h2 tabindex="-1"${hosting ? '' : ' data-home'} `) + body(
       harbor(room.code, seats), share(room),
       `<div class="room-cols">${people('Who is in', seats.map(s => seat(s, about(s), ...tools(s))),
-        `<p class="seats-note" role="status">${settings.fill ? '' : escape(note)}</p>`)}
+        `<p class="seats-note" role="status">${escape(note)}</p>`)}
         <section><h3>The game</h3>${options}</section></div>`) +
       (draft().sure ? sure(CLOSES, 'Close the Room')
         : foot(`<p class="progress" role="status">${hosting ? outlook(room) : waiting}</p>`,
@@ -213,6 +213,9 @@
   /* ---- Commands --------------------------------------------------------------------------------------------- */
 
   const focus = id => { const field = document.getElementById(id); if (field) { field.focus(); if (field.select) field.select(); } };
+
+  /* After a change to the list the keyboard goes on at its end: with a free seat, or with the level of the last bot. */
+  const toLast = what => { const spot = [...own().box.querySelectorAll(what)].pop(); if (spot) spot.focus(); };
 
   async function copy(what) {
     const d = draft(), text = info()[what], done = await write(text);
@@ -263,20 +266,19 @@
         if (!['AbortError', 'InvalidStateError'].includes(e.name)) copy('link');      // a page inside of another one may not do it
       }
     },
-    /* The others move up at once, so the second half of a double click would hit somebody else. */
-    'room-free'(id) {
-      const d = draft(), { seats, settings } = info(), { name } = seats[id];
+    /* By name, for the others move up at once. That is also why the second half of a double click would hit the next one. */
+    'room-free'(name) {
+      const d = draft(), { seats, settings } = info(), seat = seats.findIndex(s => s.name === name);
       if (Date.now() - d.freed < TWICE_MS) return;
       d.freed = Date.now();
-      if (isBot(seats[id]) && settings.fill) d.note = `You removed ${name}, so “Fill empty seats with AI” is off now.`;
-      IT.Room.free(+id);
-      const add = own().box.querySelector('[data-do^="room-add"]');
-      if (add && document.activeElement.dataset.do !== 'room-free:' + id) add.focus();
+      d.note = isBot(seats[seat]) && settings.fill ? `You removed ${name}, so “Fill empty seats with AI” is off now.` : '';
+      IT.Room.free(seat);
+      toLast('[data-do^="room-add"], .seats input:checked');
     },
     'room-add'() {
+      draft().note = '';
       IT.Room.addBot();
-      const bot = info().seats.filter(isBot).pop();
-      if (bot) focus(`level-${bot.name}-${bot.level}`);
+      toLast('.seats input:checked');
     },
     'room-start': () => IT.Room.start(),
     'room-standin': id => IT.Room.standIn(+id),
@@ -297,6 +299,7 @@
 
   function change({ name, value, checked }) {
     const [, rival] = name.split('level-');
+    draft().note = '';
     if (rival) IT.Room.setLevel(info().seats.findIndex(s => isBot(s) && s.name === rival), value);
     else if (['players', 'fill', 'board'].includes(name)) IT.Room.set(name, name === 'fill' ? checked : name === 'players' ? +value : value);
     else return;

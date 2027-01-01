@@ -298,7 +298,7 @@
       <p>Settle a small island, trade for what you lack, and be the first to reach ${IT.WIN_POINTS} points.</p>
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : begun() ? way('new', svg('plus'), 'New Game', against, 'clay') : way('new', svg('play'), 'Play Solo', against, 'jungle')}${
-        room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends and a room code', 'deep2')}</div>
+        room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends, with or without bots', 'deep2')}</div>
       <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
   }
 
@@ -421,10 +421,13 @@
       'Hidden Caches stay secret until the game ends, so a rival may have more points than you can see.')],
 
     ['online', 'Playing online', items(
-      `One person opens a room and shares its code or link. Up to three others join with it, and computer players take the free
-       seats. A friend who comes late can take over from a computer.`,
-      `The game runs in the browser of the host, who opened the room. A reload does no harm, but if the host leaves for good, the
-       game is over for everybody. Only the host can pause, restart and change the settings.`,
+      `One person opens a room and shares its code or link. Up to three others join with it. Two people are enough to play.`,
+      `A bot is a computer player. With “Fill empty seats with AI” switched on, bots take every seat that is left. With it
+       off, only those in the room play. The host, who opened the room, can also add and remove bots one by one.`,
+      'Each bot plays easy, normal or hard. The host can change that at any time, also during a game.',
+      'A friend who comes late can take over from a bot. Without bots they have to wait for the next game.',
+      `The game runs in the browser of the host. A reload does no harm, but if the host leaves for good, the game is over for
+       everybody. Only the host can pause, restart and change the settings.`,
       'Nobody waits while you read. When the game has a question for you, it comes on top of whatever is open.',
       `An offer that gets no answer within ${OFFER_SECONDS} seconds counts as turned down.`,
       'If somebody loses the connection, the computer soon plays for them, until they are back with the same code and name.')],
@@ -759,14 +762,14 @@
     box.setAttribute('aria-busy', !!entry.busy);
     if (!DIALOGS[name].live) return;
     const had = document.activeElement, inside = box.contains(had), fresh = document.createElement('div');
+    // In a list, what has the focus may have moved to another row by then.
+    const moved = inside && had.closest('li') && (had.id ? `[id="${had.id}"]` : `[data-do="${had.dataset.do}"]`);
     draft = entry.draft;
     fresh.innerHTML = DIALOGS[name].html();
     draft = top().draft;
     morph(box, fresh);
     if (!inside || box.contains(document.activeElement)) return;
-    // What had the focus may be in another place now, because a row above it has come or gone.
-    const again = had.id ? `[id="${had.id}"]` : had.dataset.do ? `[data-do="${had.dataset.do}"]` : '[data-home]';
-    [again, '[data-home]', '.step-num[tabindex]', 'h2'].map(home => box.querySelector(home)).find(Boolean).focus();
+    [moved, '[data-home]', '.step-num[tabindex]', 'h2'].map(home => home && box.querySelector(home)).find(Boolean).focus();
   }
 
   /* Called after every move, and when another game has been opened. `action` is the move. */
