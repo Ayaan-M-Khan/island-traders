@@ -34,7 +34,7 @@
 
   const ALLOWED = {
     players: [2, 3, 4], difficulty: ['easy', 'normal', 'hard'], board: ['balanced', 'random', 'charted'],
-    opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false]
+    opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false], keys: [true, false]
   };
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
@@ -91,7 +91,7 @@
 
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
-      if (visiting()) return key === 'sound';
+      if (visiting()) return ['sound', 'keys'].includes(key);
       return !hosting() || !['players', 'board', 'opening'].includes(key);
     },
     /* Players, board and opening wait for the next game. The rest applies at once. */
@@ -218,6 +218,7 @@
   /* ---- Start ---------------------------------------------------------------------------------- */
 
   function start() {
+    const firstVisit = !load(SAVE_KEY) && !load(SETTINGS_KEY);
     IT.Audio.setEnabled(game.settings.sound);
     IT.Room.init(game);
     IT.UI.init(game);
@@ -225,7 +226,8 @@
     // A link that ends in #join-CODE is an invitation to an online room.
     const invited = () => { if (IT.Room.invite() && !IT.Room.info()) IT.Dialogs.open('online'); };
     addEventListener('hashchange', invited);
-    if (!IT.Room.resume()) invited();
+    if (IT.Room.resume()) return;
+    if (IT.Room.invite()) invited(); else if (firstVisit) IT.Dialogs.open('menu');
   }
 
   function openSaved() {

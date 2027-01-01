@@ -90,6 +90,7 @@
     opening: 'choose',     // choose | quick
     pace: 'normal',        // relaxed | normal | fast
     offers: true,          // may rivals interrupt with trade offers?
-    sound: true
+    sound: true,
+    keys: true             // single-key shortcuts such as R to roll
   };
 })(globalThis.IT = globalThis.IT || {});
