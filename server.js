@@ -41,7 +41,7 @@ const LIMITS = {
   guests: 6,                // in one room. A game takes three, the others may be coming back
   body: 1024 * 1024,        // bytes in one post
   backlog: 3000000,         // characters waiting for one browser
-  memory: 100000000,        // characters waiting for all of them together
+  memory: 50000000,         // characters waiting for all of them together
   posts: 400,               // from one browser between two beats
   joins: 120                // new lines from one address in a minute. A wrong code counts as three
 };
@@ -256,11 +256,11 @@ function create(options) {
 
 /* ---- 4. The command line -------------------------------------------------------------------------- */
 
-/* Hosts such as Cloud Run say in PORT where to listen. In the preview of Google AI Studio that port
- * belongs to a proxy (NGINX_PORT), which expects the app on DEFAULT_APP_PORT. */
+/* Hosts such as Cloud Run say in PORT where to listen. In the preview of Google AI Studio a proxy has
+ * that port (NGINX_PORT), and expects the app on another one. */
 function choosePort(args, env) {
   const at = args.indexOf('--port'), asked = at < 0 ? (args.find(a => a.startsWith('--port=')) || '').slice(7) : args[at + 1];
-  return [asked, env.DEFAULT_APP_PORT, env.PORT !== env.NGINX_PORT && env.PORT].map(Number).find(n => n > 0) || 3000;
+  return [asked, env.PORT === env.NGINX_PORT ? env.DEFAULT_APP_PORT : env.PORT].map(Number).find(n => n > 0) || 3000;
 }
 
 function start(port) {
@@ -272,7 +272,12 @@ function start(port) {
     console.error(`Port ${port} is taken. Try another one: npm start -- --port ${port + 1}`);
     process.exitCode = 1;
   });
-  server.listen(port, '0.0.0.0', () => console.log(`Island Traders is ready: http://localhost:${port}`));
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Island Traders is ready: http://localhost:${port}`);
+    for (const { family, internal, address } of Object.values(os.networkInterfaces()).flat()) {
+      if (family === 'IPv4' && !internal) console.log(`For others in the same network: http://${address}:${port}`);
+    }
+  });
 }
 
 /* For hosts that want a finished folder: dist/ with the game and this server in it. */

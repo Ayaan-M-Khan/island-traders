@@ -13,7 +13,7 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, execSync } = require('node:child_process');
+const { execFileSync, execSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -21,8 +21,8 @@ const path = require('node:path');
 const { create, choosePort } = require('../server.js');
 
 const ROOT = path.join(__dirname, '..');
-const SHORT = { beat: 250, quiet: 1200 };                      // for the server
-const TIMES = { ...SHORT, dial: 5000, open: 6000, search: 12000 };   // for net.js
+const SHORT = { beat: 400, quiet: 2400 };                      // for the server
+const TIMES = { ...SHORT, dial: 3000, open: 5000, search: 10000 };   // for net.js
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const big = '*'.repeat(60000);
 
@@ -266,6 +266,33 @@ describe('the server', { concurrency: true }, () => {
     assert.equal(choosePort(['--port', '4000'], { PORT: '8080' }), 4000);
     assert.equal(choosePort(['--port=4001'], {}), 4001);
     assert.equal(choosePort(['--port', 'x'], { PORT: 'y' }), 3000);
+    const studio = { NGINX_PORT: '8080', DEFAULT_APP_PORT: '3000' };
+    assert.equal(choosePort([], { ...studio, PORT: '8080' }), 3000, 'the preview: a proxy has that port');
+    assert.equal(choosePort([], studio), 3000);
+    assert.equal(choosePort([], { DEFAULT_APP_PORT: '3000', PORT: '8080' }), 8080, 'published: no proxy');
+  });
+
+  it('starts from the command line, and says where', async () => {
+    /* Runs server.js until it has said something, or for five seconds. */
+    const run = (args, env) => new Promise(done => {
+      const child = spawn(process.execPath, [path.join(ROOT, 'server.js'), ...args], { env: { PATH: process.env.PATH, ...env } });
+      const stop = () => child.kill(), timer = setTimeout(stop, 5000);
+      let text = '';
+      for (const out of [child.stdout, child.stderr]) out.on('data', part => { text += part; setTimeout(stop, 100); });
+      child.on('close', code => { clearTimeout(timer); done({ text, code }); });
+    });
+    const other = await serve(http.createServer()), { port } = other.address();
+    const [taken, moved, free] = await Promise.all([
+      run(['--port', port], {}),
+      run([], { PORT: port }),                                // a host's proxy is there already, so it goes to 3000
+      run(['--port', port + 1], { PORT: port })
+    ]);
+    assert.deepEqual(taken, { text: `Port ${port} is taken. Try another one: npm start -- --port ${port + 1}\n`, code: 1 });
+    assert.match(moved.text, /http:\/\/localhost:3000\n|^Port 3000 is taken/);
+    assert.match(free.text, new RegExp(`^Island Traders is ready: http://localhost:${port + 1}\n`));
+    for (const { family, internal, address } of Object.values(os.networkInterfaces()).flat()) {
+      if (family === 'IPv4') assert.equal(free.text.includes(`http://${address}:${port + 1}\n`), !internal, 'the address for the same Wi-Fi');
+    }
   });
 });
 
@@ -300,17 +327,20 @@ function prepare({ times, broker }) {
     Object.assign(IT.Net.times, times);
     IT.Net.broker = broker;
   });
-  window.seen = { status: [], errors: [], got: [], left: [], beats: 0 };
+  window.seen = { status: [], errors: [], keys: [], got: [], left: [], beats: 0 };
   const lines = [];
   const number = line => (lines.includes(line) ? lines.indexOf(line) : lines.push(line) - 1);
-  const onStatus = (status, error) => { seen.status.push(status); if (error) seen.errors.push(error); };
+  const onStatus = (status, error, key) => { seen.status.push(status); if (error) { seen.errors.push(error); seen.keys.push(key); } };
   window.host = code => {
     window.link = IT.Net.host({
       code, onStatus, onBeat: () => { seen.beats++; }, onLeave: line => seen.left.push(number(line)),
-      onMessage(line, data) { seen.got.push([number(line), data]); if ('echo' in data) link.send(line, { heard: data.echo }); }
+      onMessage(line, data) {
+        seen.got.push([number(line), data]);
+        if ('echo' in data) link.send(line, { heard: data.echo });
+        if (data.hangUp) link.drop(line);
+      }
     });
     window.tell = (to, data) => link.send(lines[to], data);
-    window.drop = to => link.drop(lines[to]);
   };
   window.join = code => {
     window.link = IT.Net.join({ code, onStatus, onMessage: data => seen.got.push(data) });
@@ -323,7 +353,7 @@ describe('net.js', { concurrency: 4 }, () => {
 
   before(async () => {
     if (!playwright) return;
-    browser = await playwright.chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }).catch(e => { if (!/Executable doesn't exist/.test(e.message)) throw e; });
+    browser = await playwright.chromium.launch().catch(e => { if (!/Executable doesn't exist/.test(e.message)) throw e; });
     relay = await serve(bare(create({ ...SHORT, joins: 5000 })));
     folder = await serve(bareFolder());
     if (!peer) return;
@@ -390,6 +420,14 @@ describe('net.js', { concurrency: 4 }, () => {
       assert.ok(seen.beats > 1);
       assert.deepEqual((await one.seen()).status, ['open']);
       assert.deepEqual((await two.seen()).status, ['open'], 'nothing after close()');
+      await one.run('tell', { echo: 'still here' });            // by now the meeting point has been left behind
+      assert.deepEqual((await one.got(3))[2], { heard: 'still here' });
+
+      // The host hangs up on somebody who is still talking. The rest of it must not look like somebody new.
+      await one.page.evaluate(() => { tell({ hangUp: true }); for (let i = 0; i < 5; i++) tell({ late: i }); });
+      await until('the guest to notice', async () => (await one.seen()).status.includes('lost'));
+      const { got: all, left } = await host.seen();
+      assert.deepEqual([all.length, all.at(-1), left], [43, [first, { hangUp: true }], [second]]);
       await Promise.all([host, one, two].map(p => p.close()));
     });
 
@@ -398,6 +436,7 @@ describe('net.js', { concurrency: 4 }, () => {
       await guest.run('join', code);
       await guest.status('failed');
       assert.match((await guest.seen()).errors.at(-1), /no open room with this code/);
+      assert.deepEqual((await guest.seen()).keys, ['none']);
       assert.ok(Date.now() - began < 9000);
       await guest.close();
     });
@@ -487,6 +526,34 @@ describe('net.js', { concurrency: 4 }, () => {
     assert.deepEqual((await host.got(12)).map(([, m]) => m.echo), Array.from({ length: 12 }, (_, i) => i));
     assert.deepEqual([(await guest.seen()).status, (await host.seen()).status], [['open'], ['open']]);
     await Promise.all([host.close(), guest.close()]);
+  });
+
+  scene('relay: the host reloads just after a guest has come in', ['relay'], async code => {
+    const [host, guest] = await Promise.all([open(relay), open(relay)]);
+    await host.run('host', code);
+    await host.status('open');
+    await guest.run('join', code);
+    await guest.status('open');
+    await host.page.reload();                                 // while the guest's other way is only about to start
+    await sleep(1500);
+    await host.run('host', code);
+    await until('the guest to be back', async () => (await guest.seen()).status.join() === 'open,lost,open');
+    await guest.run('tell', { echo: 1 });
+    await guest.got(1);
+    await Promise.all([host.close(), guest.close()]);
+  });
+
+  scene('relay: the same host in two tabs', ['relay'], async code => {
+    const first = await open(relay), second = await first.context.newPage();
+    await first.run('host', code);
+    await first.status('open');
+    await second.goto(relay.url);
+    await second.evaluate(([name, key, code]) => { sessionStorage.setItem(name, key); window.host(code); },
+      ['island-traders-key', await first.page.evaluate(() => sessionStorage.getItem('island-traders-key')), code]);
+    await first.status('failed');
+    assert.deepEqual((await first.seen()).keys, ['moved']);
+    await until('the second one to be open', () => second.evaluate(() => seen.status.join() === 'open'));
+    await first.close();
   });
 
   scene('relay: a guest is offline for a while', ['relay'], async code => {
