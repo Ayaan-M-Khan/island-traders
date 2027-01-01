@@ -10,7 +10,8 @@
  *   host -> guest   room  { seat, seats ... }  who sits where, whenever that changes
  *                   game  { id, view, done ... }  the game as that seat may see it, after every move.
  *                                              Another id means another game, and `done` is the last
- *                                              move of theirs that is in it
+ *                                              move of theirs that is in it. Of the log, only the lines
+ *                                              after number `since` are sent, for it is most of the view
  *                   no    { n, error }         a move was refused
  *                   bye   { reason }           no seat here, or the room has closed
  *
@@ -33,6 +34,7 @@
     again: 5000         // a host without any connection tries again after this long
   };
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
+  const LOG_LINES = 200;                // as many as the host keeps
   const RECENT = 1800000;               // half an hour. A room that we left before that is surely gone
   const KEEP = 'island-traders-room', NAME = 'island-traders-name', CLAIM = 'island-traders-host';
   const COMPUTERS = [...IT.SEATS.slice(1).map(s => s.name), 'Juno', 'Pell', 'Wren', 'Odo'];
@@ -204,7 +206,7 @@
     clearTimeout(s.timer);
     if (s.peer) dismiss(s.peer, 'You have joined this room again in another window, so it has closed here.');
     if (!known) { s.name = ''; s.name = unused(name); }
-    Object.assign(s, { kind: 'human', peer, token, connected: true, away: false, done: 0 });
+    Object.assign(s, { kind: 'human', peer, token, connected: true, away: false, done: 0, told: 0 });
     const player = room.started && game.state.players[seat], missed = player && !player.human;
     if (player) Object.assign(player, { name: s.name, human: true });
     shareRoom();
@@ -339,10 +341,14 @@
   }
 
   function sendGame(seat, events, action, news) {
-    const { peer, done } = room.seats[seat];
+    const s = room.seats[seat], { peer, done } = s;
     if (!peer) return;
+    const view = S.viewFor(game.state, seat), newest = view.log.length ? view.log[view.log.length - 1].id : 0;
+    const since = s.told > newest ? 0 : s.told;      // a log that begins again is sent in full
+    view.log = view.log.filter(line => line.id > since);
+    s.told = newest;
     link.send(peer, {
-      t: 'game', id: room.id, paused: game.paused, done, news: news || '', view: S.viewFor(game.state, seat), events: S.eventsFor(events, seat),
+      t: 'game', id: room.id, paused: game.paused, done, since, news: news || '', view, events: S.eventsFor(events, seat),
       action: action ? { type: action.type, player: action.player } : null
     });
   }
@@ -351,7 +357,11 @@
   function share(events, action, another) {
     if (!isHost() || !room.started) return;
     room.settings.difficulty = game.state.settings.difficulty;      // the host may change it on the way
-    if (another) { room.id = secret(); shareRoom(); }
+    if (another) {
+      room.id = secret();
+      for (const s of room.seats) s.told = 0;
+      shareRoom();
+    }
     room.seats.forEach((s, i) => sendGame(i, events, action));
     save();
   }
@@ -424,7 +434,11 @@
       const another = !room.started || msg.id !== room.id;
       if (another || !(msg.done < room.sent)) settled();
       Object.assign(room, { started: true, status: 'playing', id: msg.id });
-      if (another) game.enter(msg.view, room.seat, msg.paused); else game.receive(msg.view, msg.events || [], msg.action, msg.paused);
+      if (another) game.enter(msg.view, room.seat, msg.paused);
+      else {
+        msg.view.log = [...game.state.log.filter(line => line.id <= msg.since), ...msg.view.log].slice(-LOG_LINES);
+        game.receive(msg.view, msg.events || [], msg.action, msg.paused);
+      }
       if (textOf(msg.news)) IT.UI.toast(msg.news);
     } else if (msg.t === 'no' && msg.n === room.sent) {
       const error = textOf(msg.error) || 'That move is not possible now.';

@@ -308,6 +308,7 @@ describe('Playing together', { concurrency: 4 }, () => {
       const seen = await p.run(() => seen);
       for (const [i, s] of real.entries()) assert.deepEqual(seen[i], facts(s, me), `what ${last.players[me].name} sees after move ${i} of ${real.length}`);
       assert.equal(seen.length, real.length, 'one look for every move');
+      assert.deepEqual((await p.state()).log, me ? S.viewFor(await ayla.state(), me).log : (await ayla.state()).log, 'the same log, in their words');
       await p.sees(me === last.winner ? 'You win the island!' : `${last.players[last.winner].name} wins the island!`);
     }
     for (const [me, p] of [[1, ben], [2, cleo]]) {
