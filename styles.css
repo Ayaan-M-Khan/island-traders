@@ -1095,14 +1095,15 @@ fieldset:disabled .choices { opacity: .6; }
 @container dialog (max-width: 300px) {
   .choices { gap: 5px; }
   .choice .res-card { --res-pic: 22px; --res-num: 19px; column-gap: 1px; }
-  .choice small { font-size: 12px; letter-spacing: -.02em; }
+  .choice small { letter-spacing: -.04em; }
   .bundle .res-card { width: 70px; }
 }
 
 /* ---- 5. What the game asks ------------------------------------------------------------------- */
 .victims { display: grid; gap: 12px; margin-top: 14px; }
 .victims .btn { justify-content: flex-start; gap: 14px; min-height: 68px; padding: 10px 16px; text-align: left; }
-.victims b { display: block; font-size: 18px; line-height: 1.2; }
+.victims span:last-child { min-width: 0; }
+.victims b { display: block; overflow-wrap: anywhere; font-size: 18px; line-height: 1.2; }
 .victims small { color: var(--ink-soft); font-size: 14px; font-weight: 500; }
 
 /* A rival's offer, and the hand before and after it. */
@@ -1117,7 +1118,7 @@ fieldset:disabled .choices { opacity: .6; }
 .hands td small { font-size: 14px; }
 .hands .changed { background: #f6d88f; font-weight: 700; }
 .hands .lacking { background: #fde8e1; color: #94291c; font-weight: 700; }
-@container dialog (max-width: 300px) { .hands thead td { width: 16%; } .hands thead th { padding-inline: 0; font-size: 12px; letter-spacing: -.02em; } }
+@container dialog (max-width: 300px) { .hands thead td { width: 16%; } .hands thead th { padding-inline: 0; letter-spacing: -.04em; } }
 
 /* Online: who else has to answer, and how long an offer still stands. */
 .company { margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
@@ -1241,7 +1242,7 @@ fieldset:disabled .choices { opacity: .6; }
   .stats thead th { font-size: 13px; }
   .stats tbody th { padding-left: 30px; font-size: 14px; }
 }
-@container dialog (max-width: 330px) { .score-table thead th { font-size: 12px; letter-spacing: -.02em; } }
+@container dialog (max-width: 330px) { .score-table thead th { letter-spacing: -.04em; } }
 
 /* ---- 8. Rules ----------------------------------------------------------------------------------- */
 .rules { --dev-art: 44px; font-size: 16px; line-height: 1.5; }
@@ -1411,6 +1412,9 @@ fieldset:disabled .choices { opacity: .6; }
   .half .steps li { padding: 3px 0; }
   .dialog-foot .deal-note { margin-bottom: -3px; }
   .trading:has(.deals) { padding-inline: max(8px, var(--pl)) max(8px, var(--pr)); }
+
+  .switch input { margin-right: 0; }
+  .seg span { min-width: 44px; }
 
   .swap { gap: 8px; }
   .swap > .icon { width: 24px; height: 24px; }

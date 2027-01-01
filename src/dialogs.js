@@ -711,6 +711,9 @@
     box.innerHTML = d.html();
     box.setAttribute('aria-labelledby', name + '-title');
     if (box.querySelector(`#${name}-text`)) box.setAttribute('aria-describedby', name + '-text');
+    // A browser decides before a touch begins if it has to wait for the page, and onDrag() comes too late to ask
+    // for that. It has to be here: a dialog lies above the page, so a listener on `root` does not count.
+    box.addEventListener('touchmove', () => {}, { passive: false });
     for (const old of root.querySelectorAll('.leaving')) old.remove();      // two of a kind would share their ids
     root.append(box);
     shown.push({ name, box, draft, opener: opener && opener.dataset.do });
