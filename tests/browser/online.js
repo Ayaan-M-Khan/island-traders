@@ -25,7 +25,7 @@ const { IT, launch, points, scene, HOMES } = require('./page.js');
 const { State: S, RESOURCES: RES } = IT;
 const SEED = Number(process.env.SEED) || 5;      // a short game
 const SPEED = 0.05;                              // how much is left of every short wait in the pages
-const NET = { beat: 400, quiet: 6000 };          // like in net.js, only quicker
+const NET = { beat: 400, quiet: 6000, away: 20000 };          // like in net.js, only quicker
 
 /* Starts to listen on a port that is free, and returns its number. */
 const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)));
@@ -119,7 +119,7 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       const context = like ? like.page.context() : await b.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
       if (!like) {
         windows.push(context);
-        const net = { ...NET, dial: 4000, knock: 1700, open: 12000, search: 15000 };
+        const net = { ...NET, dial: 4000, knock: 1700, prove: 1700, open: 12000, search: 15000 };
         await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net, broker: await broker });
         if (broker) await context.route('**/rooms/**', route => route.fulfill({ status: 404 }));
         else await context.routeWebSocket(/peerjs/, ws => ws.close());

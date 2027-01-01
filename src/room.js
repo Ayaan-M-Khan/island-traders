@@ -35,6 +35,7 @@
   };
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
   const LOG_LINES = 200;                // as many as the host keeps
+  const WAIT = 600000;                  // somebody whose code leads nowhere yet is let in if the room opens within ten minutes
   const RECENT = 1800000;               // half an hour. A room that we left before that is surely gone
   const KEEP = 'island-traders-room', NAME = 'island-traders-name', CLAIM = 'island-traders-host';
   /* There are three places for bots, and each has a name of its own. The others are for when a person is called like that. */
@@ -51,9 +52,17 @@
   /* sessionStorage belongs to one tab and survives a reload. So a reload comes back to the same
    * seat, and two tabs can still be two different players. */
   function keep(value) {
-    try { if (value) sessionStorage.setItem(KEEP, JSON.stringify(value)); else sessionStorage.removeItem(KEEP); } catch (e) { /* no storage */ }
+    try {
+      const store = IT.Device.memory();
+      if (value) store.setItem(KEEP, JSON.stringify({ ...value, at: Date.now() })); else store.removeItem(KEEP);
+    } catch (e) { /* no storage */ }
   }
-  function kept() { try { return JSON.parse(sessionStorage.getItem(KEEP)); } catch (e) { return null; } }
+  function kept() {
+    try {
+      const old = JSON.parse(IT.Device.memory().getItem(KEEP));
+      return old && IT.Device.isApp() && Date.now() - old.at > RECENT ? null : old;      // an app remembers for ever
+    } catch (e) { return null; }
+  }
 
   const KINDS = ['open', 'human', 'computer'];      // who has a seat. A computer is called a bot in the page
   const textOf = value => (typeof value === 'string' ? value : '');
@@ -110,6 +119,7 @@
       role,                             // 'host' or 'guest'
       status,                           // opening | lobby | playing | reconnecting | failed
       error, code, seat, settings,      // error is a sentence, or ''
+      asleep: room.why === 'asleep',    // the host does not answer, but may be back at any moment
       pending: role === 'guest' && !!room.waiting,      // a move is on its way, and the host has not answered yet
       link: /^http/.test(location.protocol) && code ? location.href.split('#')[0] + '#join-' + code : '',
       canStart: role === 'host' && status === 'lobby' && are('human').filter(s => s.connected).length > 1,
@@ -180,7 +190,7 @@
       onStatus(status, error, why) {
         if (room !== mine) return;
         if (why === 'moved') return shut(MOVED);
-        Object.assign(room, { line: status, error: error || '' });
+        Object.assign(room, { line: status, error: error || '', why });
         if (status === 'failed' && room.started) later(listen, times.again);
         redraw();
       },
@@ -202,6 +212,7 @@
     const seat = seatOf(peer);
     if (seat < 1) { if (msg.t === 'hello') welcome(peer, msg); return; }
     const s = room.seats[seat];
+    if (msg.t === 'hello') { s.told = 0; takeBack(seat); shareRoom(); if (room.started) sendGame(seat, [], null); return; }      // we were away
     if (msg.t === 'bye') return gone(seat, true);
     if (msg.t === 'back' || msg.t === 'act') takeBack(seat);
     if (msg.t !== 'act') return;
@@ -266,8 +277,15 @@
   /* Somebody who reloads the page, or drives through a tunnel, gets a moment to come back. */
   function expect(s) {
     const mine = room;
+    const due = Date.now() + times.away;
     clearTimeout(s.timer);
-    s.timer = setTimeout(() => { if (room === mine && room.seats.includes(s) && !s.connected) { giveUp(s); shareRoom(); } }, times.away);
+    s.timer = setTimeout(() => {
+      if (room !== mine || !room.seats.includes(s) || s.connected) return;
+      // Much too late? Then this page was asleep, and they had no chance to come back.
+      if (Date.now() - due > times.away / 4) return expect(s);
+      giveUp(s);
+      shareRoom();
+    }, times.away);
   }
   function giveUp(s) {
     const seat = room.seats.indexOf(s);
@@ -426,7 +444,7 @@
     code = IT.Net.cleanCode(code);
     room = {
       role: 'guest', status: 'opening', code, seat: null, error: '', seats: [], settings: {}, name, token: token || secret(), started: false,
-      until: Date.now() + patience, calls: 0,
+      until: Date.now() + patience, calls: 0, why: '',
       sent: 0, waiting: null            // moves so far, and the timer of the one that the host has not answered yet
     };
     if (!code) { room.status = 'failed'; room.error = 'A room code has 5 letters and numbers.'; return redraw(); }
@@ -439,12 +457,18 @@
     const mine = room;
     link = IT.Net.join({
       code: room.code,
-      onStatus(status, error) {
+      onStatus(status, error, why) {
         if (room !== mine) return;
         settled();
-        if (status === 'failed' && room.seat === null && Date.now() < room.until) return later(call, Math.min(300 * 2 ** room.calls++, 8000));
+        room.why = why;
+        if (status === 'failed' && room.seat === null && Date.now() < room.until) {
+          if (why === 'none' && room.calls > 3) { Object.assign(room, { error: IT.Net.SAY.asleep, why: 'asleep' }); redraw(); }
+          return later(call, Math.min(300 * 2 ** room.calls++, 8000));
+        }
         room.error = error || '';
         if (status === 'open') return link.send({ t: 'hello', v: VERSION, name: room.name, token: room.token });
+        // The host may have switched to another app to send this very code. So try again, without a word.
+        if (status === 'failed' && why === 'none' && room.seat === null && Date.now() < (room.quiet = room.quiet || Date.now() + WAIT)) later(call, 5000);
         room.status = status === 'failed' ? 'failed' : room.seat === null ? 'opening' : 'reconnecting';
         redraw();
       },
@@ -477,7 +501,7 @@
     if (msg.t === 'room') {
       const playing = msg.status === 'playing', over = room.started && !playing;
       // If a game is on that we have not seen yet, it comes next. Until then we are still on the way in.
-      Object.assign(room, describe(msg), { status: !playing ? 'lobby' : room.started ? 'playing' : room.status, error: '' });
+      Object.assign(room, describe(msg), { status: !playing ? 'lobby' : room.started ? 'playing' : room.status, error: '', why: '' });
       if (over) { room.started = false; game.goSolo(); IT.Dialogs.open('online'); }
       redraw();
     } else if (msg.t === 'game' && room.seat !== null) {
@@ -557,14 +581,15 @@
   }
   /* The network is back, or the player is, at this tab. Whoever was inside need not press "Try Again". */
   function revive() {
-    if (isGuest() && room.status === 'failed' && room.seats.length && navigator.onLine && !document.hidden) retry();
+    if (!room || info().status !== 'failed' || !navigator.onLine || document.hidden) return;
+    if (room.why === 'offline' || (isGuest() && room.seats.length)) retry();
   }
 
   function save() {
     if (isHost()) {
       const { code, id, started, settings, levels } = room, seats = room.seats.map(({ kind, name, token, away, place }) => ({ kind, name, token, away, place }));
       keep({ version: IT.Migrate.VERSION, role: 'host', code, link: invite(), id, settings, levels, state: started ? game.state : null, seats });
-    } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token, at: Date.now() });
+    } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token });
   }
 
   /* After a reload: back into the room this tab was in. Returns true if there was one, and if the page was not

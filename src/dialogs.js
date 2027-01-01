@@ -299,7 +299,7 @@
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : begun() ? way('new', svg('plus'), 'New Game', against, 'clay') : way('new', svg('play'), 'Play Solo', against, 'jungle')}${
         room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends, with or without bots', 'deep2')}</div>
-      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
+      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${IT.Device.offer()}</div></div>`;
   }
 
   /* How well each rival plays, one below the other. In a room these are its bots. Alone, somebody may only join in with
@@ -594,6 +594,7 @@
     settings: () => show('settings'),
     rules: () => show('rules'),
     online: () => show('online'),
+    install: () => IT.Device.install(),
     menu() { drop(top()); show('menu'); },
     jump(id) {
       const chapter = document.getElementById('rules-' + id);
@@ -769,7 +770,7 @@
     draft = top().draft;
     morph(box, fresh);
     if (!inside || box.contains(document.activeElement)) return;
-    [moved, '[data-home]', '.step-num[tabindex]', 'h2'].map(home => home && box.querySelector(home)).find(Boolean).focus();
+    [moved, '[data-home]', '.step-num[tabindex]', 'h2', '.btn'].map(home => home && box.querySelector(home)).find(Boolean).focus();
   }
 
   /* Called after every move, and when another game has been opened. `action` is the move. */

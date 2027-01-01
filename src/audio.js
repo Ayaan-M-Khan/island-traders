@@ -1,37 +1,93 @@
 /* audio.js: every sound is synthesised with WebAudio, so there are no files to load.
  *
- * Sound is decoration: nothing here may ever throw, whether WebAudio is missing, blocked
- * by the browser or simply broken. The AudioContext is made on the first play() that
- * follows a click or key press, which is what autoplay rules ask for.
+ * Sound is decoration: nothing here may ever throw, whether WebAudio is missing, blocked by the
+ * browser or simply broken.
+ *
+ * Browsers, and iPhones above all, let a page make sound only after a touch, a click or a key. So
+ * every one of those goes through wake(). It makes the AudioContext, and looks after it later on: a
+ * phone call, the lock screen or another app stops it. Some versions of Safari leave it dead after
+ * that, or say that it runs while its clock stands still. Then there is a new one. A sound that is
+ * due while nothing can be heard is dropped, so that they do not all come at once afterwards.
  */
 (function (IT) {
   'use strict';
 
-  const LOUDEST = 0.45;                 // the master gain at volume 10
+  const LOUDEST = 0.62;                 // the master gain at volume 10
+  const STEP = 3;                       // decibels between one volume and the next
+  const LATE = 700;                     // milliseconds after which a sound no longer fits what is seen
   let enabled = true, volume = 7;
   let ctx = null, master = null, noise = null;
-
-  function context() {
-    const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!Ctor) return null;
-    if (!ctx) {
-      // Where the browser can tell us there has been no gesture yet, wait for one.
-      const activation = globalThis.navigator && globalThis.navigator.userActivation;
-      if (activation && !activation.hasBeenActive) return null;
-      ctx = new Ctor();
-      master = ctx.createGain();
-      master.gain.value = gain();
-      master.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') {
-      const resumed = ctx.resume();
-      if (resumed && resumed.catch) resumed.catch(() => {});
-    }
-    return ctx;
-  }
+  let last = null, checking = false;    // the last sound that was asked for: { name, at }
 
   /* Ears hear in proportion, so equal steps of the slider are equal factors rather than equal amounts. */
-  const gain = () => LOUDEST * (volume / 10) ** 2;
+  const gain = () => LOUDEST * 10 ** ((volume - 10) * STEP / 20);
+
+  /* Several sounds at once can be more than a speaker takes. What is above 0.7 is bent softly, and never
+   * gets beyond 1. Everything else passes through unchanged. */
+  function limiter() {
+    const shaper = ctx.createWaveShaper(), most = 4, points = 4097;
+    const bend = x => (x < 0.7 ? x : 0.7 + 0.3 * Math.tanh((x - 0.7) / 0.3));
+    shaper.curve = Float32Array.from({ length: points }, (_, i) => {
+      const x = (i / (points - 1) * 2 - 1) * most;
+      return Math.sign(x) * bend(Math.abs(x));
+    });
+    const before = ctx.createGain();    // the curve is read from -1 to 1
+    before.gain.value = 1 / most;
+    before.connect(shaper);
+    shaper.connect(ctx.destination);
+    return before;
+  }
+
+  function begin() {
+    const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+    end();
+    if (!Ctor) return;
+    // Mix with the music that somebody listens to, and keep quiet when the phone is muted.
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    const mine = ctx = new Ctor();
+    master = ctx.createGain();
+    master.gain.value = gain();
+    master.connect(limiter());
+    ctx.onstatechange = () => { if (ctx === mine) catchUp(); };
+  }
+  function end() {
+    if (ctx && ctx.state !== 'closed') quietly(ctx.close());
+    ctx = noise = null;
+  }
+  const quietly = promise => { if (promise && promise.catch) promise.catch(() => {}); };
+  const resume = () => { if (ctx && ctx.state !== 'running') quietly(ctx.resume()); };
+
+  /* A touch, a click or a key. The timer is short enough to count as part of it. */
+  function wake() {
+    if (!enabled) return;
+    try {
+      if (!ctx) return begin();
+      resume();
+      if (checking) return;
+      const mine = ctx, clock = ctx.currentTime;
+      checking = true;
+      setTimeout(() => {
+        checking = false;
+        if (ctx !== mine || (ctx.state === 'running' && ctx.currentTime !== clock)) return;
+        try { begin(); } catch (e) { ctx = null; }
+      }, 400);
+    } catch (e) { ctx = null; }
+  }
+
+  /* The sound that woke us could not be heard yet. */
+  function catchUp() {
+    if (ctx.state === 'running' && last && !last.heard && Date.now() - last.at < LATE) play(last.name);
+  }
+
+  function play(name) {
+    if (!enabled || !Object.prototype.hasOwnProperty.call(SOUNDS, name)) return;
+    last = { name, at: Date.now(), heard: false };
+    try {
+      if (!ctx || ctx.state !== 'running') return;
+      SOUNDS[name](ctx.currentTime + 0.01);
+      last.heard = true;
+    } catch (e) { /* stay silent */ }
+  }
 
   /* Connect source -> envelope -> speakers: a fast attack, then an exponential fade. */
   function strike(source, input, at, length, level) {
@@ -106,16 +162,18 @@
     click(t) { tap(t, 1800, 0.03, 0.6, 8); }
   };
 
+  for (const what of ['touchend', 'click', 'keydown']) addEventListener(what, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+
   IT.Audio = {
-    setEnabled(on) { enabled = !!on; },
-    isEnabled() { return enabled; },
+    setEnabled(on) {
+      enabled = !!on;
+      if (!enabled) end(); else if (navigator.userActivation && navigator.userActivation.isActive) wake();
+    },
+    isEnabled: () => enabled,
     /* 1 to 10 */
-    setVolume(n) { volume = n; if (master) master.gain.value = gain(); },
-    play(name) {
-      if (!enabled || !Object.prototype.hasOwnProperty.call(SOUNDS, name)) return;
-      try {
-        if (context()) SOUNDS[name](ctx.currentTime + 0.01);
-      } catch (e) { /* stay silent */ }
-    }
+    setVolume(n) { volume = n; if (ctx) master.gain.value = gain(); },
+    getVolume: () => volume,
+    play
   };
 })(globalThis.IT = globalThis.IT || {});

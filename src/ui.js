@@ -46,6 +46,9 @@
     if (guest() && room.status === 'failed') {
       return { title: 'The connection is lost', text: room.error || 'The game goes on without you for now.', reason: gone, button: ['online', 'people', 'See what you can do'] };
     }
+    if (guest() && room.status === 'reconnecting' && room.asleep) {
+      return { title: nameOf(0) + ' is away for a moment', text: 'They have probably switched to another app. The game goes on as soon as they are back.', reason: 'The host is away for a moment.', button: ['online', 'people', 'Open the room'] };
+    }
     if (guest() && room.status === 'reconnecting') {
       return { title: 'Reconnecting…', text: 'The line to the host has dropped. Your seat is kept for you.', reason: gone, button: ['online', 'people', 'Open the room'] };
     }
@@ -680,6 +683,7 @@
     IT.Dialogs.sync(state, events, action);
     follow(places);
     ask();
+    IT.Device.watch();
   }
 
   function newBoard() {
