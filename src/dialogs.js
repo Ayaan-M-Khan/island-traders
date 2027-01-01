@@ -28,6 +28,8 @@
   let draft = {};                       // what has been picked in the topmost, and `news` to show with it
   let acting = false;                   // is a button here making a move at this moment?
   let announced = null, timer = null;   // the game whose result has been shown, and the wait for it
+  let celebrateTimer = null;            // removes transient confetti DOM after the burst finishes
+  const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   /* ---- 1. Words and markup ---------------------------------------------------------------- */
 
@@ -462,7 +464,7 @@
 
     return `<div class="dialog-body" tabindex="0">
         <div class="result-banner" data-still="banner">${draft.scene}</div>
-        <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}</div>
+        <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}${draft.medFx || ''}</div>
           <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
           <p id="result-text">${howTheyWon(winner)}</p></div>
         <div class="result-tables"><div class="sheet">${scores}</div><div class="sheet">${stats}</div></div></div>` +
@@ -507,7 +509,11 @@
     confirmRestart: { html: confirmRestart, look: 'small', info: true, fits: () => !visiting() },
     result: {
       html: result, look: 'result', fits: () => state.phase === 'over',
-      draft() { const { color } = IT.SEATS[state.winner]; return { scene: IT.Scenes.victory(color), trophy: IT.Scenes.trophy(color) }; }
+      draft() {
+        const { color } = IT.SEATS[state.winner], isWin = mine(state.winner);
+        const medFx = IT.Celebration && !calm.matches ? IT.Celebration.renderMedallionFx(isWin) : '';
+        return { scene: IT.Scenes.victory(color), trophy: IT.Scenes.trophy(color), medFx, isWin, winnerColor: color };
+      }
     }
   };
 
@@ -662,6 +668,34 @@
     show(name);
   }
 
+  function clearCelebration(box) {
+    clearTimeout(celebrateTimer);
+    celebrateTimer = null;
+    const scope = box || root;
+    const old = scope && scope.querySelector('.result-fx');
+    if (old) old.remove();
+    if (box) delete box.dataset.celebration;
+  }
+
+  function launchCelebration(box, data) {
+    clearCelebration(box);
+    if (!IT.Celebration || calm.matches || !data) return;
+    const plan = IT.Celebration.createPlan({ winnerColor: data.winnerColor, isWin: data.isWin });
+    const layer = document.createElement('div');
+    layer.className = 'result-fx';
+    layer.dataset.mode = plan.mode;
+    layer.setAttribute('aria-hidden', 'true');
+    const stageH = box.clientHeight || Math.min(window.innerHeight - 32, 760);
+    layer.style.setProperty('--stage-h', stageH + 'px');
+    layer.innerHTML = IT.Celebration.renderMarkup(plan);
+    box.dataset.celebration = plan.mode;
+    box.append(layer);
+    celebrateTimer = setTimeout(() => {
+      if (layer.isConnected) layer.remove();
+      celebrateTimer = null;
+    }, plan.cleanupMs);
+  }
+
   function show(name) {
     const d = DIALOGS[name];
     if (!d || !d.fits()) return;
@@ -676,6 +710,7 @@
     root.append(box);
     shown.push({ name, box, draft, opener: opener && opener.dataset.do });
     box.showModal();
+    if (name === 'result') launchCelebration(box, draft);
     if (d.info) IT.Audio.playUI('menuOpen');
     hold();
   }
@@ -683,6 +718,7 @@
   function drop(entry) {
     const { closed, info } = DIALOGS[entry.name];
     rest(entry);
+    if (entry.name === 'result') clearCelebration(entry.box);
     shown.splice(shown.indexOf(entry), 1);
     draft = shown.length ? top().draft : {};
     entry.box.close();                  // the browser gives the focus back, if its owner still exists

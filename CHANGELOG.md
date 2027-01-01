@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.2 — Victory Confetti & Celebration Effects
+
+### Added
+- **Result Screen Particle & Confetti Celebration** (`src/celebration.js`, `src/dialogs.js`, `styles.css`):
+  - Layered celebratory dual-side confetti cannons, overhead 3D-tumbling paper confetti and foil strips, curling SVG streamers, rising warm lantern embers, and 4-point star sparkles matched to the winner's seat colour (with readable edge/accent contrast adjustments for very light or dark seats).
+  - Full celebratory burst when you win and a lighter festive drift when a rival wins, automatically cleaned up when finished or when the dialog closes.
+  - Trophy medallion arrival pop, expanding golden halo, rotating sunburst rays, diagonal specular sheen sweep, and orbiting sparkles, plus staggered firework blooms in the golden-hour victory banner.
+  - Full `prefers-reduced-motion: reduce` support and unobstructed footer buttons across desktop and mobile.
+
+## 1.2.1 — Dynamic Dice Physics & Landing Dust
+
+### Improved
+- **Richer 3D Dice Physics & Multi-Bounce Sequence** (`src/ui.js`, `styles.css`):
+  - Wrapped each die in `.die-slot` with a separated grounded `.die-shadow` that shrinks and softens mid-air and expands crisply on each wood impact.
+  - Added 3D perspective tilt (`rotateX`/`rotateY`/`rotateZ`), directional separation arcs, elastic squash-and-stretch, and a three-bounce settle sequence timed to the roll audio clicks.
+  - Added airborne intermediate pip cycling that locks cleanly onto the rolled value at the second bounce while keeping `aria-label` accurate immediately.
+- **Particle Dust & Impact Ripples** (`src/ui.js`, `styles.css`):
+  - Spawned organic warm parchment dust puffs, chalky grain specks, and flat perspective wood-impact rings beneath each die on impact and settle, with automatic cleanup and full `prefers-reduced-motion: reduce` support.
+
 ## 1.2.0 — Tabletop-Calm Animations
 
 ### Improved

@@ -416,11 +416,12 @@
   function turnPanel() {
     const over = state.phase === 'over', rollNext = !why('roll'), rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
     const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? `<span>${escape(nameOf(roll.player))}</span> rolled ` : 'Last roll was ';
+    const diceMarkup = (state.dice || [5, 2]).map(n => `<span class="die-slot"><span class="die-shadow" aria-hidden="true"></span>${die(n)}</span>`).join('');
     return `
       <section class="dash-turn" aria-label="Turn">
         <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p class="rolled">${rolled ? roller + rolled : 'No rolls yet'}</p></div>
         <div class="turn-row">
-          <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
+          <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${diceMarkup}</span>
           ${over ? `
           <button class="btn next" type="button" data-do="result">${svg('star')}Results</button>
           <button class="btn clay"${button('new', 'Play again')}>${svg('plus')}New Game</button>` : `
@@ -667,6 +668,118 @@
     }, ms + (delay || 0)));
   }
 
+  let diceFxTimers = [];
+  let dieFaceCache = null;
+
+  function dieInner(face) {
+    if (!dieFaceCache) {
+      dieFaceCache = [1, 2, 3, 4, 5, 6].map(n => {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = die(n);
+        return tmp.firstElementChild.innerHTML;
+      });
+    }
+    return dieFaceCache[Math.max(1, Math.min(6, face)) - 1];
+  }
+
+  function clearDiceFx() {
+    for (const id of diceFxTimers) clearTimeout(id);
+    diceFxTimers = [];
+    const fx = document.querySelector('.game-screen .dice-fx');
+    if (fx) fx.remove();
+  }
+
+  /* Cycle believable tumbled faces while each die is airborne, landing on the true rolled value
+   * right around the second bounce so screen readers always know the final result immediately. */
+  function cycleDieFaces(diceEl, finalFaces) {
+    if (!diceEl || !Array.isArray(finalFaces) || finalFaces.length < 2) return;
+    const svgs = diceEl.querySelectorAll('.die');
+    if (svgs.length < 2) return;
+    const schedules = [
+      { idx: 0, times: [0, 95, 195, 305], settle: 350 },
+      { idx: 1, times: [0, 115, 225, 335], settle: 390 }
+    ];
+    for (const { idx, times, settle } of schedules) {
+      const svgEl = svgs[idx];
+      const target = finalFaces[idx];
+      // Pick distinct intermediate faces that do not match the final value on the last tumble frame.
+      let lastFace = target;
+      times.forEach((ms, step) => {
+        const pick = () => {
+          let next = ((lastFace + 1 + Math.floor(Math.random() * 4)) % 6) + 1;
+          if (step === times.length - 1 && next === target) next = (next % 6) + 1;
+          lastFace = next;
+          return next;
+        };
+        const face = pick();
+        const apply = () => { if (svgEl.isConnected) svgEl.innerHTML = dieInner(face); };
+        if (ms === 0) apply();
+        else diceFxTimers.push(setTimeout(apply, ms));
+      });
+      diceFxTimers.push(setTimeout(() => {
+        if (svgEl.isConnected) svgEl.innerHTML = dieInner(target);
+      }, settle));
+    }
+  }
+
+  /* Spawn warm parchment dust puffs, tabletop grain specks, and flat perspective impact rings
+   * synchronized to the three dice wood-knock bounces (~205ms, ~345ms, ~435ms). */
+  function spawnDiceDust(diceEl) {
+    if (!diceEl) return;
+    const old = diceEl.querySelector('.dice-fx');
+    if (old) old.remove();
+    const layer = document.createElement('span');
+    layer.className = 'dice-fx';
+    layer.setAttribute('aria-hidden', 'true');
+
+    const parts = [];
+    const makeMote = (xPct, delay, dx, dy, size, dur, kind) =>
+      `<i class="dice-mote ${kind}" style="--x:${xPct}%;--d:${delay}ms;--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--s:${size.toFixed(1)}px;--dur:${dur}ms"></i>`;
+    const makeRing = (xPct, delay, size, dur, kind) =>
+      `<i class="dice-ring ${kind}" style="--x:${xPct}%;--d:${delay}ms;--s:${size}px;--dur:${dur}ms"></i>`;
+
+    // Two dice sit roughly at 25% and 75% across the .dice box.
+    const hits = [
+      { x: 25, t1: 200, t2: 350, t3: 455, dir: -1 },
+      { x: 75, t1: 235, t2: 385, t3: 495, dir: 1 }
+    ];
+    for (const h of hits) {
+      // Primary heavy landing: impact ring + soft puffs + crisp grain specks
+      parts.push(makeRing(h.x, h.t1, 44, 380, 'is-major'));
+      parts.push(makeRing(h.x, h.t2, 30, 300, 'is-minor'));
+
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 4) * Math.PI - Math.PI * 0.5;
+        const spread = (i - 2) * 8 + (Math.random() * 6 - 3) + h.dir * 3;
+        const drift = spread * 1.35;
+        const lift = -(6 + Math.abs(Math.cos(angle)) * 10 + Math.random() * 6);
+        const size = 6 + Math.random() * 6;
+        parts.push(makeMote(h.x + spread * 0.5, h.t1, drift, lift, size, 420 + Math.floor(Math.random() * 140), 'is-puff'));
+      }
+      for (let i = 0; i < 4; i++) {
+        const side = i < 2 ? -1 : 1;
+        const dx = side * (12 + Math.random() * 18) + h.dir * 3;
+        const dy = -(10 + Math.random() * 14);
+        const size = 2.2 + Math.random() * 1.8;
+        parts.push(makeMote(h.x + side * 6, h.t1 + 8, dx, dy, size, 340 + Math.floor(Math.random() * 120), 'is-speck'));
+      }
+      // Secondary bounce smaller puffs
+      for (let i = 0; i < 3; i++) {
+        const side = i === 1 ? (Math.random() < .5 ? -1 : 1) : (i === 0 ? -1 : 1);
+        const dx = side * (8 + Math.random() * 10);
+        const dy = -(5 + Math.random() * 7);
+        parts.push(makeMote(h.x + side * 4, h.t2, dx, dy, 4.5 + Math.random() * 3.5, 320 + Math.floor(Math.random() * 90), 'is-puff'));
+      }
+      // Final settle micro specks
+      parts.push(makeMote(h.x - 5, h.t3, -9 - Math.random() * 6, -4 - Math.random() * 4, 2.5, 280, 'is-speck'));
+      parts.push(makeMote(h.x + 5, h.t3, 9 + Math.random() * 6, -4 - Math.random() * 4, 2.5, 280, 'is-speck'));
+    }
+
+    layer.innerHTML = parts.join('');
+    diceEl.append(layer);
+    diceFxTimers.push(setTimeout(() => { if (layer.isConnected) layer.remove(); }, 1050));
+  }
+
   /* Tactile, tabletop-calm movements on the dashboard, turn pill and player plaques. */
   function liven(events, prev) {
     if (document.hidden) return;
@@ -679,8 +792,14 @@
 
     for (const e of events) {
       if (e.type === 'roll') {
-        pulse(find('.dice'), 'rolling', 700);
-        pulse(find('.rolled'), 'is-fresh', 720);
+        const diceEl = find('.dice');
+        clearDiceFx();
+        pulse(diceEl, 'rolling', 820);
+        pulse(find('.rolled'), 'is-fresh', 760);
+        if (!calm.matches && diceEl) {
+          cycleDieFaces(diceEl, e.dice || state.dice);
+          spawnDiceDust(diceEl);
+        }
       }
       if (e.type === 'buyCard' && e.player === ME) {
         pulse(find(`.dev-card[data-card="${e.card}"]`), 'is-new', 560);
@@ -770,6 +889,7 @@
   }
 
   function newBoard() {
+    clearDiceFx();
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
