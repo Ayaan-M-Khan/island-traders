@@ -173,15 +173,21 @@
         if (arg === 'surge') return IT.Dialogs.open('surge');
         mode = null;
         return act({ type: 'playCard', card: arg });
-      case 'trade': mode = null; update([]); return IT.Dialogs.open('trade');
-      case 'cancel': mode = null; return update([]);
-      case 'new': return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
-      case 'restart': return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
-      case 'pause': return pause();
-      case 'sound': return game.setSetting('sound', !game.settings.sound);
-      case 'log': return toggleLog();
-      case 'back': return IT.Room.back();
-      case 'online': case 'rules': case 'settings': case 'menu': case 'result': return IT.Dialogs.open(verb);
+      case 'trade': mode = null; update([]); IT.Audio.playUI('click'); return IT.Dialogs.open('trade');
+      case 'cancel': mode = null; IT.Audio.playUI('cancel'); return update([]);
+      case 'new': IT.Audio.playUI('click'); return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
+      case 'restart': IT.Audio.playUI('click'); return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
+      case 'pause': IT.Audio.playUI(game.paused ? 'toggleOn' : 'toggleOff'); return pause();
+      case 'sound': {
+        const next = !game.settings.sound;
+        game.setSetting('sound', next);
+        if (next) IT.Audio.playUI('toggleOn');
+        return;
+      }
+      case 'log': IT.Audio.playUI('click'); return toggleLog();
+      case 'back': IT.Audio.playUI('click'); return IT.Room.back();
+      case 'online': case 'rules': case 'settings': case 'audio': case 'menu': case 'result':
+        IT.Audio.playUI('click'); return IT.Dialogs.open(verb);
     }
   }
 
@@ -617,6 +623,7 @@
     }
     for (const e of fresh) if (e.kind === 'award' && state.phase !== 'over') toast(e.text, e.player === ME ? 'good' : '', 'star', true);
     if (fresh.length) speak(fresh.map(e => e.text).join(' '));
+    return fresh;
   }
 
   /* Say aloud what is asked of you, when that has changed. A dialog speaks for itself. */
@@ -627,12 +634,8 @@
     lastAsked = asked;
   }
 
-  const SOUNDS = [['win', 'win'], ['raiderRoll', 'raider'], ['steal', 'raider'], ['raider', 'raider'], ['roll', 'roll'], ['trade', 'trade'], ['playCard', 'card'], ['buyCard', 'card'], ['build', 'build']];
-  function playSounds(events) {
-    const first = SOUNDS.find(([type]) => events.some(e => e.type === type));
-    if (first) IT.Audio.play(first[1]);
-    if (events.some(e => e.type === 'gain' && e.player === ME)) setTimeout(() => IT.Audio.play('gain'), 420);
-    if (events.some(e => e.type === 'turn' && e.player === ME)) IT.Audio.play('turn');
+  function playSounds(events, action, freshLog) {
+    IT.Audio.playEvents(events, { state, me: ME, action, freshLog });
   }
 
   /* Short movements on the dashboard. The elements are new after every redraw, so there is
@@ -669,11 +672,13 @@
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
     const places = draw();
-    if (events.length) {
-      IT.Render.animate(state, events);
-      liven(events);
-      playSounds(events);
-      tell(events);
+    if (events.length || (action && action.type === 'cancelTrade')) {
+      if (events.length) {
+        IT.Render.animate(state, events);
+        liven(events);
+      }
+      const freshLog = events.length ? tell(events) : [];
+      playSounds(events, action, freshLog);
     }
     const offer = state.proposal;
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;

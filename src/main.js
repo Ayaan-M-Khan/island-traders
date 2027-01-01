@@ -74,14 +74,21 @@
 
     newGame() {
       if (visiting()) return;
-      if (hosting()) IT.Room.regroup(); else begin(game.settings, randomSeed());
+      if (hosting()) IT.Room.regroup();
+      else {
+        begin(game.settings, randomSeed());
+        IT.Audio.play('newGame');
+      }
     },
     /* The same island and seats, with fresh dice and cards. */
     restart() {
       const { settings, boardSeed } = game.state;
       if (visiting()) return;
       if (hosting()) IT.Room.again(boardSeed);
-      else begin({ ...game.settings, players: settings.players, board: settings.board }, boardSeed);
+      else {
+        begin({ ...game.settings, players: settings.players, board: settings.board }, boardSeed);
+        IT.Audio.play('newGame');
+      }
     },
 
     setPaused(on) {
@@ -180,6 +187,9 @@
     game.state = state;
     game.seat = seat;
     game.paused = !!paused;
+    const lastId = state.log && state.log.length ? state.log[state.log.length - 1].id : 0;
+    const sessionKey = state.online ? `online:${state.boardSeed}:${seat}` : `solo:${state.boardSeed}:${state.turn}`;
+    IT.Audio.beginSession(sessionKey, lastId);
     IT.UI.newBoard();
     schedule();
   }

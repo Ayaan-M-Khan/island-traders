@@ -279,11 +279,25 @@
     const waiting = was.status === 'lobby' && now.status === 'lobby', told = [];
     for (const s of others(now)) {
       const old = others(was).find(o => o.name === s.name);
-      if (!old) { if (waiting) told.push(`${s.name} has joined the room.`); }
-      else if (old.connected && !s.connected) told.push(`${s.name} has lost the connection.`);
-      else if (!old.connected && s.connected) told.push(`${s.name} is back.`);
+      if (!old) {
+        if (waiting) {
+          told.push(`${s.name} has joined the room.`);
+          IT.Audio.playMultiplayer('join', `join:${now.code}:${s.name}`);
+        }
+      } else if (old.connected && !s.connected) {
+        told.push(`${s.name} has lost the connection.`);
+        IT.Audio.playMultiplayer('leave', `drop:${now.code}:${s.name}`);
+      } else if (!old.connected && s.connected) {
+        told.push(`${s.name} is back.`);
+        IT.Audio.playMultiplayer('reconnect', `back:${now.code}:${s.name}`);
+      }
     }
-    for (const o of others(was)) if (waiting && !others(now).some(s => s.name === o.name)) told.push(`${o.name} has left the room.`);
+    for (const o of others(was)) {
+      if (waiting && !others(now).some(s => s.name === o.name)) {
+        told.push(`${o.name} has left the room.`);
+        IT.Audio.playMultiplayer('leave', `leave:${now.code}:${o.name}`);
+      }
+    }
     return told;
   }
   /* For those who cannot see that the page has changed. */
