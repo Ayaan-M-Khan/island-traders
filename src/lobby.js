@@ -91,6 +91,7 @@
   const opening = room => (room.role === 'host' && room.error
     ? pause(room, 'Connection lost', `<p>${escape(room.error)}</p><p>As soon as there is a connection, your room opens again by itself, with the same code.</p>`,
       button('room-leave', 'Close the Room', 'quiet'))
+    : room.asleep ? pause(room, 'Waiting for the host', `<p>${escape(room.error)}</p>`, button('room-leave', 'Cancel', 'quiet'))
     : pause(room, room.role === 'host' ? 'Opening your room' : `Joining room ${escape(room.code)}`,
       `<p>One moment. ${room.role === 'host' ? 'Then you can share the code above.' : 'Looking for the room.'}</p>
       <p class="slow">This takes longer than usual. Is your internet connection working?</p>`, button('room-leave', 'Cancel', 'quiet')));

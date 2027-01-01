@@ -23,6 +23,10 @@
   const isApp = () => navigator.standalone === true ||
     matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)').matches;
 
+  /* Where to keep what a reload must not lose. A tab has a memory of its own. An app from the Home Screen loses
+   * that when the phone stops it in the background, but then it has only one window. */
+  const memory = () => (isApp() ? localStorage : sessionStorage);
+
   /* ---- Installing ------------------------------------------------------------------------------ */
 
   /* Chromium complains about a manifest in a folder, hence not in index.html. With the cookies, because
@@ -93,5 +97,5 @@
   }
   document.addEventListener('visibilitychange', hold);
 
-  IT.Device = { isApp, offer, install, watch };
+  IT.Device = { isApp, memory, offer, install, watch };
 })(globalThis.IT = globalThis.IT || {});

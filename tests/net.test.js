@@ -21,8 +21,8 @@ const path = require('node:path');
 const { create, choosePort, PUBLIC } = require('../server.js');
 
 const ROOT = path.join(__dirname, '..');
-const SHORT = { beat: 400, quiet: 2400 };                      // for the server
-const TIMES = { ...SHORT, dial: 3000, knock: 700, open: 5000, search: 10000 };   // for net.js
+const SHORT = { beat: 400, quiet: 2400, away: 6000 };          // for the server
+const TIMES = { beat: 400, quiet: 2400, dial: 3000, knock: 700, prove: 500, open: 5000, search: 10000 };   // for net.js
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const big = '*'.repeat(60000);
 
@@ -212,15 +212,40 @@ describe('the server', { concurrency: true }, () => {
   });
 
   it('cuts a line that has gone silent', async () => {
-    const server = await serve(create({ beat: 50, quiet: 200 })), host = caller(server, 'AAAAA'), guest = caller(server, 'AAAAA');
+    const server = await serve(create({ beat: 50, quiet: 200, away: 600 })), host = caller(server, 'AAAAA'), guest = caller(server, 'AAAAA');
     await host.listen({ role: 'host', key: 'k' });
     await guest.listen();
     guest.hangUp();
     await until('the host to hear about it', () => host.heard.some(m => m.gone === 1), 2000);
     assert.equal(await guest.listen({ resume: true }), 404);
     host.hangUp();
-    await sleep(400);
+    await sleep(1000);
     assert.equal(await guest.listen(), 404, 'without a host there is no room');
+  });
+
+  it('keeps the room of a host who has fallen silent, and everybody in it', async () => {
+    const server = await serve(create({ beat: 50, quiet: 300, rooms: 1 })), host = caller(server, 'AAAAA'), guest = caller(server, 'AAAAA'), late = caller(server, 'AAAAA');
+    const news = p => p.heard.filter(m => m.host).map(m => m.host);
+    await host.listen({ role: 'host', key: 'k' });
+    await guest.listen();
+    host.hangUp();
+    await until('the guest to be told', () => news(guest).join() === 'away', 2000);
+    assert.equal(await late.listen(), 200);
+    await late.send([0, 'hello']);
+    await until('the newcomer to be told', () => news(late).join() === 'away', 2000);
+    await sleep(500);                                         // longer than anybody else may be silent
+    assert.equal(await host.listen({ role: 'host', key: 'k', resume: true }), 200);
+    await until('everybody to hear of it', () => [guest, late].every(p => news(p).join() === 'away,back'), 2000);
+    await until('what was said meanwhile', () => host.texts().join() === 'hello');
+    await host.send([1, 'on we go']);
+    await until('the message', () => guest.texts().length === 1);
+
+    // With all rooms in use, one that only waits has to go.
+    const other = caller(server, 'BBBBB');
+    assert.equal(await other.listen({ role: 'host', key: 'x' }), 503);
+    host.hangUp();
+    await until('the host to be away again', () => news(guest).length === 3, 2000);
+    assert.equal(await other.listen({ role: 'host', key: 'x' }), 200);
   });
 
   it('has limits', async () => {

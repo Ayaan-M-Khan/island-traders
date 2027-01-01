@@ -17,7 +17,11 @@
  *
  * `line` is a secret that the browser made up, and `got` is the number of the last message it has.
  * So when an answer breaks off, asking again brings whatever was missed. A line that says nothing
- * for a while is cut. When the host's line goes, the room goes with it.
+ * for a while is cut. When the host says goodbye, the room goes with it.
+ *
+ * A host who only falls silent has probably switched to another app, for instance to send somebody the
+ * code. Phones put a page to sleep then, and its connections die. So the room waits, and so do the guests
+ * in it. They are told { host: 'away' } and { host: 'back' }, and what they say meanwhile is kept.
  *
  * Rooms live in the memory of this process. Run one copy of the server (on Cloud Run: at most one
  * instance), because two players who reach different copies cannot find each other here.
@@ -36,6 +40,7 @@ const PUBLIC = ['index.html', 'styles.css', 'src', 'vendor', 'icons', 'manifest.
 const LIMITS = {
   beat: 4000,               // milliseconds between two beats
   quiet: 11000,             // a browser that has not answered for this long is gone
+  away: 900000,             // but a room waits this long for its host, a quarter of an hour
   hours: 12,                // no room gets older than this
   rooms: 300,               // open at once
   guests: 6,                // in one room. A game takes three, the others may be coming back
@@ -135,6 +140,26 @@ function openRelay(limit) {
     }
   }
 
+  function fallAsleep(room) {
+    if (room.host.answer) room.host.answer.destroy();
+    room.asleep = true;
+    room.guests.forEach(guest => tell(guest, { host: 'away' }));
+  }
+  /* A sign of life. */
+  function hear(line) {
+    const { room } = line;
+    line.heard = Date.now();
+    if (line !== room.host || !room.asleep) return;
+    room.asleep = false;
+    room.guests.forEach(guest => tell(guest, { host: 'back' }));
+  }
+  /* A new room is worth more than one whose host may never come back. */
+  function makeRoom() {
+    const asleep = [...rooms.values()].filter(room => room.asleep).sort((a, b) => a.host.heard - b.host.heard)[0];
+    if (asleep && rooms.size >= limit.rooms) drop(asleep.host);
+    return rooms.size < limit.rooms;
+  }
+
   /* These three answer with an HTTP status. listen() keeps the answer open instead. */
   function listen(code, { line: secret, got, role, key, resume }, address, res) {
     let line = lines.get(secret), room = rooms.get(code);
@@ -146,8 +171,8 @@ function openRelay(limit) {
       if (role === 'host') {
         if (room && room.key !== key) return 409;
         if (room) drop(room.host, 'moved');           // the same host, back after a reload
-        if (rooms.size >= limit.rooms) return 503;
-        room = { code, key, guests: new Map(), next: 1, since: Date.now() };
+        if (!makeRoom()) return 503;
+        room = { code, key, guests: new Map(), next: 1, since: Date.now(), asleep: false };
         rooms.set(code, room);
         line = room.host = newLine(room, 0, secret);
       } else {
@@ -155,11 +180,12 @@ function openRelay(limit) {
         if (room.guests.size >= limit.guests) return 429;
         line = newLine(room, room.next++, secret);
         room.guests.set(line.number, line);
+        if (room.asleep) tell(line, { host: 'away' });
       }
     }
     if (line.answer) line.answer.destroy();           // the old one broke off, we just had not noticed
     confirm(line, got);
-    line.heard = Date.now();
+    hear(line);
     line.answer = res;
     res.on('close', () => { if (line.answer === res) line.answer = null; });
     res.on('error', () => {});                        // a broken connection is not news here
@@ -172,7 +198,7 @@ function openRelay(limit) {
     const line = lines.get(secret);
     if (!line || line.room.code !== code) return 404;
     const { room } = line;
-    line.heard = Date.now();
+    hear(line);
     confirm(line, got);
     if (++line.posts > limit.posts) { drop(line); return 429; }
     if (!(n > line.seen)) return 204;                 // sent again, because our answer got lost
@@ -196,7 +222,9 @@ function openRelay(limit) {
     const now = Date.now();
     for (const line of lines.values()) {
       line.posts = 0;
-      if (now - line.heard > limit.quiet || now - line.room.since > limit.hours * 3600000) drop(line);
+      const { room } = line, silent = now - line.heard;
+      if (silent > (line === room.host ? limit.away : limit.quiet) || now - room.since > limit.hours * 3600000) drop(line);
+      else if (silent > limit.quiet) { if (!room.asleep) fallAsleep(room); }
       else if (line.answer) line.answer.write(event({ beat: 1 }));
     }
     if (++beats % Math.ceil(60000 / limit.beat) === 0) joins.clear();

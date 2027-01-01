@@ -11,7 +11,11 @@
  * Both ways end in a "line": { send(data), close() }. The host answers on both at once and a guest
  * tries both, so a code works wherever each of them opened the page. The two ends of a line greet
  * each other every few seconds, and silence means that it is dead. A guest then looks for the host
- * by itself for about a minute. A host who reloads just opens the room with the same code again.
+ * by itself. A host who reloads just opens the room with the same code again.
+ *
+ * Phones put a page to sleep a few seconds after somebody has switched to another app, and every
+ * connection dies without a word. See whenAwake(). The host may be away for minutes, so a guest looks
+ * for a quarter of an hour, and the relay keeps the room for as long.
  */
 (function (IT) {
   'use strict';
@@ -22,8 +26,9 @@
     quiet: 11000,     // a line that has been silent for this long is dead
     dial: 12000,      // one attempt to connect may take this long
     knock: 3000,      // within it, a guest whom nobody answers knocks this often
+    prove: 1500,      // after a sleep, a line has this long to show that it is alive
     open: 20000,      // a host gives up if no way has opened by then
-    search: 60000     // a guest looks for a lost host for this long
+    search: 900000    // a guest looks for a lost host for this long
   };
   /* Between attempts: short at first, then longer and longer. A guest is in a hurry to find the host.
    * A host without a meeting point can play on, so there is no need to knock every few seconds. */
@@ -33,7 +38,7 @@
   /* What went wrong, in words that say what to do about it. */
   const SAY = {
     offline: 'You seem to be offline. Connect to the internet and try again.',
-    none: 'There is no open room with this code. Check the code, and ask the host to keep their page open.',
+    none: 'There is no open room with this code. Check the code, and ask the host to open their page. You get in by yourself as soon as they are back.',
     full: 'The room or the server is full at the moment. Try again in a minute.',
     taken: 'Somebody else is using this room code. Open a new room.',
     moved: 'You opened this room again in another tab, so it has closed here.',
@@ -42,6 +47,7 @@
     walled: 'The page around this game does not let it connect to other players. Open the game at its own web address.',
     net: 'The meeting point for online games does not answer. Check your connection and try again in a minute.',
     lost: 'The connection is gone. Trying to get it back.',
+    asleep: 'The host does not answer. They have probably switched to another app. As soon as they are back, you get in by yourself.',
     gone: 'The host cannot be reached any more. Ask if their page is still open, then try again.'
   };
 
@@ -66,8 +72,9 @@
   function hostKey() {
     const name = 'island-traders-key';
     try {
-      if (!sessionStorage.getItem(name)) sessionStorage.setItem(name, secret());
-      return sessionStorage.getItem(name);
+      const store = IT.Device ? IT.Device.memory() : sessionStorage;
+      if (!store.getItem(name)) store.setItem(name, secret());
+      return store.getItem(name);
     } catch (e) { return secret(); }
   }
 
@@ -81,19 +88,50 @@
     for (const [who, what] of on) who.addEventListener(what, stop);
   });
 
+  /* After a sleep, connections may look open and be dead. So everybody who has one checks it at once. What
+   * they get is for how long the page was away. Returns a way to stop listening. */
+  const sleepers = new Set();
+  let hidden = document.hidden ? Date.now() : 0, woken = 0, slept = false;
+  function whenAwake(check) { sleepers.add(check); return () => sleepers.delete(check); }
+  function wake(away) {
+    const now = Date.now();
+    if (now - woken < times.prove / 2) return;      // several events tell the same story
+    woken = now;
+    slept = slept || away > times.quiet;
+    [...sleepers].forEach(check => check(away));
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hidden = Date.now(); else wake(Date.now() - hidden);
+  });
+  addEventListener('online', () => wake(times.quiet));
+
   /* Greets the other side every now and then, and calls dead() once it has been silent for too long.
-   * A tick that comes late means that this tab was asleep. That says nothing about the other side,
-   * so it gets one more round to answer. */
-  function watchdog(greet, dead) {
+   * A tick that comes late means that this page was asleep, whatever the browser says. */
+  function watchdog(greet, dead, check) {
     let heard = Date.now(), last = heard;
     const timer = setInterval(() => {
-      const now = Date.now();
-      if (now - last > 2 * times.beat) heard = Math.max(heard, now - times.quiet + times.beat);
+      const now = Date.now(), late = now - last;
       last = now;
+      if (late > 2 * times.beat) return wake(late);
       if (now - heard >= times.quiet) dead(); else greet();
     }, times.beat);
-    return { heard() { heard = Date.now(); }, silence: () => Date.now() - heard, stop() { clearInterval(timer); } };
+    const deaf = whenAwake(check);
+    return { heard() { heard = Date.now(); }, silence: () => Date.now() - heard, stop() { clearInterval(timer); deaf(); } };
   }
+
+  /* Some versions of Safari never open a WebSocket again after a sleep, and only a fresh page helps
+   * (https://bugs.webkit.org/show_bug.cgi?id=308073). room.js finds the way back into the room. Only where
+   * it used to work, and not if there is no page to be had. */
+  let met = false;                      // has this page ever reached the meeting point?
+  async function freshStart(peer) {
+    const { _socket: socket } = peer.socket;
+    if (!met || !slept || !socket || socket.readyState !== WebSocket.CONNECTING) return;
+    slept = false;
+    try { if ((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).ok) location.reload(); } catch (e) { /* no network */ }
+  }
+
+  /* The browser knows when there is no network at all. The server on this computer can be reached anyway. */
+  const offline = () => navigator.onLine === false && !/^(localhost|127\..*|\[::1\])$/.test(location.hostname);
 
   const parse = text => { try { return JSON.parse(text); } catch (e) { return null; } };
 
@@ -118,8 +156,14 @@
    * (Proxies cut long answers as a matter of course. Google Cloud Run does it every five minutes.) */
   function session(code, hello, on) {
     const line = secret(), queue = [];
-    let got = 0, sent = 0, open = false, closed = false, posting = false, owing = false, cut = null;
-    const watch = watchdog(() => {}, () => cut.abort());
+    let got = 0, sent = 0, open = false, closed = false, posting = false, owing = false, cut = null, misses = 0;
+    // After a sleep the answer may be dead, so ask again at once. Nothing is lost by that.
+    const watch = watchdog(() => {}, () => cut.abort(), away => {
+      if (!open && away < times.quiet) return;
+      watch.heard();
+      misses = 0;
+      cut.abort();
+    });
 
     const address = verb => `rooms/${code}/${verb}`;
     const post = (verb, body, signal) => fetch(address(verb), {
@@ -128,12 +172,15 @@
 
     async function listen() {
       let status = 0;
-      cut = new AbortController();
+      const mine = cut = new AbortController();
+      // Right after a sleep, a request can hang for half a minute on an iPhone, and the next one goes through.
+      const slow = open && setTimeout(() => mine.abort(), Math.min(times.prove * 2 ** misses++, times.quiet));
       try {
         const answer = await post('listen', { ...hello, resume: open }, cut.signal);
         status = answer.status;
-        if (answer.ok) await read(answer.body.getReader());
+        if (answer.ok) await read(answer.body.getReader(), () => { clearTimeout(slow); misses = 0; });
       } catch (e) { /* it broke off, or there is no network */ }
+      clearTimeout(slow);
       if (closed) return;
       // A refusal is final. Anything else may be a hiccup, as long as it does not last.
       if (REFUSED[status]) return end(REFUSED[status]);
@@ -142,12 +189,13 @@
       if (!closed) listen();
     }
 
-    async function read(reader) {
+    async function read(reader, begun) {
       const decoder = new TextDecoder();
       for (let text = ''; ;) {
         const { done, value } = await reader.read();
         if (done || closed) return;
         watch.heard();
+        begun();
         // Only now is it sure that answers get through bit by bit. Some proxies hold them back.
         if (!open) { open = true; on.open(); }
         const events = (text + decoder.decode(value, { stream: true })).split('\n\n');
@@ -156,12 +204,12 @@
       }
     }
 
-    function take({ n, beat, why, gone, from, text }) {
+    function take({ n, beat, why, gone, host, from, text }) {
       if (why) return end(why);
       if (beat) { owing = true; flush(); return on.beat(); }
       if (n <= got) return;             // it came twice
       got = n;
-      if (gone) on.gone(gone); else on.message(from, parse(text));
+      if (host) on.host(host === 'away'); else if (gone) on.gone(gone); else on.message(from, parse(text));
     }
 
     async function flush() {
@@ -254,12 +302,13 @@
 
   /* A guest's call. It ends with a line, or with a word that says why there is none. */
   const callRelay = (code, on) => new Promise(done => {
-    const line = { send: data => now.send(0, data), close: () => now.close() };
+    const line = { asleep: false, send: data => now.send(0, data), close: () => now.close() };
     let open = false;
     const now = session(code, { role: 'guest' }, {
       open() { open = true; done(line); },
       beat() {},
       message: (from, data) => on.message(line, data),
+      host(away) { line.asleep = away; on.host(line); },
       end: why => (open ? on.gone(line) : done(why))
     });
   });
@@ -286,10 +335,17 @@
       close() { open = false; if (watch) watch.stop(); conn.close(); }
     };
     const lost = () => { if (open) { line.close(); on.gone(line); } };
+    /* After a sleep. If it was a long one, the other side has given up on us. */
+    function check() {
+      if (watch.silence() >= times.quiet) return lost();
+      const asked = Date.now();
+      conn.send('ping');
+      setTimeout(() => { if (watch.silence() >= Date.now() - asked) lost(); }, times.prove);
+    }
     conn.on('open', () => {
       if (watch) return;                // PeerJS may say this twice. A second watchdog would never hear a thing
       open = true;
-      watch = watchdog(() => conn.send('ping'), lost);
+      watch = watchdog(() => conn.send('ping'), lost, check);
       on.open(line);
     });
     conn.on('data', text => {
@@ -306,13 +362,30 @@
    * the connection to it is lost. The lines to the guests do not depend on it. */
   function hostDirect(code, on) {
     const lines = new Set();
-    let peer = null, tries = 0, why = 'net', timer = null, closed = false;
+    let peer = null, tries = 0, why = 'net', timer = null, closed = false, renewing = false;
 
     function enter() {
       if (peer && !peer.destroyed) peer.reconnect(); else introduce();
-      // A meeting point that still remembers us from a moment ago says nothing. Silence is a yes.
-      timer = setTimeout(() => { if (peer.socket._wsOpen()) here(); else peer.disconnect(); }, times.dial / 2);
+      listen(6);
     }
+    /* A meeting point that still remembers us from a moment ago says nothing. Silence is a yes. */
+    function listen(rounds) {
+      timer = setTimeout(() => {
+        if (peer.socket._wsOpen()) timer = setTimeout(here, times.prove);
+        else if (rounds > 1) listen(rounds - 1);
+        else { if (!lines.size) freshStart(peer); peer.disconnect(); }
+      }, times.dial / 12);
+    }
+    /* After a sleep, guests may be knocking already, and the meeting point has perhaps forgotten us. Nobody
+     * can tell by looking at the connection, so make a new one. If that works, nobody needs to hear of it. */
+    const deaf = whenAwake(away => {
+      if (closed || away < 2000) return;
+      tries = 0;
+      clearTimeout(timer);
+      if (peer.disconnected) return enter();
+      renewing = true;
+      peer.disconnect();
+    });
     function introduce() {
       peer = meet(ID + code, hostKey());
       peer.on('open', here);
@@ -323,10 +396,11 @@
         gone(line) { lines.delete(line); on.gone(line); }
       })));
     }
-    function here() { clearTimeout(timer); tries = 0; on.up('direct'); }
+    function here() { clearTimeout(timer); tries = 0; met = true; slept = false; on.up('direct'); }
     function again() {
       if (closed) return;
       clearTimeout(timer);
+      if (renewing) { renewing = false; return enter(); }
       on.down('direct', why);
       timer = setTimeout(enter, pauseAfter(tries++, PATIENT));
     }
@@ -335,6 +409,7 @@
     return {
       close() {
         closed = true;
+        deaf();
         clearTimeout(timer);
         lines.forEach(line => line.close());        // PeerJS would forget some, if a guest had to knock twice
         peer.destroy();
@@ -350,7 +425,10 @@
     const fail = why => { clearTimeout(timer); clearTimeout(again); forget(); peer.destroy(); done(why); };
     const answered = () => knocks.some(conn => conn.peerConnection && conn.peerConnection.remoteDescription);
     // If the host has answered but there is still no line, then the networks are in the way.
-    const timer = setTimeout(() => fail(!knocks.length ? 'net' : upset || answered() ? 'blocked' : 'none'), times.dial);
+    const timer = setTimeout(() => {
+      freshStart(peer);
+      fail(!knocks.length ? 'net' : upset || answered() ? 'blocked' : 'none');
+    }, times.dial);
     ifWalled(fail);
 
     /* Now and then a browser stumbles over a knock and does not answer. Nobody tells us, so knock again. */
@@ -373,7 +451,7 @@
         gone() { peer.destroy(); on.gone(line); }
       });
     }
-    peer.on('open', () => { if (!knocks.length) knock(); });
+    peer.on('open', () => { met = true; slept = false; if (!knocks.length) knock(); });
     peer.on('error', ({ type }) => { if (type === 'webrtc') upset = true; else if (!line) fail(WHY[type] || 'net'); });
   });
 
@@ -392,8 +470,15 @@
 
   /* Tell the page that it is over: a sentence for the player, and the key of that sentence in SAY. */
   function giveUp(onStatus, why) {
-    const key = navigator.onLine === false ? 'offline' : SAY[why] ? why : 'net';
+    const key = navigator.onLine === false && why !== 'moved' ? 'offline' : SAY[why] ? why : 'net';
     onStatus('failed', SAY[key], key);
+  }
+
+  /* Without a network there is nothing to wait for. Returns true if there is none now, and says so if it goes. */
+  function needNetwork(stop) {
+    const check = () => { if (offline()) setTimeout(stop); return offline(); };
+    addEventListener('offline', check);
+    return { missing: check(), enough: () => removeEventListener('offline', check) };
   }
 
   /* Opens a room. onStatus(status, error, key) says 'open' once guests can come in, 'lost' while no new
@@ -409,6 +494,7 @@
         up.add(way);
         been.add(way);
         clearTimeout(timer);
+        network.enough();
         if (first && !closed) onStatus('open', '');
       },
       /* Returns true if this way was open until now. */
@@ -429,12 +515,15 @@
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      network.enough();
       stay();
       ways.forEach(way => way.close());
     }
     function fail(why = problem) { if (!closed) { close(); giveUp(onStatus, why); } }
 
     const stay = atExit(close), timer = setTimeout(() => fail(), times.open);
+    const network = needNetwork(() => fail());
+    if (network.missing) return { send() {}, drop() {}, close };
     ways.push(hostDirect(code, on));
     findRelay().then(found => { if (!found) ifWalled(fail); else if (!closed) ways.push(hostRelay(code, on)); });
     return { send: (line, data) => line.send(data), drop: line => line.close(), close };
@@ -451,8 +540,12 @@
       gone(from) {
         if (from !== line || closed) return;
         line = null;
-        onStatus('lost', SAY.lost, 'lost');
+        onStatus('lost', offline() ? SAY.offline : SAY.lost, 'lost');
         search(times.search);
+      },
+      host(from) {
+        if (from !== line || closed) return;
+        if (line.asleep) onStatus('lost', SAY.asleep, 'asleep'); else onStatus('open', '');
       }
     };
 
@@ -470,19 +563,22 @@
 
     async function keepCalling(call, wait, time, over) {
       if (wait) await pause(wait);
-      for (let n = 0, spent = 0; ; n++) {
+      for (let n = 0, spent = 0, told = false; ; n++) {
         if (over()) return '';
         const began = Date.now(), answer = await call(code, on);
         if (answer.send) {
           if (over()) return answer.close();
           line = answer;
           been = true;
+          network.enough();
           onStatus('open', '');
+          if (line && line.asleep) onStatus('lost', SAY.asleep, 'asleep');
           return '';
         }
         // Count the time by what was done in it, because this tab may have slept in between.
         spent += Math.min(Date.now() - began, times.dial) + pauseAfter(n);
         if (spent > time) return answer;
+        if (been && answer === 'none' && spent > times.dial && !told) { told = true; onStatus('lost', SAY.asleep, 'asleep'); }
         await pause(pauseAfter(n));
       }
     }
@@ -490,17 +586,22 @@
     function close() {
       if (closed) return;
       closed = true;
+      network.enough();
       stay();
       if (line) line.close();
     }
 
-    const stay = atExit(close);
-    search(0);
+    const stay = atExit(close), network = needNetwork(() => {
+      if (been || closed) return;
+      close();
+      giveUp(onStatus, 'offline');
+    });
+    if (!network.missing) search(0);
     return { send(data) { if (line && !closed) line.send(data); }, close };
   }
 
   IT.Net = {
-    makeCode, cleanCode, host, join, times,
+    makeCode, cleanCode, host, join, times, SAY,
     /* PeerJS options for the meeting point: null means the free public one. To use your own PeerServer,
      * set for example { host: 'peer.example.org', port: 443, path: '/', secure: true }. */
     broker: null
