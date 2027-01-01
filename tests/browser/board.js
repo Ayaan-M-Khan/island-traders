@@ -54,7 +54,7 @@ async function tools({ page, press }) {
       }
     },
     tapAt: p => page.touchscreen.tap(p.x, p.y),
-    zoom: () => page.evaluate(() => 612 / document.querySelector('#board-map').viewBox.baseVal.width),
+    zoom: () => page.evaluate(() => 634 / document.querySelector('#board-map').viewBox.baseVal.width),
     /* What lies under this spot of the window, in units of the map, and back. */
     under: p => page.evaluate(({ x, y }) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('#board-map').getScreenCTM().inverse()); return { x: q.x, y: q.y }; }, p),
     spot: p => page.evaluate(({ x, y }) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('#board-map').getScreenCTM()); return { x: q.x, y: q.y }; }, { x: p.x, y: p.y }),
@@ -154,7 +154,7 @@ describe('The map', { concurrency: 2 }, () => {
     // Together again, and much further than there is anything to see.
     await g.fingers([{ x: c.x - 90, y: c.y }, { x: c.x + 90, y: c.y }], [{ x: c.x - 10, y: c.y }, { x: c.x + 10, y: c.y }]);
     await g.rest();
-    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-306 -282 612 564');
+    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-317 -295 634 590');
     await g.fingers([{ x: c.x - 15, y: c.y }, { x: c.x + 15, y: c.y }], [{ x: c.x - 170, y: c.y }, { x: c.x + 170, y: c.y }]);
     await g.rest();
     assert.ok(Math.abs(await g.zoom() - 4) < .01);
@@ -293,7 +293,7 @@ describe('The map', { concurrency: 2 }, () => {
     assert.ok(Math.abs(await g.zoom() - zoom) < .001);
     await g.press('zoom:all');
     await size(390, 664);
-    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-306 -282 612 564');
+    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-317 -295 634 590');
   });
 
   /* ---- Choosing ---- */

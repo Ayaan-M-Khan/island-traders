@@ -27,10 +27,11 @@
   function berth(topo, edge, half) {
     const e = topo.edges[edge], a = topo.vertices[e.a], b = topo.vertices[e.b], sea = IT.Ports.water(topo, edge);
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, far = Math.hypot(sea.x - x, sea.y - y), out = { x: (sea.x - x) / far, y: (sea.y - y) / far };
-    const keel = { x: out.x * 42, y: out.y * 42 + (out.y < 0 ? 3 : 8) };
+    // Ships lie as close to the land as they can, because on a small screen the sea takes its room from the island.
+    const aside = Math.abs(out.y) < .1, keel = { x: out.x * (aside ? 35 : 42), y: aside ? 8 : out.y * 42 + (out.y < 0 ? 3 : 2) };
     // On an upper or lower shore two signs may come close to each other, so there they also move towards their paths.
-    const grow = { x: Math.abs(out.y) > .1 ? out.x * -8 : out.x * half.x * .3, y: out.y * half.y * .7 };
-    return { x, y, out, keel, sign: { x: keel.x, y: keel.y + half.y }, grow, turn: Math.atan2(out.y, out.x) * 180 / Math.PI - 90 };
+    const grow = { x: aside ? out.x * half.x * .3 : out.x * -8, y: out.y * half.y * .7 };
+    return { x, y, out, keel, sign: { x: aside ? out.x * 29 : keel.x, y: keel.y + half.y }, grow, turn: Math.atan2(out.y, out.x) * 180 / Math.PI - 90 };
   }
   const SIGN = { x: 22.5, y: 9.5 }, BOARD = { x: 16.5, y: 17 };      // half a sign of a port, and of a wreck
 
@@ -198,8 +199,10 @@
   const inspect = node => IT.PortArt.inspect(...(node.dataset.port ? ['port', +node.dataset.port] : ['wreck', +node.dataset.wreck]));
   const nodeAt = target => target.closest('.port, .wreck');
 
-  /* A finger has touched this spot of the map. Is there a port no further away than `reach`? */
-  function tap({ x, y }, reach) {
+  /* A finger has touched this spot of the map, and there this element. If that is no port, is there one no
+   * further away than `reach`? */
+  function tap({ x, y }, reach, target) {
+    if (nodeAt(target)) { inspect(nodeAt(target)); return true; }
     const far = node => Math.hypot(node.dataset.x - x, node.dataset.y - y), all = group ? [...group.children] : [];
     if (!all.length) return false;
     const near = all.reduce((a, b) => (far(b) < far(a) ? b : a));

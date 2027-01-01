@@ -17,7 +17,7 @@
 (function (IT) {
   'use strict';
 
-  let WIDE = 612, TALL = 564;          // the whole island with its surf, which the box shows at zoom 1. See reset()
+  let WIDE = 634, TALL = 590;          // the whole island with its surf, which the box shows at zoom 1. See reset()
   const MOST = 4;                      // how close one can get
   const STEP = Math.cbrt(MOST);        // three presses of a button lead all the way in
   const SLIP = { mouse: 4, other: 10 };      // pixels a pointer may move and still be a click or a tap
@@ -383,10 +383,10 @@
 
   /* A new game: the whole island. */
   function reset(topo) {
-    // On a large island the signs of the ports are larger than the ships, so they need more sea around it.
+    // Ships and their signs lie in the sea around it. On a large island the signs are the larger part.
     const east = Math.max(...topo.vertices.map(v => Math.abs(v.x))), south = Math.max(...topo.vertices.map(v => Math.abs(v.y)));
-    WIDE = Math.round(2 * east + 92 + Math.max(0, east - 260) * .38);
-    TALL = Math.round(2 * south + 84 + Math.max(0, south - 240) * .35);
+    WIDE = Math.round(2 * east + 114 + Math.max(0, east - 260) * .3);
+    TALL = Math.round(2 * south + 110 + Math.max(0, south - 240) * .35);
     COAST = coastOf(topo);
     down.clear();
     gesture = wanted = kept = lastTap = null;

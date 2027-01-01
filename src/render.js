@@ -269,9 +269,9 @@
   }
 
   /* A tap becomes a click on the pick that was meant. So what ui.js knows about double clicks holds for it too. */
-  function onTap(x, y, { pointerType }) {
+  function onTap(x, y, { pointerType, target }) {
     const here = under(x, y);
-    if (!here) return IT.PortArt.tap(IT.Camera.toMap(x, y), REACH / IT.Camera.pixels());
+    if (!here) return IT.PortArt.tap(IT.Camera.toMap(x, y), REACH / IT.Camera.pixels(), target);
     here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
     return true;
   }
