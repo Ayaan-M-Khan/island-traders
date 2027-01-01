@@ -78,8 +78,8 @@ async function tools({ page, press }) {
       for (let i = 0; i < 24; i++) {
         const at = await g.spot(place), dx = centre.x - at.x, dy = centre.y - at.y, far = Math.hypot(dx, dy), part = Math.min(1, 90 / far);
         if (far < 3) return centre;
-        // Less than a finger may slip is no movement, so go a longer way round.
-        if (far < 14) await g.fingers([centre], [{ x: centre.x + 50, y: centre.y }]);
+        // So little may be a finger that slips. Two of them mean it.
+        if (far < 14) await g.fingers([-25, 25].map(n => ({ x: centre.x + n, y: centre.y })), [-25, 25].map(n => ({ x: centre.x + n + dx, y: centre.y + dy })));
         else await g.fingers([{ x: centre.x - dx * part / 2, y: centre.y - dy * part / 2 }], [{ x: centre.x + dx * part / 2, y: centre.y + dy * part / 2 }], { steps: 10 });
         await g.rest();
       }
@@ -372,6 +372,7 @@ describe('The map', { concurrency: 2 }, () => {
         const places = (await g.offered()).map(id => spots[kind][id]);
         assert.ok(places.length > 1);
         await g.sweep(places, places, 'from afar');
+        await g.takeBack();
         await g.press('zoom:in');
         await g.press('zoom:in');
         for (const place of places.filter((_, i) => i % Math.ceil(places.length / 7) === 0)) {

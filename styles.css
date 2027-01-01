@@ -397,7 +397,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .board-panel.is-close.is-moving { cursor: grabbing; }
 .board-map { pointer-events: none; will-change: transform; }
 /* In motion the boats and the marks hold still, or the whole drawing would be painted in every frame. */
-.is-moving .board-map * { animation-play-state: paused !important; }
+.is-moving :is(.ba-boat, .spot-pulse, .spot-pulse-road) { animation-play-state: paused; }
 .is-moving :is(.map-tips, .map-buildings, .pick-hit) { pointer-events: none !important; }
 .map-tips { fill: transparent; }
 .map-tips, .map-buildings, .pick-hit { pointer-events: auto; }

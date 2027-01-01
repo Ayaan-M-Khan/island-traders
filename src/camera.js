@@ -53,18 +53,18 @@
     return true;
   }
 
-  /* Words, players and the log lie over the map. Take away what they cover, each time on the side where
-   * that costs the least. */
+  /* Words, players and the log lie over the map. Take away what they cover, the largest first, and each time on
+   * the side where that costs the least. */
   function spare({ left, top, right, bottom }) {
-    let rest = { left, top, right, bottom };
     const area = r => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
-    for (const node of panel.children) {
-      if (node === svg || node.matches('.zoom, .aim, .veil, .log-full') || getComputedStyle(node).clipPath !== 'none') continue;
-      const r = node.getBoundingClientRect();
-      if (!r.width || r.right <= rest.left || r.left >= rest.right || r.bottom <= rest.top || r.top >= rest.bottom) continue;
-      rest = [{ left: r.right }, { top: r.bottom }, { right: r.left }, { bottom: r.top }]
-        .map(cut => ({ ...rest, ...cut })).reduce((a, b) => (area(b) > area(a) ? b : a));
-    }
+    const rest = [...panel.children]
+      .filter(node => node !== svg && !node.matches('.zoom, .aim, .veil, .log-full') && getComputedStyle(node).clipPath === 'none')
+      .map(node => node.getBoundingClientRect()).sort((a, b) => area(b) - area(a))
+      .reduce((rest, r) => {
+        if (!r.width || r.right <= rest.left || r.left >= rest.right || r.bottom <= rest.top || r.top >= rest.bottom) return rest;
+        return [{ left: r.right }, { top: r.bottom }, { right: r.left }, { bottom: r.top }]
+          .map(cut => ({ ...rest, ...cut })).reduce((a, b) => (area(b) > area(a) ? b : a));
+      }, { left, top, right, bottom });
     return { ...rest, x: (rest.left + rest.right) / 2, y: (rest.top + rest.bottom) / 2 };
   }
 
@@ -137,7 +137,8 @@
     shift = { x: 0, y: 0, by: 1 };
     svg.setAttribute('viewBox', [view.x - WIDE / 2 / z, y - TALL / 2 / z, WIDE / z, TALL / z].map(n => +n.toFixed(3)).join(' '));
     svg.style.transform = '';
-    svg.style.setProperty('--mark', size(scale(view)));
+    // Only for those who need it: the browser would go through the whole drawing otherwise.
+    for (const layer of svg.querySelectorAll('.map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
     panel.classList.remove('is-moving');
     panel.classList.toggle('is-close', z > 1);
     label();
