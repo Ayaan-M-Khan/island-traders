@@ -185,11 +185,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
 
   const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
-  async function place(kind, id) {
-    // At this speed, two taps on one tile can be a double tap, which the map ignores. So touch the empty corner first.
-    if (more.hasTouch) await point(3, 3);
-    await point(...await page.evaluate(onMap, [kind, id]));
-  }
+  const place = async (kind, id) => point(...await page.evaluate(onMap, [kind, id]));
   async function count(side, bundle) {
     for (const r in bundle) for (let n = bundle[r]; n > 0; n--) await click(`.stepper:has([data-key="${side}.${r}"]) .more`);
   }

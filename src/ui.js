@@ -735,7 +735,7 @@
   function onAnyClick(e) {
     const before = clicked;
     clicked = { x: e.clientX, y: e.clientY };
-    if (e.detail > 1 && before && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 24) { e.stopPropagation(); e.preventDefault(); }
+    if (e.detail > 1 && before && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) { e.stopPropagation(); e.preventDefault(); }
   }
 
   function init(controller) {

@@ -234,10 +234,10 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
       await g.press('roll');
       const paid = await g.state();
       assert.deepEqual(paid.players.map(p => p.hand), owed, `a ${roll} with the raider on ${raider}`);
-      // The log tells everyone's share, and little labels on the map add up to all of it.
+      // The log starts with the roll and everyone's share, and little labels on the map add up to all of it.
       const lines = paid.players.filter(S.handSize).map(p => `${p.name} received ${R.help.listCards(owed[p.id])}.`);
-      const told = lines.length ? lines : ['No one collected anything.'];
-      assert.deepEqual((await g.texts('#log-list li')).slice(0, told.length).reverse(), told);
+      const told = [`You rolled ${roll}.`, ...(lines.length ? lines : ['No one collected anything.'])];
+      assert.deepEqual((await g.texts('#log-list li')).slice(0, told.length), told);
       assert.equal(total((await g.texts('.gain')).map(Number)), total(sizes(paid)));
     }
   });
@@ -262,7 +262,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // Without cards the buttons are greyed out, say what is missing, and lead nowhere.
     await g.stage(scene());
-    assert.equal(await g.why('outpost'), 'You need 1 more timber and 1 more grain and 1 more clay and 1 more fiber.');
+    assert.equal(await g.why('outpost'), 'You need 1 more timber, 1 more grain, 1 more clay and 1 more fiber.');
     await g.hover('road');
     assert.equal(await g.text('#float-tip b'), 'You need 1 more timber and 1 more clay.');
     await g.poke('road');
@@ -271,7 +271,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // My road runs from 18 over 9 to Mako's outpost on 2, where it has to stop.
     await g.stage(s => { s.roads[path(9, 2)] = 0; deal(s, [{ timber: 2, clay: 2, grain: 1, fiber: 1 }]); });
-    assert.equal(await g.why('outpost'), 'None of your roads reach an open intersection. Extend a road first.');
+    assert.equal(await g.why('outpost'), 'None of your roads reach an open corner. Extend a road first.');
     await g.press('road');
     assert.equal(await g.text('[data-do=road] .build-name'), 'Cancel');
     await onlyLegal(g, 'road');
