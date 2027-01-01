@@ -472,7 +472,7 @@
   /* ---- 7. Where the keyboard is --------------------------------------------------------------------------- */
 
   let keyboard = false;               // was the last thing touched a key, rather than the pointer?
-  let finger = false;                 // or a finger?
+  let press = null;                   // where the pointer went down last: { x, y, time, finger }
   let strayed = false;                // what had the focus is gone
   let cameFrom = null;                // the build button that sent you to the map
   let task = '';                      // what you are asked to do: the piece to place, or the phase
@@ -730,14 +730,15 @@
 
   /* A double click, or a double tap, is one click. Its second half would hit whatever the first has put
    * there, such as the edge of a dialog. Only the buttons that count may be clicked as fast as one likes. */
-  let clicked = null;
+  let clicked = null;                 // the press that led to the last click
   function onAnyClick(e) {
-    if (!e.detail) return;            // it came from the keyboard
+    if (!e.detail || !press) return;  // it came from the keyboard
     const before = clicked;
-    clicked = { x: e.clientX, y: e.clientY, time: e.timeStamp };
-    if (!before || e.target.closest('[data-do^="step:"]')) return;
-    const second = e.detail > 1 || (finger && clicked.time - before.time < 350);      // phones may count every tap as the first
-    if (second && Math.hypot(clicked.x - before.x, clicked.y - before.y) < 12) ignore(e);
+    clicked = press;
+    // A click on a label goes on to its box. That makes two clicks for one press.
+    if (!before || before === press || e.target.closest('[data-do^="step:"]')) return;
+    const second = press.finger ? press.time - before.time < 350 : e.detail > 1;      // not every phone counts taps
+    if (second && Math.hypot(press.x - before.x, press.y - before.y) < (press.finger ? 24 : 12)) ignore(e);
   }
 
   function init(controller) {
@@ -762,7 +763,10 @@
       row.scrollLeft += e.deltaY * (e.deltaMode ? 30 : 1);      // in lines or in pixels
       if (row.scrollLeft !== before) e.preventDefault();
     }, { passive: false });
-    addEventListener('pointerdown', e => { keyboard = false; finger = e.pointerType === 'touch'; }, true);
+    addEventListener('pointerdown', e => {
+      keyboard = false;
+      press = { x: e.clientX, y: e.clientY, time: e.timeStamp, finger: e.pointerType === 'touch' };
+    }, true);
     document.addEventListener('keydown', onAnyKey, true);
     document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);

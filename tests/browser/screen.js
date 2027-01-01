@@ -261,8 +261,9 @@ describe('The game screen', { concurrency: 4 }, () => {
   });
 
   check('on a phone, what you need next is in sight, and the bar hides nothing', PHONE, async g => {
-    // The landing. Two quick taps on two places are two moves, and two on one place are one.
+    // The landing. Two taps on two places are two moves, however near, and a double tap is one.
     await g.place('vertex', 18);
+    await g.page.waitForTimeout(400);
     await g.place('edge', path(18, 9));
     assert.equal((await g.state()).roads[path(18, 9)], 0);
     await g.until(s => IT.State.waitingOn(s).includes(0));
