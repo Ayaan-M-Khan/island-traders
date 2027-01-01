@@ -118,9 +118,12 @@ function openRelay(limit) {
   /* Hang up. The host hears about a guest who goes. Without the host, everybody goes. */
   function drop(line, why) {
     if (!lines.delete(line.secret)) return;
-    const { room } = line;
+    const { room, answer } = line;
     waiting -= line.size;
-    if (line.answer) line.answer.end(why ? event({ why }) : undefined);
+    if (answer) {
+      answer.end(why ? event({ why }) : undefined);
+      setTimeout(() => answer.destroy(), limit.quiet).unref();     // whoever does not read would keep it all in memory
+    }
     if (line === room.host) {
       rooms.delete(room.code);
       room.guests.forEach(guest => drop(guest));
@@ -152,7 +155,7 @@ function openRelay(limit) {
         room.guests.set(line.number, line);
       }
     }
-    if (line.answer) line.answer.end();               // the old one broke off, we just had not noticed
+    if (line.answer) line.answer.destroy();           // the old one broke off, we just had not noticed
     confirm(line, got);
     line.heard = Date.now();
     line.answer = res;
