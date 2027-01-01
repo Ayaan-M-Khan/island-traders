@@ -207,22 +207,31 @@
   /* The host's side. If the relay goes away, perhaps for a restart, knock again until it is back. */
   function hostRelay(code, on) {
     const guests = new Map();           // number at the relay -> line
+    const done = new Set();             // numbers we hung up on. Their last words may still be on the way
     let now = null, closed = false;
 
-    const knock = () => new Promise(done => {
+    const knock = () => new Promise(end => {
       now = session(code, { role: 'host', key: hostKey() }, {
         open: () => on.up('relay'),
         beat: on.beat,
         message(from, data) {
+          if (done.has(from)) return;
           if (!guests.has(from)) guests.set(from, guestLine(from));
           on.message(guests.get(from), data);
         },
         gone: leave,
-        end: done
+        end
       });
     });
     function guestLine(number) {
-      return { send: data => now.send(number, data), close() { if (guests.delete(number)) now.send(number, null); } };
+      return {
+        send(data) { if (guests.has(number)) now.send(number, data); },
+        close() {
+          if (!guests.delete(number)) return;
+          done.add(number);
+          now.send(number, null);
+        }
+      };
     }
     function leave(number) {
       const line = guests.get(number);
@@ -233,6 +242,7 @@
       for (let tries = 0; !closed; tries++) {
         const why = await knock();
         [...guests.keys()].forEach(leave);
+        done.clear();                   // a new room at the relay counts from one again
         if (on.down('relay', why)) tries = 0;
         await pause(pauseAfter(tries, PATIENT));
       }
@@ -286,7 +296,6 @@
   /* The host's side: be at the meeting point under the name of the room, and go back there whenever
    * the connection to it is lost. The lines to the guests do not depend on it. */
   function hostDirect(code, on) {
-    const lines = new Set();
     let peer = null, tries = 0, why = 'net', timer = null, closed = false;
 
     function enter() {
@@ -299,12 +308,7 @@
       peer.on('open', here);
       peer.on('error', e => { why = WHY[e.type] || 'net'; });
       peer.on('disconnected', again);
-      peer.on('connection', conn => direct(conn, {
-        open: line => lines.add(line),
-        beat: on.beat,
-        message: on.message,
-        gone(line) { lines.delete(line); on.gone(line); }
-      }));
+      peer.on('connection', conn => direct(conn, { open() {}, beat: on.beat, message: on.message, gone: on.gone }));
     }
     function here() { clearTimeout(timer); tries = 0; on.up('direct'); }
     function again() {
@@ -315,7 +319,7 @@
     }
 
     enter();
-    return { close() { closed = true; clearTimeout(timer); lines.forEach(line => line.close()); peer.destroy(); } };
+    return { close() { closed = true; clearTimeout(timer); peer.destroy(); } };      // hangs up on every guest
   }
 
   /* A guest's call, like callRelay(). */
@@ -356,19 +360,24 @@
     return () => removeEventListener('pagehide', leave);
   }
 
-  const words = why => (navigator.onLine === false ? SAY.offline : SAY[why] || SAY.net);
+  /* Tell the page that it is over: a sentence for the player, and the key of that sentence in SAY. */
+  function giveUp(onStatus, why) {
+    const key = navigator.onLine === false ? 'offline' : SAY[why] ? why : 'net';
+    onStatus('failed', SAY[key], key);
+  }
 
-  /* Opens a room. onStatus(status, error) says 'open' once guests can come in, 'lost' while no new
+  /* Opens a room. onStatus(status, error, key) says 'open' once guests can come in, 'lost' while no new
    * ones can (the lines to the others may still be fine), and 'failed' when there is no hope left.
    * `peer` in the other calls is the line to one guest, and can be used as a key. */
   function host({ code, onStatus, onMessage, onLeave, onBeat }) {
-    const up = new Set(), ways = [];
+    const up = new Set(), been = new Set(), ways = [];
     let closed = false, problem = 'net';
 
     const on = {
       up(way) {
         const first = !up.size;
         up.add(way);
+        been.add(way);
         clearTimeout(timer);
         if (first && !closed) onStatus('open', '');
       },
@@ -376,9 +385,9 @@
       down(way, why) {
         const had = up.delete(way);
         problem = why;
-        // The code belongs to somebody else, or to our own other tab. No waiting will change that.
-        if (why === 'moved' || why === 'taken') fail();
-        else if (had && !up.size && !closed) onStatus('lost', words('lost'));
+        // The room went to another tab of ours, or the code was somebody else's all along.
+        if (why === 'moved' || (why === 'taken' && !been.has(way))) fail();
+        else if (had && !up.size && !closed) onStatus('lost', SAY.lost, 'lost');
         return had;
       },
       message(line, data) { if (!closed) onMessage(line, data); },
@@ -393,7 +402,7 @@
       stay();
       ways.forEach(way => way.close());
     }
-    function fail() { if (!closed) { close(); onStatus('failed', words(problem)); } }
+    function fail() { if (!closed) { close(); giveUp(onStatus, problem); } }
 
     const stay = atExit(close), timer = setTimeout(fail, times.open);
     ways.push(hostDirect(code, on));
@@ -405,14 +414,14 @@
 
   /* Goes into a room. onStatus says 'open', 'lost' while it looks for the host again, or 'failed'. */
   function join({ code, onStatus, onMessage }) {
-    let line = null, closed = false, been = false;
+    let line = null, closed = false, been = false, searches = 0;
 
     const on = {
       message(from, data) { if (from === line && !closed) onMessage(data); },
       gone(from) {
         if (from !== line || closed) return;
         line = null;
-        onStatus('lost', words('lost'));
+        onStatus('lost', SAY.lost, 'lost');
         search(times.search);
       }
     };
@@ -420,20 +429,22 @@
     /* Try every way until one gets through or the time is up. The relay answers at once, so it gets
      * a head start. It is no use when the host's page came from somewhere else. */
     async function search(time) {
+      // A line can break while the slower way is still trying. Then there is a new search, and this one is over.
+      const me = ++searches, over = () => line || closed || me !== searches;
       const ways = await findRelay() ? [callRelay, callDirect] : [callDirect];
-      const why = await Promise.all(ways.map((call, i) => keepCalling(call, i * 700, time)));
-      if (line || closed) return;
+      const why = await Promise.all(ways.map((call, i) => keepCalling(call, i * 700, time, over)));
+      if (over()) return;
       close();
-      onStatus('failed', words(been ? 'gone' : ['full', 'blocked', 'none', 'old'].find(w => why.includes(w))));
+      giveUp(onStatus, been ? 'gone' : ['full', 'blocked', 'none', 'old'].find(w => why.includes(w)));
     }
 
-    async function keepCalling(call, wait, time) {
+    async function keepCalling(call, wait, time, over) {
       if (wait) await pause(wait);
       for (let n = 0, spent = 0; ; n++) {
-        if (line || closed) return '';
+        if (over()) return '';
         const began = Date.now(), answer = await call(code, on);
         if (answer.send) {
-          if (line || closed) return answer.close();          // too late, we are connected already
+          if (over()) return answer.close();
           line = answer;
           been = true;
           onStatus('open', '');
