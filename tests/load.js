@@ -63,7 +63,7 @@ function randomMove(IT, state, id, random) {
 }
 
 /* Play one game with a computer player in every seat.
- *   levels     one difficulty for everybody, or a list with one per seat
+ *   levels     one level for everybody, or a list with one per seat. With null everybody keeps the one from the start
  *   human      keeps seat 0 marked as the human, so that the courtesies to humans apply
  *   seats      makes it an online game: [{ name, human }]. Who has to act does so in any order
  *   chaos      lets seat 0, or online every human seat, play blindly with randomMove
@@ -74,11 +74,11 @@ function playGame(IT, options = {}) {
   const state = IT.State.create({ ...IT.DEFAULT_SETTINGS, players, board, ...settings }, seed * 7919 + 13, seed * 104729 + 7, seats);
   const random = IT.AI.random = seeded(IT, seed * 31 + 5);
   if (!seats) state.players[0].human = Boolean(human);
+  if (levels) for (const p of state.players) p.level = Array.isArray(levels) ? levels[p.id] : levels;
   let actions = 0, busiest = 0, count = 0, turn = 0;
 
   while (state.phase !== 'over' && state.turn <= maxTurns) {
     const waiting = IT.State.waitingOn(state), id = seats ? waiting[Math.floor(random() * waiting.length)] : waiting[0];
-    state.settings.difficulty = Array.isArray(levels) ? levels[id] : levels;
     const blind = chaos && (seats ? state.players[id].human : id === 0);
     const action = blind ? randomMove(IT, state, id, random) : IT.AI.next(state, id);
     const result = IT.Rules.perform(state, action);

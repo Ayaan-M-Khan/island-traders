@@ -68,11 +68,17 @@
   }
 
   /* One choice out of a few, as a row of radio buttons. options: [value, text, reason it is not possible] */
+  const seg = (key, label, now, options, locked) => `
+      <div class="seg" role="radiogroup" ${label}>${options.map(([value, text, not]) =>
+        `<label><input type="radio" id="${key}-${value}" name="${key}" value="${value}"${now === value ? ' checked autofocus' : ''}${
+          locked || not ? ' disabled' : ''}><span>${text}</span></label>`).join('')}</div>`;
   const radios = (key, name, hint, now, options, locked) => `
-    <div class="field"><div class="field-name" id="f-${key}">${name}</div><div class="field-hint" id="h-${key}">${hint}</div>
-      <div class="seg" role="radiogroup" aria-labelledby="f-${key}" aria-describedby="h-${key}">${options.map(([value, text, not]) =>
-        `<label><input type="radio" name="${key}" value="${value}"${now === value ? ' checked autofocus' : ''}${
-          locked || not ? ' disabled' : ''}><span>${text}</span></label>`).join('')}</div></div>`;
+    <div class="field"><div class="field-name" id="f-${key}">${name}</div><div class="field-hint" id="h-${key}">${hint}</div>${
+      seg(key, `aria-labelledby="f-${key}" aria-describedby="h-${key}"`, now, options, locked)}</div>`;
+  /* Yes or no: a switch. The whole row is its label. */
+  const flip = (key, name, hint, now, locked) => `
+      <label class="field switch"><span class="field-name">${name}</span><span class="field-hint">${hint}</span>
+        <input type="checkbox" role="switch" name="${key}"${now ? ' checked' : ''}${locked ? ' disabled' : ''}></label>`;
 
   /* One resource card, and a row of them lying side by side. */
   const face = (r, n) => `<span class="res-pic">${svg(r)}</span>` +
@@ -296,22 +302,36 @@
       <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
   }
 
+  /* How well each rival plays, one below the other. In a room these are its bots. Alone, somebody may only join in with
+   * the next game. */
+  const levelOf = id => (state.players[id] || { level: game.settings.levels[id - 1] }).level;
+  function levels() {
+    const { seats } = IT.Room.info() || {}, ids = IT.SEATS.map((seat, id) => id).slice(1);
+    const bots = ids.filter(state.online ? id => seats[id] && seats[id].kind === 'computer' : id => id < Math.max(state.players.length, game.settings.players));
+    const row = id => {
+      const name = state.online ? nameOf(id) : IT.SEATS[id].name;
+      return `<li>${crest(id)}<span class="rival"><b>${name}</b>${state.players[id] ? '' : '<small>Next game</small>'}</span>${
+        seg('level-' + id, `aria-label="Level of ${name}"`, levelOf(id), LEVELS, visiting())}</li>`;
+    };
+    return `<div class="field"><div class="field-name">Difficulty</div>
+      <div class="field-hint">${bots.length ? 'How well each rival plays' : 'There are no bots in this game'}</div>
+      ${bots.length ? `<ul class="levels">${bots.map(row).join('')}</ul>` : ''}</div>`;
+  }
+
   function settings() {
     const open = key => game.canSet(key), now = key => (open(key) ? game.settings : state.settings)[key];
     const choose = (key, name, hint, options) => radios(key, name, hint, now(key), options, !open(key));
-    const toggle = (key, name, hint) => `
-      <label class="field switch"><span class="field-name">${name}</span><span class="field-hint">${hint}</span>
-        <input type="checkbox" role="switch" name="${key}"${now(key) === false ? '' : ' checked'}${open(key) ? '' : ' disabled'}></label>`;
+    const toggle = (key, name, hint) => flip(key, name, hint, now(key) !== false, !open(key));
     // Online, the room has its settings. Say who can change them, and where.
     const [next, at] = visiting() ? [host() + ' chooses in the waiting room', `only ${host()} can change the first three`]
       : state.online ? ['chosen in the waiting room, between games', 'changes at once, for everybody'] : ['waits until you start a new game', 'changes at once'];
     return head('settings', 'Settings') + body(
       `<h3 class="field-group">Next game <small>${next}</small></h3>`,
-      choose('players', 'Players', state.online ? 'Computers take the free seats' : 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4']]),
+      choose('players', 'Players', state.online ? 'People and bots' : 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4']]),
       choose('board', 'Island', 'Charted is the same island every time', ISLANDS),
       choose('opening', 'First outposts', 'Two outposts and two roads', [['choose', 'I place my own'], ['quick', 'Place them for me']]),
       `<h3 class="field-group">This game <small>${at}</small></h3>`,
-      choose('difficulty', 'Difficulty', 'How well computer rivals plan', LEVELS),
+      levels(),
       choose('pace', 'Rival pace', 'How long they pause between moves', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']]),
       toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
       toggle('confirm', 'Ask before placing', 'On a touch screen: one tap shows the piece, a second one places it'),
@@ -498,7 +518,10 @@
     settings: {
       html: settings, info: true, live: true, fits: always,
       change({ name, value, type, checked }) {
-        game.setSetting(name, type === 'checkbox' ? checked : ['players', 'volume'].includes(name) ? +value : value);
+        const rival = +name.split('level-')[1];
+        if (rival && state.online) IT.Room.setLevel(rival, value);
+        else if (rival) game.setSetting('levels', [1, 2, 3].map(id => (id === rival ? value : levelOf(id))));
+        else game.setSetting(name, type === 'checkbox' ? checked : ['players', 'volume'].includes(name) ? +value : value);
         if (name === 'volume') IT.Audio.play('gain');
       }
     },
@@ -735,13 +758,15 @@
     const { name, box } = entry;
     box.setAttribute('aria-busy', !!entry.busy);
     if (!DIALOGS[name].live) return;
-    const inside = box.contains(document.activeElement), fresh = document.createElement('div');
+    const had = document.activeElement, inside = box.contains(had), fresh = document.createElement('div');
     draft = entry.draft;
     fresh.innerHTML = DIALOGS[name].html();
     draft = top().draft;
     morph(box, fresh);
     if (!inside || box.contains(document.activeElement)) return;
-    ['[data-home]', '.step-num[tabindex]', 'h2'].map(home => box.querySelector(home)).find(Boolean).focus();
+    // What had the focus may be in another place now, because a row above it has come or gone.
+    const again = had.id ? `[id="${had.id}"]` : had.dataset.do ? `[data-do="${had.dataset.do}"]` : '[data-home]';
+    [again, '[data-home]', '.step-num[tabindex]', 'h2'].map(home => box.querySelector(home)).find(Boolean).focus();
   }
 
   /* Called after every move, and when another game has been opened. `action` is the move. */
@@ -813,7 +838,7 @@
     Object.assign(COMMANDS, commands);
   }
   const parts = {
-    head, body, foot, button, off, radios, escape, LEVELS, ISLANDS, dismiss, paint,
+    head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, dismiss, paint,
     draft: () => draft, entry: name => shown.find(x => x.name === name)
   };
 

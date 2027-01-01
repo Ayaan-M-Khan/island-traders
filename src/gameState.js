@@ -11,12 +11,12 @@
   const { topo, generate, shuffle } = IT.Board;
   const emptyHand = () => Object.fromEntries(IT.RESOURCES.map(r => [r, 0]));
 
-  /* `seats` says who plays in an online game: [{ name, human }], one per player. Without it
-   * you have seat 0 and computers have the others. */
-  function create(settings, boardSeed, gameSeed, seats) {
+  /* `seats` says who plays in an online game: [{ name, human, level }], one per player. Without it
+   * you have seat 0 and computers have the others. Who is not on that list is not in the game at all. */
+  function create({ levels = [], ...settings }, boardSeed, gameSeed, seats) {
     const rng = { seed: gameSeed };
     const tiles = generate(settings.board, boardSeed);
-    const people = seats || IT.SEATS.slice(0, settings.players).map(({ name }, id) => ({ name, human: id === 0 }));
+    const people = seats || IT.SEATS.slice(0, settings.players).map(({ name }, id) => ({ name, human: id === 0, level: levels[id - 1] }));
     const order = people.map((p, id) => id);
     return {
       version: 2,         // migrate.js opens games of earlier versions
@@ -30,8 +30,9 @@
       buildings: {},   // vertex id -> { player, type: 'outpost' | 'haven' }
       supply: Object.fromEntries(IT.RESOURCES.map(r => [r, IT.SUPPLY_PER_RESOURCE])),
       deck: shuffle(Object.entries(IT.CARDS).flatMap(([id, c]) => Array(c.count).fill(id)), rng),
-      players: people.map(({ name, human }, id) => ({
+      players: people.map(({ name, human, level }, id) => ({
         id, name, human,  // `human` can change during an online game, when a computer stands in
+        level: level || 'normal',      // how well the computer plays this seat. For people: while they are away
         hand: emptyHand(),
         cards: [],        // { type, turn } with the turn it was bought
         played: [],       // card types already used
