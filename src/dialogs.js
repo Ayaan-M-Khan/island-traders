@@ -6,8 +6,11 @@
  *   show(), drop()   open and close one, hold the game, and put the keyboard back
  *   paint()          bring an open dialog up to date, touching only what changed
  *   sync()           after every move: close what is over, open what the game has to ask
+ *   act()            make a move. An online guest has to wait until the host has confirmed it
  *
- * While an `info` dialog is open the rivals wait. A `must` dialog has no way out but an answer.
+ * While an `info` dialog is open the rivals wait. Online nobody can, so a question then comes on
+ * top of it. A `must` dialog has no way out but an answer. lobby.js adds the dialog for online
+ * rooms with add(), and uses the same parts.
  *
  * 1 words and markup   2 choosing cards   3 trading   4 what the game asks   5 menu, settings and
  * questions   6 rules   7 result   8 the list   9 commands   10 opening, closing, updating
@@ -16,24 +19,33 @@
   'use strict';
 
   const S = IT.State, { help } = IT.Rules, { svg } = IT.Icons, { card } = IT.CardArt, RES = IT.RESOURCES;
-  const ME = 0;                         // the human always sits in seat 0
   const RESULT_DELAY = 900;             // milliseconds, so that the winning move is seen first
+  const OFFER_SECONDS = 30;             // online, this is how long an offer waits. See main.js
+  const PATIENCE = 8000;                // milliseconds a guest waits for the host to confirm a move
 
   let game = null, state = null, root = null;
-  const shown = [];                     // open dialogs, the topmost last: { name, box, opener }
-  let draft = {};                       // what has been picked so far, and `news` to show with it
+  const shown = [];                     // open dialogs, the topmost last: { name, box, opener, draft, busy }
+  let draft = {};                       // what has been picked in the topmost, and `news` to show with it
   let announced = null, timer = null;   // the game whose result has been shown, and the wait for it
 
   /* ---- 1. Words and markup ---------------------------------------------------------------- */
 
   const list = new Intl.ListFormat('en-GB');      // a, b and c
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
-  const nameOf = id => state.players[id].name;
+  const escape = text => String(text).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const title = r => IT.RES_INFO[r].name, low = r => title(r).toLowerCase();
   const sum = bundle => RES.reduce((n, r) => n + (bundle[r] || 0), 0);
-  const rivals = () => state.players.slice(1);
+  const some = bundle => list.format(RES.filter(r => bundle[r]).map(r => bundle[r] + ' ' + low(r)));
+
+  /* Names may come from other people, so they are escaped here, once, for all the markup below. */
+  const mine = id => id === game.seat;
+  const nameOf = id => escape(mine(id) ? 'You' : state.players[id].name);
+  const names = ids => list.format(ids.map(nameOf));
+  const me = () => state.players[game.seat], rivals = () => state.players.filter(p => !mine(p.id));
+  const host = () => nameOf(0);
+  const visiting = () => !!state.online && IT.Room.isGuest();       // the real game is somebody else's
   /* Is there a game to lose? Not before somebody has landed. */
-  const begun = () => state.phase !== 'over' && Object.keys(state.buildings).length > 0;
+  const begun = () => state.phase !== 'over' && (!!state.online || Object.keys(state.buildings).length > 0);
 
   const off = yes => (yes ? ' aria-disabled="true"' : '');
   const button = (command, text, look = '', more = '') =>
@@ -51,8 +63,15 @@
   /* A line of text that can carry news: what just happened, or why a move was refused. */
   function line(look, text, where) {
     const news = draft.news && draft.news.where === where;
-    return `<p class="${look}${news ? ' news' : ''}" role="status">${news ? draft.news.text : text}</p>`;
+    return `<p class="${look}${news ? ' news' : ''}" role="status">${news ? escape(draft.news.text) : text}</p>`;
   }
+
+  /* One choice out of a few, as a row of radio buttons. options: [value, text, reason it is not possible] */
+  const radios = (key, name, hint, now, options, locked) => `
+    <div class="field"><div class="field-name" id="f-${key}">${name}</div><div class="field-hint" id="h-${key}">${hint}</div>
+      <div class="seg" role="radiogroup" aria-labelledby="f-${key}" aria-describedby="h-${key}">${options.map(([value, text, not]) =>
+        `<label><input type="radio" name="${key}" value="${value}"${now === value ? ' checked autofocus' : ''}${
+          locked || not ? ' disabled' : ''}><span>${text}</span></label>`).join('')}</div></div>`;
 
   /* One resource card, and a row of them lying side by side. */
   const face = (r, n) => `<span class="res-pic">${svg(r)}</span>` +
@@ -91,7 +110,7 @@
 
   /* ---- 3. Trading ------------------------------------------------------------------------------ */
 
-  const myOffer = () => (state.proposal && state.proposal.from === ME ? state.proposal : null);
+  const myOffer = () => (state.proposal && mine(state.proposal.from) ? state.proposal : null);
 
   const part = (id, picture, name, hint, ...inside) => `
     <section class="tray deal" aria-labelledby="${id}-title">
@@ -100,7 +119,7 @@
     </section>`;
 
   function market() {
-    const { hand } = state.players[ME], rate = S.marketRate(state, ME), { pick } = draft, locked = !!myOffer();
+    const { hand } = me(), rate = S.marketRate(state, game.seat), { pick } = draft, locked = !!myOffer();
     const payable = RES.filter(r => hand[r] >= rate);
     // Forget a choice that no longer works. Where there is only one, it needs no choosing.
     if (!payable.includes(pick.give)) pick.give = payable.length === 1 ? payable[0] : null;
@@ -137,10 +156,10 @@
 
   /* Put an offer together. Nobody can hand over more cards than the fullest hand holds. */
   function composer() {
-    const { hand } = state.players[ME], { give, get } = draft, many = rivals().length > 1;
+    const { hand } = me(), { give, get } = draft, many = rivals().length > 1, first = nameOf(rivals()[0].id);
     for (const r of RES) give[r] = Math.min(give[r], hand[r]);
     const given = sum(give), asked = sum(get), most = Math.max(...rivals().map(S.handSize));
-    const next = !most ? `${many ? 'Your rivals have' : nameOf(1) + ' has'} no cards right now.`
+    const next = !most ? `${many ? 'Your rivals have' : first + ' has'} no cards right now.`
       : asked === most ? `No rival holds more than ${plural(most, 'card')}.`
         : !given && !asked ? 'Put at least one card on each side.'
           : !asked ? 'Now add what you want for it.'
@@ -149,12 +168,12 @@
       rows(r => ['have ' + hand[r],
         stepper('give.' + r, title(r) + ' you give', give[r], get[r] ? 0 : hand[r]),
         stepper('get.' + r, title(r) + ' you want', get[r], give[r] ? 0 : get[r] + most - asked)]) +
-      line('deal-note', next, 'rivals') + button('ask', many ? 'Ask rivals' : 'Ask ' + nameOf(1), 'jungle', off(!given || !asked));
+      line('deal-note', next, 'rivals') + button('ask', many ? 'Ask rivals' : 'Ask ' + first, 'jungle', off(!given || !asked));
   }
 
   /* The offer is on the table, and the answers come in one by one. */
   function answers() {
-    const { give, get, to, replies } = myOffer(), names = ids => list.format(ids.map(nameOf));
+    const { give, get, to, replies } = myOffer();
     const waiting = to.filter(id => replies[id] === undefined), yes = to.filter(id => replies[id]);
     const open = waiting.length || yes.length;
     const next = !open ? `${to.length > 1 ? 'Everyone' : nameOf(to[0])} said no. Offer more, or ask for something else.`
@@ -165,17 +184,18 @@
     return `<h4 class="sr-only" tabindex="-1" data-home>Your offer</h4>
       <div class="swap"><div><b>You give</b>${cards(give)}</div>${svg('trade')}<div><b>You want</b>${cards(get)}</div></div>
       <ul class="answers">${to.map(id => `<li>${crest(id)}<b>${nameOf(id)}</b>${answer(id)}</li>`).join('')}</ul>` +
+      (waiting.length ? clock('to answer. After that it counts as no.') : '') +
       line('deal-note', next, 'rivals') + button('back', open ? 'Take back offer' : 'Change the offer', open ? 'quiet' : 'jungle');
   }
 
   function trade() {
-    const { links } = state.players[ME], { player, links: best } = state.network, many = rivals().length > 1;
-    const hands = rivals().map(p => (many ? p.name + ' ' : '') + plural(S.handSize(p), 'card')).join(', ');
-    const holder = player === null ? '' : player === ME ? ' They are yours now.' : ` ${nameOf(player)} has them, with ${best}.`;
+    const { links } = me(), { player, links: best } = state.network, many = rivals().length > 1;
+    const hands = rivals().map(p => (many ? nameOf(p.id) + ' ' : '') + plural(S.handSize(p), 'card')).join(', ');
+    const holder = player === null ? '' : mine(player) ? ' They are yours now.' : ` ${nameOf(player)} has them, with ${best}.`;
     return head('trade', 'Trade') + `
       <div class="dialog-body trading">
         <div class="deals">${market()}${part('rivals', rivals().map(p => crest(p.id)).join(''),
-          many ? 'Rivals' : nameOf(1), hands, myOffer() ? answers() : composer())}</div>
+          many ? 'Rivals' : nameOf(rivals()[0].id), hands, myOffer() ? answers() : composer())}</div>
         <p class="links-line">${svg('link')}<span><b>${plural(links, 'trade link')}.</b> With ${IT.LINKS_FOR_RATE} or more,
           the market rate is ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>
       </div>` + foot(button('close', 'Done'));
@@ -183,31 +203,45 @@
 
   /* ---- 4. What the game asks --------------------------------------------------------------------- */
 
-  /* The dialog the game cannot go on without, if it is the human's turn to answer. */
+  /* The dialog the game cannot go on without, if it is my turn to answer. */
   function wanted() {
-    const offer = state.proposal;
-    if (state.phase === 'discard' && state.discards[ME]) return 'discard';
-    if (state.phase === 'steal' && state.current === ME) return 'steal';
+    const offer = state.proposal, { seat } = game;
+    if (!me().human) return null;         // online, the computer is playing for me
+    if (state.phase === 'discard' && state.discards[seat]) return 'discard';
+    if (state.phase === 'steal' && state.current === seat) return 'steal';
     if (myOffer()) return 'trade';        // a saved game may be opened with an offer on the table
-    return offer && offer.to.includes(ME) && offer.replies[ME] === undefined ? 'offer' : null;
+    return offer && offer.to.includes(seat) && offer.replies[seat] === undefined ? 'offer' : null;
   }
 
+  /* Online, several people can have to answer at once. Nobody likes to wait without knowing for whom. */
+  function company() {
+    const others = S.waitingOn(state).filter(id => !mine(id));
+    return !state.online ? '' : `<p class="company">${others.length ? `Everyone is waiting for you and ${names(others)}.` : 'Everyone is waiting for you.'}</p>`;
+  }
+
+  /* An offer that nobody answers counts as turned down after a while. The seconds tick on by
+   * themselves (see tick), and only for the eye: a screen reader hears the rule once. */
+  let offer = null, offerAt = 0, ticking = null;
+  const left = () => Math.max(0, OFFER_SECONDS - Math.floor((Date.now() - offerAt) / 1000));
+  const clock = what => (!state.online ? '' : `<p class="clock"><b data-clock aria-hidden="true" style="--left:${left() / OFFER_SECONDS}">${left()}</b>
+      <span><span aria-hidden="true">seconds left ${what}</span><span class="sr-only">An offer that nobody answers within ${OFFER_SECONDS} seconds counts as turned down.</span></span></p>`);
+
   function discard() {
-    const { hand } = state.players[ME], due = state.discards[ME], name = `Hand in ${plural(due, 'card')}`;
+    const { hand } = me(), due = state.discards[game.seat], name = `Hand in ${plural(due, 'card')}`;
     return head('discard', name, svg('raider')) +
       body(`<p id="discard-text">${nameOf(state.current)} rolled a 7. You hold ${sum(hand)} cards, and a raid costs
-          anyone with more than ${IT.HAND_LIMIT} half of them. Choose what to lose.</p>`,
+          anyone with more than ${IT.HAND_LIMIT} half of them. Choose what to lose.</p>`, company(),
       chooser(due, (r, n) => [hand[r] + ' in hand', hand[r], hand[r] - n, n, 0])) +
       foot(chosen(due), button('discard', name, 'coral', off(sum(draft.cards) !== due)));
   }
 
   function surge() {
-    const { hand } = state.players[ME], { supply } = state, ready = sum(draft.cards) === 2;
+    const { hand } = me(), { supply } = state, ready = sum(draft.cards) === 2;
     return head('surge', card('surge') + IT.CARDS.surge.name) +
       body('<p id="surge-text">Take any two cards from the supply. Two of the same kind are fine.</p>',
         chooser(2, (r, n) => [supply[r] ? hand[r] + ' in hand' : 'None left in the supply', supply[r], hand[r], 0, n])) +
       foot(chosen(2), button('close', 'Cancel', 'quiet'),
-        button('surge', ready ? 'Take ' + help.listCards(draft.cards).replace(', ', ' and ') : 'Take 2 cards', 'jungle', off(!ready)));
+        button('surge', ready ? 'Take ' + some(draft.cards) : 'Take 2 cards', 'jungle', off(!ready)));
   }
 
   function steal() {
@@ -218,67 +252,83 @@
         `<div class="victims">${state.stealFrom.map(id => button('rob:' + id, victim(id), 'quiet')).join('')}</div>`);
   }
 
-  /* A rival's offer, and what the human's hand would look like afterwards. */
-  function offer() {
-    const { from, to, give, get } = state.proposal, { hand } = state.players[ME], who = nameOf(from);
-    const lack = help.missingText(state.players[ME], get), change = r => (give[r] || 0) - (get[r] || 0);
+  /* A rival's offer, and what my hand would look like afterwards. */
+  function incoming() {
+    const { from, to, give, get } = state.proposal, { hand } = me(), who = nameOf(from);
+    const lack = help.missingText(me(), get), change = r => (give[r] || 0) - (get[r] || 0);
     const row = (name, cell) => `<tr><th scope="row">${name}</th>${RES.map(cell).join('')}</tr>`;
     const now = row('You hold', r => `<td${get[r] > hand[r] ? ' class="lacking"' : ''}>${hand[r]}</td>`);
     const after = row('After', r => (!change(r) ? `<td>${hand[r]}</td>`
       : `<td class="changed">${hand[r] + change(r)} <small>(${change(r) > 0 ? '+' : '−'}${Math.abs(change(r))})</small></td>`));
     const hint = lack ? lack + ' So you cannot accept.'
       : (to.length > 1 ? `${who} asked others too, and picks one of those who agree. ` : '') +
-        (state.tradedThisTurn['rival' + ME] ? '' : 'The trade would earn both of you a trade link.');
+        (state.tradedThisTurn['rival' + game.seat] ? '' : 'The trade would earn both of you a trade link.');
     return head('offer', who + ' offers you a trade', crest(from)) +
       body(`<div class="swap" id="offer-text"><div class="tray"><b>${who} gives you</b>${cards(give)}</div>
           ${svg('trade')}<div class="tray"><b>${who} wants</b>${cards(get)}</div></div>
         <table class="hands"><caption class="sr-only">Your cards</caption>
           <thead><tr><td></td>${RES.map(r => `<th scope="col">${svg(r)}${title(r)}</th>`).join('')}</tr></thead>
-          <tbody>${now}${lack ? '' : after}</tbody></table>`, line('deal-note' + (lack ? ' lack' : ''), hint)) +
-      foot(button('decline', 'Decline', 'quiet'), button('accept', 'Accept', 'jungle', off(lack)));
+          <tbody>${now}${lack ? '' : after}</tbody></table>`, line('deal-note' + (lack ? ' lack' : ''), hint), company()) +
+      foot(clock('to answer'), button('decline', 'Decline', 'quiet'), button('accept', 'Accept', 'jungle', off(lack)));
   }
 
   /* ---- 5. Menu, settings and questions --------------------------------------------------------------- */
 
-  const menu = () => `<div class="menu"><div class="menu-scene">${IT.Scenes.menu()}</div>
+  const LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
+  const ISLANDS = [['balanced', 'Balanced'], ['random', 'Random'], ['charted', 'Charted']];
+  const PEOPLE = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="8.500" cy="8" r="3.600"/>
+      <path d="M1.800 19.500c0-4.300 2.800-6.800 6.700-6.800s6.700 2.500 6.700 6.800z"/><circle cx="16.800" cy="8.600" r="2.900"/><path d="M17 19.500c0-2.600-.8-4.700-2.300-6.200.6-.2 1.300-.3 2.100-.3 3.300 0 5.600 2.200 5.600 6.500z"/></svg>`;
+
+  /* The first thing a new visitor sees, and the way from one game to another. */
+  function menu() {
+    const room = IT.Room.info(), round = Math.ceil(state.turn / state.players.length);
+    const way = (command, icon, text, hint, look) => button(command, `${icon}<span>${text}<small>${hint}</small></span>`, look);
+    const now = state.phase === 'over' ? 'The game is over'
+      : (round ? 'Round ' + round : 'The landing') + `, you have ${plural(S.score(state, game.seat).total, 'point')}`;
+    const against = `Against ${plural(game.settings.players - 1, 'computer rival')}`;
+    return `<div class="menu"><div class="menu-scene" data-still="menu">${draft.scene}</div>
       <h1 id="menu-title">Island Traders</h1>
       <p>Settle a small island, trade for what you lack, and be the first to reach ${IT.WIN_POINTS} points.</p>
-      <div class="menu-actions">${begun() ? button('close', svg('play') + 'Continue', 'jungle') : ''}${
-        button('new', svg('plus') + 'New Game', 'clay')}${button('settings', svg('settings') + 'Settings', 'quiet')}${
-        button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
+      <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
+        state.online ? '' : begun() ? way('new', svg('plus'), 'New Game', against, 'clay') : way('new', svg('play'), 'Play Solo', against, 'jungle')}${
+        room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends and a room code', 'deep2')}</div>
+      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}</div></div>`;
+  }
 
   function settings() {
-    const now = game.settings;
-    const radio = (key, value, text) => `<label><input type="radio" name="${key}" value="${value}"${
-      now[key] === value ? ' checked autofocus' : ''}><span>${text}</span></label>`;
-    const choose = (key, name, hint, options) => `
-      <div class="field"><div class="field-name" id="f-${key}">${name}</div><div class="field-hint">${hint}</div>
-        <div class="seg" role="radiogroup" aria-labelledby="f-${key}">${options.map(([value, text]) => radio(key, value, text)).join('')}</div></div>`;
+    const open = key => game.canSet(key), now = key => (open(key) ? game.settings : state.settings)[key];
+    const choose = (key, name, hint, options) => radios(key, name, hint, now(key), options, !open(key));
     const toggle = (key, name, hint) => `
       <label class="field switch"><span class="field-name">${name}</span><span class="field-hint">${hint}</span>
-        <input type="checkbox" role="switch" name="${key}"${now[key] ? ' checked' : ''}></label>`;
+        <input type="checkbox" role="switch" name="${key}"${now(key) === false ? '' : ' checked'}${open(key) ? '' : ' disabled'}></label>`;
+    // Online, the room has its settings. Say who can change them, and where.
+    const [next, at] = visiting() ? [host() + ' chooses in the waiting room', `only ${host()} can change the first three`]
+      : state.online ? ['chosen in the waiting room, between games', 'changes at once, for everybody'] : ['waits until you start a new game', 'changes at once'];
     return head('settings', 'Settings') + body(
-      '<h3 class="field-group">Next game <small>waits until you start a new game</small></h3>',
-      choose('players', 'Players', 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4']]),
-      choose('board', 'Island', 'Charted is the same island every time',
-        [['balanced', 'Balanced'], ['random', 'Random'], ['charted', 'Charted']]),
+      `<h3 class="field-group">Next game <small>${next}</small></h3>`,
+      choose('players', 'Players', state.online ? 'Computers take the free seats' : 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4']]),
+      choose('board', 'Island', 'Charted is the same island every time', ISLANDS),
       choose('opening', 'First outposts', 'Two outposts and two roads', [['choose', 'I place my own'], ['quick', 'Place them for me']]),
-      '<h3 class="field-group">This game <small>changes at once</small></h3>',
-      choose('difficulty', 'Difficulty', 'How well your rivals plan', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]),
-      choose('pace', 'Rival pace', 'How long rivals pause between moves', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']]),
-      toggle('offers', 'Trade offers from rivals', 'Rivals may stop to offer you a trade'),
-      toggle('sound', 'Sound', 'Dice, building and trading effects')) +
-      foot('<p class="progress">Saved as you change them</p>', button('new', 'Start New Game', 'clay'), button('close', 'Done'));
+      `<h3 class="field-group">This game <small>${at}</small></h3>`,
+      choose('difficulty', 'Difficulty', 'How well computer rivals plan', LEVELS),
+      choose('pace', 'Rival pace', 'How long they pause between moves', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']]),
+      toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
+      toggle('sound', 'Sound', 'Dice, building and trading effects'),
+      toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice')) +
+      foot('<p class="progress">Saved as you change them</p>', visiting() ? '' : button('new', state.online ? 'New Game' : 'Start New Game', 'clay'), button('close', 'Done'));
   }
 
   const question = (name, ask, text, yes, label) => `<div class="dialog-head"><h2 id="${name}-title">${ask}</h2></div>` +
     body(`<p id="${name}-text">${text}</p>`) + foot(button('close', 'Keep This Game', 'quiet', ' autofocus'), button(yes, label, 'clay'));
 
   const ISLAND = { balanced: 'a balanced island', random: 'a random island', charted: 'the charted island' };
-  const confirmNew = () => question('confirmNew', 'Start a new game?', `The game you are playing now will be lost.
-    The new one has ${game.settings.players} players on ${ISLAND[game.settings.board]}.`, 'start', 'Start New Game');
+  const confirmNew = () => (state.online
+    ? question('confirmNew', 'End this game?', `It ends for everybody, and you all go back to the waiting room. There you can
+      change the settings and start another game.`, 'start', 'End the Game')
+    : question('confirmNew', 'Start a new game?', `The game you are playing now will be lost.
+      The new one has ${game.settings.players} players on ${ISLAND[game.settings.board]}.`, 'start', 'Start New Game'));
   const confirmRestart = () => question('confirmRestart', 'Restart this game?', `Everything built so far will be lost.
-    You play the same island again, with fresh dice and cards.`, 'restart', 'Restart');
+    ${state.online ? 'Everybody plays' : 'You play'} the same island again, with fresh dice and cards.`, 'restart', 'Restart');
 
   /* ---- 6. Rules -------------------------------------------------------------------------------------------- */
 
@@ -300,9 +350,9 @@
       rival’s turn, you win as soon as yours begins.</p>`],
 
     ['land', 'Landing', items(
-      `Everyone places two outposts, each with a road beside it. You place first, then each rival in turn. The second round
-       runs backwards, so you also place last.`,
-      'Your second outpost pays 1 card for each resource tile around it. Then you take the first turn.',
+      `Everyone places two outposts, each with a road beside it, one player after the other. The second round runs backwards,
+       so whoever was first also places last, and then takes the first turn.`,
+      'Your second outpost pays 1 card for each resource tile around it.',
       'Two buildings may never be direct neighbours. At least one empty corner has to lie between them, now and later.')],
 
     ['turn', 'Your turn', steps(
@@ -324,7 +374,7 @@
       `Everyone with more than ${IT.HAND_LIMIT} cards hands in half, rounded down.`,
       `Whoever rolled moves the raider to another tile and takes 1 random card from a rival beside it. With several rivals
        there, they choose one.`) +
-      '<p>A tile pays nothing while the raider stands on it. The raider starts on the Barrens.</p>'],
+      '<p>A tile pays nothing while the raider stands on it, except to a player with a Raider Guard. The raider starts on the Barrens.</p>'],
 
     ['trade', 'Trading', '<p>You can trade on your own turn, after you roll.</p>' + items(
       `<b>The market</b> gives 1 card for ${IT.MARKET_RATE} of another kind, while the supply has any. With ${IT.LINKS_FOR_RATE}
@@ -346,9 +396,18 @@
        player whose turn it is.`,
       'Hidden Caches stay secret until the game ends, so a rival may have more points than you can see.')],
 
-    ['keys', 'Keyboard', table(['Key', 'Does'], ...[['R', 'Roll the dice'], ['E', 'End your turn'], ['1', 'Build a road'],
+    ['online', 'Playing online', items(
+      `One person opens a room and shares its code or link. Up to three others join with it, and computer players take the free
+       seats. A friend who comes late can take over from a computer.`,
+      `The game runs in the browser of the host, who opened the room. A reload does no harm, but if the host leaves for good, the
+       game is over for everybody. Only the host can pause, restart and change the settings.`,
+      'Nobody waits while you read. When the game has a question for you, it comes on top of whatever is open.',
+      `An offer that gets no answer within ${OFFER_SECONDS} seconds counts as turned down.`,
+      'If somebody loses the connection, the computer soon plays for them, until they are back with the same code and name.')],
+
+    ['keys', 'Keyboard', '<p>You can turn these keys off in the settings.</p>' + table(['Key', 'Does'], ...[['R', 'Roll the dice'], ['E', 'End your turn'], ['1', 'Build a road'],
       ['2', 'Build an outpost'], ['3', 'Upgrade an outpost to a haven'], ['4', 'Buy a development card'], ['T', 'Trade'],
-      ['P', 'Pause or resume'], ['Esc', 'Cancel building, or close what is open']].map(([key, does]) => [`<kbd>${key}</kbd>`, does]))]
+      ['P', 'Pause or resume (online, only the host)'], ['Esc', 'Cancel building, or close what is open']].map(([key, does]) => [`<kbd>${key}</kbd>`, does]))]
   ];
 
   const rules = () => head('rules', 'Rules') + `
@@ -394,13 +453,18 @@
       <tbody>${STATS.map(([icon, name, value]) => `<tr><th scope="row">${svg(icon)}${name}</th>${
         order.map(id => `<td>${value(state.players[id])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
+    // Online, the host decides what comes next, for everybody.
+    const next = !state.online ? [button('new', 'New Game', 'clay'), button('menu', 'Return to Menu', 'jungle')]
+      : visiting() ? [`<p class="progress">Waiting for ${host()} to start another game</p>`, button('room-leave', 'Leave the Room', 'quiet')]
+        : [button('new', 'New Game', 'clay'), button('restart', 'Play Again Here', 'jungle'), button('online', 'Room', 'quiet')];
+
     return `<div class="dialog-body" tabindex="0">
-        <div class="result-banner">${IT.Scenes.victory(color)}</div>
-        <div class="result-head"><div class="medallion">${IT.Scenes.trophy(color)}</div>
-          <h2 id="result-title" tabindex="-1" autofocus>${winner === ME ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
+        <div class="result-banner" data-still="banner">${draft.scene}</div>
+        <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}</div>
+          <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
           <p id="result-text">${howTheyWon(winner)}</p></div>
         <div class="result-tables"><div class="sheet">${scores}</div><div class="sheet">${stats}</div></div></div>` +
-      foot(button('new', 'New Game', 'clay'), button('menu', 'Return to Menu', 'jungle'), button('close', 'View Board', 'quiet'));
+      foot(...next, button('close', 'View Board', 'quiet'));
   }
 
   /* ---- 8. The list ----------------------------------------------------------------------------------------------- */
@@ -410,47 +474,90 @@
   const offered = side => ({ ...S.emptyHand(), ...(myOffer() && myOffer()[side]) });
 
   /* look: extra class names.   live: repaint after every move.   draft: what to start from.
-   * closed: runs after it closed, whichever way that happened. */
+   * closed: runs after it closed, whichever way that happened.
+   * change, input: what a control in it does.   dismissed: runs when the player closes it. */
   const DIALOGS = {
     trade: {
       html: trade, look: 'wide', live: true, draft: () => ({ pick: {}, give: offered('give'), get: offered('get') }),
-      fits: () => state.phase === 'main' && state.current === ME && (!state.proposal || !!myOffer()),
-      closed: () => { if (myOffer()) game.act({ type: 'cancelTrade', player: ME }); }
+      fits: () => state.phase === 'main' && mine(state.current) && (!state.proposal || !!myOffer()),
+      closed: () => { if (myOffer()) game.act({ type: 'cancelTrade', player: game.seat }); },
+      change({ name, value }) { draft.pick[name] = value; draft.news = null; paint(top()); }
     },
-    surge: { html: surge, live: true, draft: noCards, fits: () => !IT.Cards.playBlocker(state, { player: ME, card: 'surge' }) },
+    surge: { html: surge, live: true, draft: noCards, fits: () => !IT.Cards.playBlocker(state, { player: game.seat, card: 'surge' }) },
     discard: { html: discard, live: true, must: true, draft: noCards, fits: asked('discard') },
-    steal: { html: steal, look: 'small', live: true, must: true, draft: () => ({}), fits: asked('steal') },
+    steal: { html: steal, look: 'small', live: true, must: true, fits: asked('steal') },
     offer: {
-      html: offer, live: true, draft: () => ({}), fits: asked('offer'),
-      closed: () => { if (wanted() === 'offer') game.act({ type: 'replyTrade', player: ME, accept: false }); }
+      html: incoming, live: true, fits: asked('offer'),
+      closed: () => { if (wanted() === 'offer') game.act({ type: 'replyTrade', player: game.seat, accept: false }); }
     },
-    settings: { html: settings, info: true, live: true, fits: always },
+    settings: {
+      html: settings, info: true, live: true, fits: always,
+      change: ({ name, value, type, checked }) => game.setSetting(name, type === 'checkbox' ? checked : name === 'players' ? +value : value)
+    },
     rules: { html: rules, look: 'book', info: true, fits: always },
-    menu: { html: menu, look: 'full', info: true, fits: always },
-    confirmNew: { html: confirmNew, look: 'small', info: true, fits: always },
-    confirmRestart: { html: confirmRestart, look: 'small', info: true, fits: always },
-    result: { html: result, look: 'result', fits: () => state.phase === 'over' }
+    menu: { html: menu, look: 'full', info: true, live: true, draft: () => ({ scene: IT.Scenes.menu() }), fits: always },
+    confirmNew: { html: confirmNew, look: 'small', info: true, fits: () => !visiting() },
+    confirmRestart: { html: confirmRestart, look: 'small', info: true, fits: () => !visiting() },
+    result: {
+      html: result, look: 'result', fits: () => state.phase === 'over',
+      draft() { const { color } = IT.SEATS[state.winner]; return { scene: IT.Scenes.victory(color), trophy: IT.Scenes.trophy(color) }; }
+    }
   };
 
   /* ---- 9. Commands -------------------------------------------------------------------------------------------------- */
 
   function tell(text, where) { draft.news = { text, where }; paint(top()); }
 
-  /* Every move goes through the controller. If it is refused, the dialog shows why. */
-  function act(action, where) {
+  /* Every move goes through the controller. If it is refused, the dialog shows why. `done` runs as
+   * soon as the move counts. For a guest that is later, when the host has confirmed it. */
+  function act(action, where, done) {
+    const entry = top();
+    if (entry.busy) return;
     draft.news = null;
-    const { ok, error } = game.act({ player: ME, ...action });
-    if (!ok) { IT.Audio.play('error'); tell(error, where); }
-    return ok;
+    const { ok, pending, error } = game.act({ player: game.seat, ...action });
+    if (pending) {
+      entry.busy = { type: action.type, where, done, timer: setTimeout(() => refused('The host has not answered. Try again.'), PATIENCE) };
+      paint(entry);
+    } else if (ok) {
+      if (done) done();
+    } else if (error) {                 // no error, no news: my last move is still on its way
+      IT.Audio.play('error');
+      tell(error, where);
+    }
+  }
+
+  /* My move has come back from the host as part of the game. */
+  function confirmed(action) {
+    const entry = top();
+    if (!action || !mine(action.player) || !entry || !entry.busy || entry.busy.type !== action.type) return;
+    const { done } = entry.busy;
+    rest(entry);
+    if (done) done();
+  }
+  /* The host said no. Returns false if no dialog was waiting for the answer. */
+  function refused(text) {
+    const entry = shown.find(x => x.busy);
+    if (!entry) return false;
+    const { where } = entry.busy;
+    rest(entry);
+    entry.draft.news = { text, where };
+    IT.Audio.play('error');
+    paint(entry);
+    return true;
+  }
+  function rest(entry) {
+    if (entry.busy) clearTimeout(entry.busy.timer);
+    entry.busy = null;
   }
 
   const COMMANDS = {
     close: () => dismiss(),
-    new: () => (begun() ? show('confirmNew') : game.newGame()),
+    new: () => open('confirmNew'),
     start: () => game.newGame(),
     restart: () => game.restart(),
     settings: () => show('settings'),
     rules: () => show('rules'),
+    online: () => show('online'),
     menu() { drop(top()); show('menu'); },
     jump(id) {
       const chapter = document.getElementById('rules-' + id);
@@ -466,18 +573,19 @@
     decline: () => act({ type: 'replyTrade', accept: false }),
 
     market() {
-      const { give, take } = draft.pick, { links } = state.players[ME];
-      if (!act({ type: 'marketTrade', give, get: take }, 'market')) return;
-      tell(`You took 1 ${low(take)}${state.players[ME].links > links ? ' and earned a trade link' : ''}.`, 'market');
+      const { give, take } = draft.pick, { links } = me();
+      act({ type: 'marketTrade', give, get: take }, 'market', () =>
+        tell(`You took 1 ${low(take)}${me().links > links ? ' and earned a trade link' : ''}.`, 'market'));
     },
     ask: () => act({ type: 'proposeTrade', give: { ...draft.give }, get: { ...draft.get }, to: rivals().map(p => p.id) }, 'rivals'),
     back: () => act({ type: 'cancelTrade' }, 'rivals'),
     with(id) {
-      const { give, get } = myOffer(), { links } = state.players[ME];
-      if (!act({ type: 'closeTrade', with: +id }, 'rivals')) return;
-      Object.assign(draft, { give: S.emptyHand(), get: S.emptyHand() });
-      const both = state.players[ME].links > links ? ' You both earned a link.' : '';
-      tell(`${nameOf(id)} gave you ${help.listCards(get)} for ${help.listCards(give)}.${both}`, 'rivals');
+      const { give, get } = myOffer(), { links } = me();
+      act({ type: 'closeTrade', with: +id }, 'rivals', () => {
+        Object.assign(draft, { give: S.emptyHand(), get: S.emptyHand() });
+        const both = me().links > links ? ' You both earned a link.' : '';
+        tell(`${state.players[id].name} gave you ${some(get)} for ${some(give)}.${both}`, 'rivals');
+      });
     }
   };
 
@@ -490,26 +598,40 @@
   }
 
   let pressed = null;                   // where the pointer went down
+  let byKey = false;                    // was the keyboard used last, or a pointer?
 
   function onClick(e) {
     const { name, box } = top(), target = e.target.closest('[data-do]');
     // The backdrop belongs to the dialog element itself. Dragging text out there is not a click.
     if (e.target === box && pressed === box && DIALOGS[name].info) return dismiss();
-    if (!target || target.getAttribute('aria-disabled')) return;
+    if (!target || target.type === 'submit') return;      // a submit button speaks through its form
+    if (target.getAttribute('aria-disabled')) return nudge(target);
     const [verb, arg] = target.dataset.do.split(':');
     COMMANDS[verb](arg, target);
   }
 
-  function onChange({ target: { name, value, type, checked } }) {
-    if (top().name === 'settings') return game.setSetting(name, type === 'checkbox' ? checked : name === 'players' ? +value : value);
-    draft.pick[name] = value;           // the market, the only other place with radio buttons
-    draft.news = null;
-    paint(top());
+  /* A greyed-out button does nothing, but the line that says what is missing speaks up. */
+  function nudge(target) {
+    const line = target.parentNode.querySelector('[role="status"]') || target.closest('.dialog').querySelector('[role="status"]:not(.sr-only)');
+    if (!line || target.matches('.step')) return;
+    line.classList.remove('nudge');
+    void line.offsetWidth;              // so that the movement starts again
+    line.classList.add('nudge');
+  }
+
+  function onControl({ type, target }) {
+    const handler = DIALOGS[top().name][type];
+    if (handler) handler(target);
+  }
+  function onSubmit(e) {
+    e.preventDefault();
+    COMMANDS[e.target.dataset.submit]();
   }
 
   const KEY_STEPS = { ArrowUp: 1, ArrowRight: 1, '+': 1, ArrowDown: -1, ArrowLeft: -1, '-': -1, Home: -99, End: 99 };
   function onKey(e) {
     if (e.key === 'Escape' && DIALOGS[top().name].must) e.preventDefault();
+    if (e.key === 'Enter' && e.repeat) return e.preventDefault();      // one press, one click
     const num = e.target.closest('.step-num'), by = KEY_STEPS[e.key];
     if (!num || e.ctrlKey || e.metaKey || e.altKey || !(by || /^\d$/.test(e.key))) return;
     e.preventDefault();
@@ -520,14 +642,21 @@
 
   const top = () => shown[shown.length - 1];
 
-  /* Rivals wait while there is something to read. */
+  /* Rivals wait while there is something to read, unless they are people. */
   const reading = () => shown.some(({ name }) => DIALOGS[name].info);
   function hold() { if (reading() !== game.held) game.hold(reading()); }
+
+  /* What the rest of the page calls. Where there is nothing to lose, there is nothing to ask. */
+  function open(name) {
+    if (name === 'confirmNew' && !begun()) return game.newGame();
+    if (name === 'confirmRestart' && !begun()) return game.restart();
+    show(name);
+  }
 
   function show(name) {
     const d = DIALOGS[name];
     if (!d || shown.some(x => x.name === name) || !d.fits()) return;
-    if (d.draft) draft = d.draft();
+    draft = d.draft ? d.draft() : {};
     if (name === 'result') announced = state;
     const box = document.createElement('dialog'), opener = document.activeElement;
     box.className = 'dialog ' + (d.look || '');
@@ -535,14 +664,16 @@
     box.setAttribute('aria-labelledby', name + '-title');
     if (box.querySelector(`#${name}-text`)) box.setAttribute('aria-describedby', name + '-text');
     root.append(box);
-    shown.push({ name, box, opener: opener && opener.dataset.do });
+    shown.push({ name, box, draft, opener: opener && opener.dataset.do });
     box.showModal();
     hold();
   }
 
   function drop(entry) {
     const { closed } = DIALOGS[entry.name];
+    rest(entry);
     shown.splice(shown.indexOf(entry), 1);
+    draft = shown.length ? top().draft : {};
     entry.box.close();                  // the browser gives the focus back, if its owner still exists
     entry.box.remove();
     if (!shown.length && document.activeElement === document.body) refocus(entry.opener);
@@ -555,18 +686,23 @@
   function refocus(command) {
     const spot = document.querySelector('#board-map [role="button"][tabindex="0"]');
     const same = command && document.querySelector(`.game-screen [data-do="${command}"]`);
-    if (spot || same) (spot || same).focus({ preventScroll: true }); else IT.UI.focusDashboard();
+    // Whoever plays with the keyboard has to see where it is. For a pointer the page stays still.
+    if (spot || same) (spot || same).focus({ preventScroll: !byKey }); else IT.UI.focusDashboard();
   }
 
   /* The player closes a dialog. Something the game wants to ask may have been waiting for that. */
   function dismiss() {
-    if (!DIALOGS[top().name].must) drop(top());
+    const { name } = top();
+    if (!DIALOGS[name].must) {
+      drop(top());
+      if (DIALOGS[name].dismissed) DIALOGS[name].dismissed();
+    }
     sync(state);
   }
 
-  /* Change old markup into new, touching only what differs, so that focus, scrolling and hover
-   * stay where they are. A button with another command is another button: after "Ask rivals" a
-   * second press must not hit "Take back offer". */
+  /* Change old markup into new, touching only what differs, so that focus, typing, scrolling and
+   * hover stay where they are. A button with another command is another button: after "Ask rivals"
+   * a second press must not hit "Take back offer". A picture marked data-still never changes. */
   const same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id === b.id && a.dataset.do === b.dataset.do));
   function morph(old, fresh) {
     const next = [...fresh.childNodes];
@@ -576,6 +712,7 @@
       if (!a) return old.append(b);
       if (!same(a, b)) return a.replaceWith(b);
       if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
+      if (b.dataset.still && b.dataset.still === a.dataset.still) return;
       for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
       for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
       if ('checked' in a) a.checked = b.checked;
@@ -584,18 +721,24 @@
   }
 
   function paint(entry) {
-    if (!entry || !DIALOGS[entry.name].live) return;
-    const { name, box } = entry, inside = box.contains(document.activeElement), fresh = document.createElement('div');
+    if (!entry) return;
+    const { name, box } = entry;
+    box.setAttribute('aria-busy', !!entry.busy);
+    if (!DIALOGS[name].live) return;
+    const inside = box.contains(document.activeElement), fresh = document.createElement('div');
+    draft = entry.draft;
     fresh.innerHTML = DIALOGS[name].html();
+    draft = top().draft;
     morph(box, fresh);
     if (!inside || box.contains(document.activeElement)) return;
     ['[data-home]', '.step-num[tabindex]', 'h2'].map(home => box.querySelector(home)).find(Boolean).focus();
   }
 
-  /* Called after every move, and when a saved game has been opened. */
-  function sync(next) {
+  /* Called after every move, and when another game has been opened. `action` is the move. */
+  function sync(next, events, action) {
     const other = next !== state, had = shown.length;
     state = next;
+    watchOffer();
     for (const entry of [...shown].reverse()) if (other || !DIALOGS[entry.name].fits()) drop(entry);
     if (other) {
       clearTimeout(timer);
@@ -603,10 +746,28 @@
       if (had) refocus();               // a new game was started from a dialog
     }
     shown.forEach(paint);
-    if (reading()) return;              // dismiss() comes back here afterwards
+    confirmed(action);
+    for (const { watch } of Object.values(DIALOGS)) if (watch) watch();
+    if (reading() && !state.online) return;              // dismiss() comes back here afterwards
     if (wanted()) show(wanted());
     if (state.phase === 'over' && announced !== state && !timer) {
       timer = setTimeout(() => { timer = null; if (!shown.length) show('result'); }, RESULT_DELAY);
+    }
+  }
+
+  /* The half minute for an online offer starts when it gets here. */
+  function watchOffer() {
+    const key = state.online && state.proposal ? [state.turn, state.proposalsMade].join() : null;
+    if (key === offer) return;
+    offer = key;
+    offerAt = Date.now();
+    clearInterval(ticking);
+    if (key) ticking = setInterval(tick, 1000);
+  }
+  function tick() {
+    for (const node of root.querySelectorAll('[data-clock]')) {
+      node.textContent = left();
+      node.style.setProperty('--left', left() / OFFER_SECONDS);
     }
   }
 
@@ -614,17 +775,34 @@
     game = controller;
     root = document.createElement('div');
     document.body.append(root);
+    addEventListener('keydown', () => { byKey = true; }, true);
+    addEventListener('pointerdown', () => { byKey = false; }, true);
     root.addEventListener('pointerdown', e => { pressed = e.target; }, true);
     root.addEventListener('click', onClick);
-    root.addEventListener('change', onChange);
+    root.addEventListener('change', onControl);
+    root.addEventListener('input', onControl);
+    root.addEventListener('submit', onSubmit);
     root.addEventListener('keydown', onKey);
     // These two do not bubble. A browser may close a dialog without asking, hence the second.
     root.addEventListener('cancel', e => { e.preventDefault(); dismiss(); }, true);
     root.addEventListener('close', e => {
       const entry = shown.find(x => x.box === e.target);
-      if (entry) { drop(entry); sync(state); }
+      if (!entry) return;
+      drop(entry);
+      if (DIALOGS[entry.name].dismissed) DIALOGS[entry.name].dismissed();
+      sync(state);
     }, true);
   }
 
-  IT.Dialogs = { init, sync, open: show, isOpen: () => shown.length > 0 };
+  /* One more dialog, from another file, with its own commands. */
+  function add(name, dialog, commands) {
+    DIALOGS[name] = dialog;
+    Object.assign(COMMANDS, commands);
+  }
+  const parts = {
+    head, body, foot, button, off, radios, escape, LEVELS, ISLANDS, dismiss, paint,
+    draft: () => draft, entry: name => shown.find(x => x.name === name)
+  };
+
+  IT.Dialogs = { init, sync, open, isOpen: () => shown.length > 0, refused, add, parts };
 })(globalThis.IT = globalThis.IT || {});

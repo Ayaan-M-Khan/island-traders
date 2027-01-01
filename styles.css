@@ -4,6 +4,7 @@
  * Part B  The game screen: top bar, ocean board, player plaques, log
  * Part C  The player's dashboard
  * Part D  Dialogs: menu, settings, rules, trading, results
+ * Part E  Playing online: the harbour, the way in and the waiting room
  */
 
 /* ---- 1. Tokens ---------------------------------------------------------------------- */
@@ -722,6 +723,15 @@ html:has(dialog[open]) { overflow: hidden; }
 .progress b { font-size: 21px; color: var(--ink); }
 /* What just happened, or why a move was refused, in place of the usual remark. */
 .dialog .news { color: var(--ink); font-weight: 700; }
+/* Somebody pressed a greyed-out button: this line says what is missing. */
+.nudge { border-radius: 6px; animation: nudge .5s ease-out; }
+/* Online, a move has to go to the host and back. Usually that is too quick to mention. */
+.dialog[aria-busy="true"] :is(.btn, .choice, .stepper) { cursor: progress; }
+.dialog[aria-busy="true"]::after {
+  content: "Checking with the host"; position: absolute; inset: auto 0 12px; width: max-content; margin: auto; padding: 8px 18px;
+  border-radius: 99px; background: var(--deep); color: #fff; font-weight: 700; box-shadow: var(--shadow);
+  opacity: 0; animation: appear .2s .7s forwards;
+}
 
 @media (max-width: 600px) {
   .dialog-head, .dialog-body, .dialog-foot { padding-inline: 16px; }
@@ -763,6 +773,11 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 .seg input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
 
+/* Not now, or not for a guest. What is chosen stays readable. */
+.seg input:disabled { cursor: not-allowed; }
+.seg input:disabled + span { background: none; color: #6a6d62; font-weight: 500; box-shadow: none; }
+.seg input:disabled:checked + span { background: #cfc4ae; color: var(--ink); font-weight: 700; }
+
 /* A switch is a checkbox with role="switch". The whole row is its label. */
 .switch { cursor: pointer; }
 .switch input {
@@ -781,6 +796,10 @@ html:has(dialog[open]) { overflow: hidden; }
 .switch input:checked { background-color: var(--jungle); }
 .switch input:checked::before { transform: translateX(32px); }
 .switch input:checked::after { content: "On"; inset: 0 auto 0 12px; color: #fff; }
+.switch:has(input:disabled), .switch input:disabled { cursor: not-allowed; }
+.switch input:disabled { background-color: #cfc4ae; }
+.switch input:disabled::before { box-shadow: none; }
+.switch input:disabled::after { color: var(--ink); }
 
 @container dialog (max-width: 560px) {
   .field { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; }
@@ -933,6 +952,15 @@ fieldset:disabled .choices { opacity: .6; }
 .hands td small { font-size: 14px; }
 .hands .changed { background: #f6d88f; font-weight: 700; }
 .hands .lacking { background: #fde8e1; color: #94291c; font-weight: 700; }
+
+/* Online: who else has to answer, and how long an offer still stands. */
+.company { margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
+.clock { display: flex; align-items: center; gap: 9px; margin-right: auto; color: var(--ink-soft); font-size: 14px; line-height: 1.25; }
+.clock b {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums;
+  background: radial-gradient(#fffdf7 59%, transparent 61%), conic-gradient(var(--clay) calc(var(--left) * 100%), #ddd2bd 0);
+}
+.deal .clock { margin: 0; }
 
 /* ---- 6. Result screen --------------------------------------------------------------------- */
 .result {
@@ -1100,12 +1128,16 @@ fieldset:disabled .choices { opacity: .6; }
   text-shadow: 3px 0 #fffdf4, -3px 0 #fffdf4, 0 3px #fffdf4, 0 -3px #fffdf4, 2px 2px #fffdf4, -2px 2px #fffdf4, 2px -2px #fffdf4, -2px -2px #fffdf4, 0 8px 0 rgba(33, 60, 61, .2);
 }
 .menu p { max-width: 42ch; margin-top: clamp(10px, 2vh, 20px); font-size: clamp(17px, 1.4vw, 22px); font-weight: 600; text-wrap: balance; }
-.menu-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: auto; padding-top: 24px; }
-.menu-actions .btn { min-width: 176px; min-height: 58px; font-size: 18px; }
+/* Two or three ways into a game, each with a line about it. Below them, things to read and to set. */
+.menu-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: auto; padding-top: 24px; }
+.menu-ways .btn { justify-content: flex-start; gap: 14px; min-width: 250px; min-height: 72px; padding: 10px 22px 12px 18px; border-radius: 18px; text-align: left; font-size: 20px; line-height: 1.2; }
+.menu-ways .icon { width: 30px; height: 30px; }
+.menu-ways small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; }
+.menu-more { display: flex; gap: 12px; margin-top: 14px; }
+.menu-more .btn { min-width: 132px; }
 @media (max-width: 800px) {
-  .menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); }
-  .menu-actions .btn { min-width: 0; padding-inline: 8px; }
-  .menu-actions .btn:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .menu-ways { display: grid; grid-template-columns: min(330px, 100%); gap: 12px; }
+  .menu-ways .btn { min-width: 0; min-height: 66px; }
 }
 /* Upright screens: fit the whole island across, from the boat to the lighthouse. */
 @media (max-aspect-ratio: 4 / 5) {
@@ -1117,7 +1149,7 @@ fieldset:disabled .choices { opacity: .6; }
 @media (max-height: 720px) and (min-aspect-ratio: 4 / 3) {
   .menu { padding-block: 20px 16px; }
   .menu p { max-width: 90ch; }
-  .menu-actions .btn { min-height: 50px; }
+  .menu-ways .btn { min-height: 60px; }
 }
 
 /* ---- 10. Motion ------------------------------------------------------------------------------------ */
@@ -1132,6 +1164,8 @@ fieldset:disabled .choices { opacity: .6; }
   .sc-confetti { animation: sc-drift 9s ease-in-out calc(var(--i) * -1.8s) 6; }
 }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes appear { to { opacity: 1; } }
+@keyframes nudge { 0%, 100% { background: none; } 30% { background: #f6d88f; box-shadow: 0 0 0 6px #f6d88f; } }
 @keyframes sc-wave { 25% { transform: skewY(-4deg); } 75% { transform: skewY(4deg) scaleX(.95); } }
 @keyframes sc-bob { 25% { transform: rotate(-1.2deg); } 75% { transform: rotate(1.2deg) translateY(-1.5px); } }
 @keyframes sc-burst { 50% { opacity: .72; } }
@@ -1146,4 +1180,129 @@ fieldset:disabled .choices { opacity: .6; }
   .step::before, .step.more::after { background: ButtonText; }
   .step[aria-disabled]::before, .step.more[aria-disabled]::after { background: GrayText; }
   .result-banner::before, .result-banner::after { display: none; }
+}
+
+
+/* ============================================================================================
+ * Part E: playing online
+ * ============================================================================================ */
+
+/* One dialog, filled by lobby.js. 1 the harbour and its flags, 2 the way in, 3 the waiting room,
+ * 4 sizes and motion. */
+.dialog.room { --width: 860px; }
+
+/* ---- 1. The harbour ------------------------------------------------------------------------ */
+/* The code hangs over the water as five signal flags. A boat comes in for everyone who joins. */
+.harbor {
+  --flag: clamp(50px, 10.6cqi, 88px);
+  position: relative; overflow: hidden; height: clamp(168px, 26cqi, 226px); margin: -18px -28px 18px;
+  background: #5fb4cc; user-select: none;
+}
+.harbor-scene { position: absolute; inset: 0; }
+.harbor-scene svg { display: block; width: 100%; height: 100%; }
+.berth { opacity: 0; transform: translateX(-260px); }
+.berth[class*="buoy"] { transform: none; }
+:is([data-here~="0"] .boat-0, [data-here~="1"] .boat-1, [data-here~="2"] .boat-2, [data-here~="3"] .boat-3) { opacity: 1; transform: none; }
+:is([data-free~="0"] .buoy-0, [data-free~="1"] .buoy-1, [data-free~="2"] .buoy-2, [data-free~="3"] .buoy-3) { opacity: 1; }
+.flags { position: absolute; inset: 0 0 auto; display: flex; justify-content: center; gap: calc(var(--flag) * .12); filter: drop-shadow(0 4px 3px rgba(16, 42, 48, .3)); }
+.rope { position: absolute; top: 0; left: 0; width: 100%; height: 24px; overflow: visible; }
+.rope path { fill: none; stroke: #6b4327; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+/* Each flag hangs where the rope is: lower in the middle. */
+.flag {
+  --d: calc(var(--i) - 2);
+  position: relative; display: grid; place-items: center; width: var(--flag); height: calc(var(--flag) * 1.16);
+  margin-top: calc(18px - 1.3px * var(--d) * var(--d)); padding-top: calc(var(--flag) * .06);
+  background: linear-gradient(var(--band) calc(var(--flag) * .13), transparent 0), linear-gradient(90deg, #f3e7cd, #fffdf7 35%, #fffdf7 60%, #ecdfc3);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+}
+.flag:nth-of-type(1) { --band: #e5b85f; }
+.flag:nth-of-type(2) { --band: #b84a3c; }
+.flag:nth-of-type(3) { --band: #3c746b; }
+.flag:nth-of-type(4) { --band: #a587b3; }
+.flag:nth-of-type(5) { --band: #3b91b5; }
+/* Georgia's own figures hang below the line, so the code uses Times, like the score. */
+.flag b { font: 700 calc(var(--flag) * .8)/1 "Times New Roman", Times, serif; color: var(--ink); }
+.flag.blank { background: linear-gradient(var(--band) calc(var(--flag) * .13), transparent 0), #f6ecd8; opacity: .8; }
+
+/* ---- 2. The way in -------------------------------------------------------------------------- */
+.room-field { display: grid; grid-template-columns: auto minmax(0, 240px) minmax(0, 1fr); align-items: center; gap: 4px 14px; }
+.room-form label { font-weight: 700; }
+.room-field small { color: var(--ink-soft); font-size: 14px; }
+.room-input {
+  width: 100%; min-height: 46px; padding: 8px 14px; border: 1.5px solid #7d8c86; border-radius: var(--radius-sm);
+  background: #fffdf7; color: var(--ink); font-size: 17px; font-weight: 600;
+}
+.room-input::placeholder { color: #767a70; font-weight: 400; }
+.room-input[aria-invalid] { border: 2px solid #a83426; }
+.doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.door { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 18px 18px; }
+.door h3, .room-cols h3, .dialog.room section > h3 { font-size: 21px; }
+.door p { color: var(--ink-soft); }
+.door > .btn { margin-top: auto; }
+.door label { font-size: 15px; }
+.code-row { display: flex; gap: 10px; width: 100%; margin-top: auto; }
+.code-row .btn { flex: none; }
+.room-input.code { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
+.room-error { display: flex; align-items: flex-start; gap: 6px; min-height: 21px; color: #94291c; font-weight: 600; }
+.door .room-error { color: #94291c; }
+.room-error .icon { width: 20px; height: 20px; }
+
+/* ---- 3. The waiting room ---------------------------------------------------------------------- */
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.share p { flex: 1 1 15em; color: var(--ink-soft); }
+.share .btn { min-width: 122px; }
+.by-hand { display: block; margin-top: 10px; font-weight: 600; }
+.by-hand input { margin-top: 6px; }
+.room-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); gap: 28px; margin-top: 16px; }
+.seats { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
+.seats li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 0; }
+.seats li + li { border-top: 1px solid var(--line); }
+.seats .seat { width: 42px; height: 42px; }
+.seats .seat .icon { width: 25px; height: 25px; }
+.seat-who { flex: 1; min-width: 0; line-height: 1.25; }
+.seat-who b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.seat-who small { color: var(--ink-soft); font-size: 14px; }
+.seats .open .seat { border-style: dashed; border-color: color-mix(in srgb, var(--pc) 55%, #94876b); background: none; box-shadow: none; }
+.seats .open .seat .icon, .seats .gone .seat .icon { opacity: .35; }
+.seats .open b { color: var(--ink-soft); font-weight: 600; }
+.btn.tiny { width: 44px; padding: 0; }
+.room-settings .field { grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 9px 0 11px; }
+.room-settings .field:first-child { padding-top: 6px; }
+.room-settings .field-hint { grid-column: 2; align-self: end; text-align: right; }
+.room-settings .field > .seg { grid-column: 1 / -1; grid-row: auto; margin-top: 6px; }
+.room-settings .seg span { min-height: 40px; padding-inline: 6px; }
+.room-facts { display: grid; margin: 6px 0 0; }
+.room-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; }
+.room-facts div + div { border-top: 1px solid var(--line); }
+.room-facts dt { color: var(--ink-soft); }
+.room-facts dd { margin: 0; font-weight: 700; }
+.room-note { margin-top: 14px; color: var(--ink-soft); font-size: 14px; }
+.room-notice { margin-bottom: 12px; padding: 12px 16px; border-radius: var(--radius-sm); background: #f6d88f; font-weight: 700; }
+.room-wait { display: grid; gap: 8px; max-width: 60ch; min-height: 76px; font-size: 17px; }
+.slow { color: var(--ink-soft); opacity: 0; animation: appear .4s 8s forwards; }
+.sure { color: #94291c; font-weight: 700; }
+
+/* ---- 4. Sizes and motion -------------------------------------------------------------------------- */
+@media (max-width: 600px) {
+  .harbor { margin-inline: -16px; }
+}
+@container dialog (max-width: 620px) {
+  .doors, .room-cols { grid-template-columns: minmax(0, 1fr); }
+  .room-cols { gap: 20px; }
+  .room-field { grid-template-columns: minmax(0, 1fr); }
+  .share .btn { flex: 1; }
+  .door > .btn { align-self: stretch; }
+}
+@media (max-height: 760px) { .harbor { --flag: clamp(46px, 8.6cqi, 72px); height: 158px; margin-top: -14px; margin-bottom: 14px; } }
+@media (max-height: 480px) { .harbor { --flag: 44px; height: 92px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .berth { transition: transform 2.4s cubic-bezier(.16, .7, .3, 1), opacity .6s; }
+  .flag:not(.blank) b { animation: flag-letter .3s ease-out backwards; }
+}
+@keyframes flag-letter { from { opacity: 0; transform: translateY(-40%); } }
+@media (forced-colors: active) {
+  .flag { background: Canvas; clip-path: none; border: 1px solid; }
+  .room-input, .seats .seat { border-color: CanvasText; }
+  .clock b { border: 2px solid; }
 }
