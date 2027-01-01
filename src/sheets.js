@@ -52,7 +52,7 @@
         ${piece === 'card' && drawn.length ? `<p class="good" role="status">${svg('card')}You drew ${list.format(drawn)}.</p>` : ''}
       </li>`;
     };
-    return sheet('build', 'Build', reason(stop) || '<p class="sheet-note">A price says what you have, and what it takes.</p>',
+    return sheet('build', 'Build', reason(stop) || '<p class="sheet-note">Each price shows what you have / what it takes.</p>',
       `<ul class="offers" style="--pc:${IT.SEATS[seat()].color}">${pieces.map(row).join('')}</ul>`);
   }
 
@@ -109,7 +109,7 @@
     const s = game(), over = s.phase === 'over', waiting = S.waitingOn(s);
     const figure = (icon, n, text, held) => `<li${held ? ' class="holds-award"' : ''}><b>${svg(icon)}${n}</b><span>${text}</span></li>`;
     const level = p => (LEVELS.find(([value]) => value === p.level) || [])[1];
-    const kind = p => (p.id === seat() ? 'You' : online() && seatOf(p.id).kind === 'human' ? 'Human' : p.human ? 'Human' : level(p) ? level(p) + ' bot' : 'Bot');
+    const kind = p => (p.id === seat() ? 'You' : p.human || (online() && seatOf(p.id).kind === 'human') ? 'Human' : level(p) ? level(p) + ' bot' : 'Bot');
     return sheet('players', 'Players', `<p class="sheet-note">First to ${IT.WIN_POINTS} points wins.</p>`, `<ul class="crew">${s.players.map(p => {
       const you = p.id === seat(), score = S.score(s, p.id), open = you || over;
       const from = [score.outposts && plural(score.outposts, 'outpost'), score.havens && plural(score.havens / 2, 'haven'), score.road && 'the longest road',

@@ -699,6 +699,7 @@
     document.addEventListener('contextmenu', e => {
       if (press && press.finger && e.target.closest('.game-screen')) e.preventDefault();
     });
+    document.addEventListener('touchstart', () => {}, { passive: true });      // without one, Safari never shows :active
     document.addEventListener('gesturestart', e => { if (small.matches) e.preventDefault(); }, { passive: false });
   }
 

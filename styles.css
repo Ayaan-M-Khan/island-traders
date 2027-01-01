@@ -726,8 +726,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .tools [data-do="online"] .icon { width: 20px; height: 20px; }
 
   /* The players, a row of chips. A wide one has room for all figures. */
-  .plaques { grid-area: crew; position: static; gap: var(--gap); padding: 5px var(--right) 7px var(--left); }
-  .plaque { container: chip / inline-size; align-content: center; height: 46px; padding: 7px 7px 2px; }
+  .plaques { grid-area: crew; position: static; gap: var(--gap); padding: 4px var(--right) 5px var(--left); }
+  .plaque { container: chip / inline-size; align-content: center; height: 44px; padding: 7px 7px 2px; }
   .plaque-name { font-size: 13.5px; line-height: 17px; }
   .plaque-name.long { font-size: 12.5px; }
   .plaque-points { font-size: 18px; }
@@ -754,12 +754,13 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .log-strip li:not(.new), .log-strip:not(:has(li)) { display: none; }
   .log-strip .icon { width: 16px; height: 16px; }
   .log-strip .log-more { position: absolute; inset: -20px 0 0; width: 100%; min-height: 0; padding: 0; background: none; box-shadow: none; color: transparent; }
+  .game-screen:has(.veil:not([hidden])) > :is(.prompt, .log-strip) { visibility: hidden; }      /* the veil says it */
   .toasts { place-self: start center; max-width: calc(100% - 24px); margin: calc(var(--sky) + 4px) 0 0; justify-items: center; }
   .toast:nth-last-child(n + 3) { display: none; }
 
   /* The dock: a small version of the mat. */
   .dashboard { z-index: 3; overflow: visible; border-radius: 18px 18px 0 0; box-shadow: 0 -3px 12px rgba(16, 66, 92, .3), inset 0 1px 0 #fff; }
-  .dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 8px var(--right) calc(8px + env(safe-area-inset-bottom)) var(--left); }
+  .dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 7px var(--right) calc(6px + env(safe-area-inset-bottom)) var(--left); }
   .dock > * { grid-area: auto; min-width: 0; }
   .dock .build-grid { display: none; }
   .dock .res-tray { position: relative; grid-template: "cards size" auto / minmax(0, 1fr) auto; gap: 6px; padding: 0; border-radius: 10px; background: none; box-shadow: none; }
@@ -800,8 +801,43 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 @media (max-width: 399px) and (min-height: 521px) { .brand-name { display: none; } }
 @media (max-width: 359px) { .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
+/* Where a phone is tall, everything gets a little larger. */
+@media (max-width: 999px) and (min-height: 740px) {
+  .game-screen { --tab-h: 50px; --turn-h: 52px; --die: 34px; --gap: 8px; }
+  .dock .res-card { min-height: 50px; }
+}
+/* A tablet held upright has room for the names and the build buttons, and none of it costs the map anything. */
+@media (min-width: 700px) and (max-width: 999px) and (min-height: 820px) and (max-aspect-ratio: 6 / 5) {
+  .game-screen { --left: max(14px, env(safe-area-inset-left)); --right: max(14px, env(safe-area-inset-right)); --gap: 10px; --sky: 68px; }
+  .topbar { height: calc(56px + env(safe-area-inset-top)); }
+  .brand h1 { font-size: 25px; }
+  .brand-mark { width: 38px; height: 40px; }
+  .plaques { padding-bottom: 9px; }
+  .plaque { height: 58px; padding: 8px 10px 4px; }
+  .plaque-name { font-size: 15px; }
+  .prompt { padding-top: 8px; }
+  .prompt h2 { font-size: 21px; line-height: 26px; }
+  .log-strip { height: 28px; margin-top: 38px; font-size: 14px; }
+  .dock { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .dock { grid-template-columns: 272px minmax(0, 1fr); column-gap: 14px; }
+  .dock :is(.res-tray, .build-grid) { grid-column: 1 / -1; }
+  .dock .res-cards { gap: 10px; }
+  .dock .res-card { --res-pic: 31px; --res-num: 25px; min-height: 64px; padding: 2px; grid-template: "pic num" minmax(0, 1fr) "name name" auto / auto auto; column-gap: 8px; }
+  .dock .res-name { position: static; width: auto; height: auto; clip-path: none; font-size: 14px; }
+  .dock .hand-size { width: 58px; font-size: 20px; line-height: 23px; }
+  .dock .hand-size .icon { width: 28px; height: 28px; }
+  .dock .build-grid { --bay-w: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dock .build { min-height: 54px; gap: 3px 6px; padding: 4px 6px 4px 5px; }
+  .dock .bay { font-size: 11.5px; letter-spacing: -.02em; }
+  .dock .build-name { font-size: 14px; letter-spacing: -.02em; }
+  .dock .build .cost { gap: 3px; }
+  .dock .build .cost > span { padding: 0 3px 0 1px; }
+  .dock .build .cost .icon { width: 16px; height: 16px; margin-right: 0; }
+  .dock .build.wide, .tab[data-do="build"] { display: none; }
+  .dock .turn-row .btn { font-size: 17px; }
+}
 @container chip (min-width: 84px) { .plaque .plaque-points .icon { display: block; width: 14px; height: 14px; } }
-@container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } }
+@container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } .plaque:has(.marks > *) .plaque-stats { padding-right: 38px; } .plaque:has(.marks > *) .plaque-stats li:last-child { display: none; } }
 
 /* Lying on its side. Turned in the hand, the same things only find other places. */
 @media (max-width: 999px) and (min-aspect-ratio: 6 / 5), (max-height: 520px) and (min-aspect-ratio: 6 / 5) {
@@ -833,12 +869,14 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dock .res-tray { gap: 3px; }
   .dock .hand-size { width: 28px; font-size: 14px; }
   .tabs { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .badge { top: -4px; min-width: 18px; font-size: 12px; line-height: 18px; }
   .placing { flex-wrap: wrap; align-content: center; min-height: calc(2 * var(--tab-h) + var(--gap)); gap: 5px 8px; padding: 5px 6px; }
   .placing p { font-size: 13px; }
   .placing .btn { flex: 1 0 100%; min-height: 40px; }
   .dock .dash-turn { grid-template: "dice roll" auto "said roll" auto "end end" auto / auto minmax(0, 1fr); row-gap: 0; }
   .dock .turn-row .btn:last-child { grid-area: end; margin-top: var(--gap); }
 }
+@media (max-width: 649px) and (min-aspect-ratio: 6 / 5) { .dock .turn-row .btn:first-of-type .icon { display: none; } }
 @media (max-height: 520px) and (min-aspect-ratio: 6 / 5) and (min-height: 350px) {
   .log-strip { grid-area: news; display: flex; align-self: center; justify-self: stretch; height: 40px; max-width: none; margin: 0 var(--right) 0 8px; }
   .log-strip .log-more { inset: 0; }
@@ -856,7 +894,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .offer .bay .icon { width: 32px; height: 32px; }
 .offer .card-art { width: 78px; height: 42px; box-shadow: 0 0 0 1px var(--card-edge); }
 .offer h3 { font: 700 17px/22px var(--sans); }
-.offer h3 small { margin-left: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+.offer h3 small { white-space: nowrap; margin-left: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 500; }
 .offer .btn { min-width: 84px; }
 .offer > p { grid-column: 1 / -1; }
 .offer-text { color: var(--ink-soft); font-size: 14px; }
@@ -901,9 +939,9 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .crew h3 { font: 700 17px/21px var(--sans); overflow-wrap: anywhere; }
 .crew-who p { color: var(--ink-soft); font-size: 14px; line-height: 18px; }
 .crew-points { display: flex; align-items: center; gap: 4px; font: 700 27px/1 "Times New Roman", Times, serif; }
-.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.figures li { padding: 5px 2px 4px; border-radius: 9px; background: rgba(255, 253, 247, .75); font-size: 12.5px; line-height: 14px; text-align: center; }
-.figures b { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 16px; line-height: 20px; }
+.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.figures li { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 9px; background: rgba(255, 253, 247, .75); font-size: 12.5px; line-height: 14px; }
+.figures b { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 20px; }
 .figures .icon { width: 17px; height: 17px; }
 .figures .holds-award { background: var(--gold); }
 .crew-from { grid-column: 1 / -1; color: var(--ink-soft); font-size: 13.5px; }
