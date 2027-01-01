@@ -340,7 +340,7 @@
   }
 
   function menu() {
-    const id = prefix(), P = DAY, [you, mako, tansy] = IT.SEATS.map(s => s.color);
+    const id = prefix(), P = DAY, [you, mako, tansy, , briar, finch, lark] = IT.SEATS.map(s => s.color);
     const cloud = (x, y, s, flip) => `<use href="#${id}cloud" transform="translate(${x} ${y})scale(${flip ? -s : s} ${s})"/>`;
     const gull = (x, y, s) => `<path transform="translate(${x} ${y})scale(${s})" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/>`;
     /* A swell with a light edge along its crest. */
@@ -361,6 +361,7 @@
       <path d="M140 700c60-34 200-30 300-44h760c90 8 190 10 226 34 20 20-70 22-110 32-60 14-130 4-200 16-90 14-170 2-260 12-110 10-190-4-300-2-90 2-130-14-220-14-80-2-230-8-196-34z" fill="#a5e4de" opacity=".7"/><path d="M220 704c60-22 160-28 250-40h700c70 8 130 12 156 28 4 16-80 16-130 26-70 10-130 2-210 12-90 8-170-2-260 2-110 4-180-10-290-8-80 0-240 2-216-20z" fill="#c9f2e3" opacity=".7"/>
       <path d="${crests([[60, 650, 70], [210, 640, 46], [1330, 646, 60], [1480, 660, 70], [1400, 712, 90], [70, 716, 90], [700, 742, 70], [980, 738, 90]])}" fill="#fff" opacity=".75"/>
       <g transform="translate(1428 660)scale(.42)">${boat(id, 0, 0, 1, mako)}</g>
+      ${boat(id, 176, 664, .3, finch)}${boat(id, 92, 690, .4, lark)}${boat(id, 1322, 640, .24, briar)}
       <g transform="translate(306 682)scale(1.08)">${island(id, P, [you, mako, tansy], you)}</g>
       ${wave(776, 320, 12, 90, '#4aa5c4', '#93d3de')}
       <g class="sc-near"><path d="M256 816q-60 8-120 2M268 832q-40 6-84 4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>

@@ -444,9 +444,11 @@
   function reset(topo, more = { x: 0, y: 0 }) {
     COAST = coastOf(topo);
     LAND = edgesOf(COAST);
-    WIDE = Math.max(Math.round(2 * Math.max(-LAND.left, LAND.right)) + 92, Math.ceil(2 * more.x));
-    TALL = Math.max(2 * Math.max(-LAND.top, LAND.bottom) + 84, Math.ceil(2 * more.y));
+    WIDE = Math.round(2 * Math.max(-LAND.left, LAND.right)) + 92;
+    TALL = 2 * Math.max(-LAND.top, LAND.bottom) + 84;
     MOST = CLOSE * Math.max(WIDE / SMALL.wide, TALL / SMALL.tall, 1);
+    WIDE = Math.max(WIDE, Math.ceil(2 * more.x));
+    TALL = Math.max(TALL, Math.ceil(2 * more.y));
     STEP = MOST ** (1 / Math.round(Math.log(MOST) / Math.log(1.6)));
     home = null;
     down.clear();
@@ -494,5 +496,5 @@
     settle();
   }
 
-  IT.Camera = { init, reset, step, seek, approach, magnify, tiny, look, makeRoom, label, toMap, pixels: () => scale(view) };
+  IT.Camera = { init, reset, step, seek, approach, magnify, tiny, look, makeRoom, label, toMap, pixels: () => scale(view), zoom: () => view.z };
 })(globalThis.IT = globalThis.IT || {});

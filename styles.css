@@ -2536,3 +2536,8 @@ section > .share p { flex-basis: 100%; }
   .fx-chips, .flights { display: none; }
   .ba-raider.is-awake .ba-pop, .ba-piece.is-cheering .ba-pop { animation: none; }
 }
+
+/* With five players or more, their column hides the sea in the west. Nothing may peek out from behind it. */
+@container board (min-width: 700px) {
+  .board-panel:has(.plaque:nth-child(5)) .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"])[transform^="translate(-"] { display: none; }
+}

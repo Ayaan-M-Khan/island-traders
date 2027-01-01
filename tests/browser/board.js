@@ -54,7 +54,9 @@ async function tools({ page, press }) {
       }
     },
     tapAt: p => page.touchscreen.tap(p.x, p.y),
-    zoom: () => page.evaluate(() => 612 / document.querySelector('#board-map').viewBox.baseVal.width),
+    zoom: () => page.evaluate(() => IT.Camera.zoom()),
+    /* What the map shows of the sea and the land. At the start that is all of it. */
+    frame: () => page.getAttribute('#board-map', 'viewBox'),
     /* What lies under this spot of the window, in units of the map, and back. */
     under: p => page.evaluate(({ x, y }) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('#board-map').getScreenCTM().inverse()); return { x: q.x, y: q.y }; }, p),
     spot: p => page.evaluate(({ x, y }) => { const q = new DOMPoint(x, y).matrixTransform(document.querySelector('#board-map').getScreenCTM()); return { x: q.x, y: q.y }; }, { x: p.x, y: p.y }),
@@ -137,6 +139,7 @@ describe('The map', { concurrency: 2 }, () => {
   /* ---- Looking closer ---- */
 
   check('two fingers zoom around the point between them, and take it along', PHONE, async g => {
+    const whole = await g.frame();
     const c = await g.centre(), from = [{ x: c.x - 40, y: c.y }, { x: c.x + 40, y: c.y }], point = await g.under(c);
     const to = [{ x: c.x - 70, y: c.y + 30 }, { x: c.x + 110, y: c.y + 30 }];
     await g.fingers(from, to, { steps: 12 });
@@ -154,7 +157,7 @@ describe('The map', { concurrency: 2 }, () => {
     // Together again, and much further than there is anything to see.
     await g.fingers([{ x: c.x - 90, y: c.y }, { x: c.x + 90, y: c.y }], [{ x: c.x - 10, y: c.y }, { x: c.x + 10, y: c.y }]);
     await g.rest();
-    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-306 -282 612 564');
+    assert.equal(await g.frame(), whole);
     await g.fingers([{ x: c.x - 15, y: c.y }, { x: c.x + 15, y: c.y }], [{ x: c.x - 170, y: c.y }, { x: c.x + 170, y: c.y }]);
     await g.rest();
     assert.ok(Math.abs(await g.zoom() - 4) < .01);
@@ -282,6 +285,7 @@ describe('The map', { concurrency: 2 }, () => {
 
   check('turning the phone keeps what one was looking at, and the whole island stays whole', PHONE, async g => {
     const size = (width, height) => g.page.setViewportSize({ width, height }).then(() => g.page.waitForFunction(w => innerWidth === w, width)).then(() => pause(150));
+    const whole = await g.frame();
     await g.press('zoom:in');
     await g.press('zoom:in');
     const corner = topo.vertices[30];
@@ -293,7 +297,7 @@ describe('The map', { concurrency: 2 }, () => {
     assert.ok(Math.abs(await g.zoom() - zoom) < .001);
     await g.press('zoom:all');
     await size(390, 664);
-    assert.equal(await g.page.getAttribute('#board-map', 'viewBox'), '-306 -282 612 564');
+    assert.equal(await g.frame(), whole);
   });
 
   /* ---- Choosing ---- */
