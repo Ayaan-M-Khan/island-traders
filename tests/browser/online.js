@@ -483,6 +483,17 @@ describe('Playing together', { concurrency: 4 }, () => {
     await first.page.reload();
     await first.sees(null);
     await invited.sees(`You are invited to room ${code}`);
+
+    // Whoever opens a room of their own instead keeps that one through a reload, although the link is still there.
+    await invited.press('room-other');
+    await invited.page.fill('#room-name', 'Ivy');
+    await invited.press('room-open');
+    await invited.is('lobby');
+    await invited.page.reload();
+    await invited.is('lobby');
+    assert.deepEqual([(await invited.room()).role, (await names(invited))[0]], ['host', 'Ivy']);
+    await invited.page.evaluate(code => { location.hash = `join-${code}`.toLowerCase(); }, code);
+    await invited.until(() => said.some(text => /^You are in room \w+ already/.test(text)));
   });
 
   story('the host runs the game: pause, settings, an idle guest, the same island again, and a second game', async ({ table }) => {

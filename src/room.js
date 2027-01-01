@@ -33,7 +33,7 @@
     again: 5000         // a host without any connection tries again after this long
   };
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
-  const RECENT = 1800000;               // half an hour: a room that a page was in before that is surely gone
+  const RECENT = 1800000;               // half an hour. A room that we left before that is surely gone
   const KEEP = 'island-traders-room', NAME = 'island-traders-name';
   const COMPUTERS = [...IT.SEATS.slice(1).map(s => s.name), 'Juno', 'Pell', 'Wren', 'Odo'];
 
@@ -382,6 +382,7 @@
         if (room !== mine) return;
         try {
           fromHost(clean(data));
+          if (room === mine) save();
         } catch (e) {
           console.error(e);
           shut('The host’s page has sent something that this page does not understand. Reload the page and try again.');
@@ -408,7 +409,6 @@
       const playing = msg.status === 'playing', over = room.started && !playing;
       // If a game is on that we have not seen yet, it comes next. Until then we are still on the way in.
       Object.assign(room, describe(msg), { status: !playing ? 'lobby' : room.started ? 'playing' : room.status, error: '' });
-      save();
       if (over) { room.started = false; game.goSolo(); IT.Dialogs.open('online'); }
       redraw();
     } else if (msg.t === 'game' && room.seat !== null) {
@@ -485,15 +485,16 @@
   function save() {
     if (isHost()) {
       const { code, id, started, settings } = room;
-      keep({ role: 'host', code, id, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
-    } else if (isGuest()) keep({ role: 'guest', code: room.code, name: room.name, token: room.token, at: Date.now() });
+      keep({ role: 'host', code, link: invite(), id, settings, state: started ? game.state : null, seats: room.seats.map(({ kind, name, token, away }) => ({ kind, name, token, away })) });
+    } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token, at: Date.now() });
   }
 
-  /* After a reload: back into the room this tab was in. Returns true if there was one. Perhaps the host is
-   * on the way back as well, so a guest waits a while for a room that was there not long ago. */
+  /* After a reload: back into the room this tab was in. Returns true if there was one, and if the page was not
+   * opened with a new invitation. Perhaps the host is on the way back as well, so a guest waits a while for a
+   * room that was there not long ago. */
   function resume() {
     const old = kept();
-    if (!old || !old.code || (invite() && invite() !== old.code)) return false;
+    if (!old || !old.code || (invite() && ![old.code, old.link].includes(invite()))) return false;
     if (old.role === 'guest') join(old.code, old.name, old.token, Date.now() - old.at < RECENT ? IT.Net.times.search : 0);
     else if (!reopen(old)) return false;
     if (!old.state) IT.Dialogs.open('online');

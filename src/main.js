@@ -231,7 +231,12 @@
     IT.UI.init(game);
     openSaved();
     // A link that ends in #join-CODE is an invitation to an online room.
-    const invited = () => { if (IT.Room.invite() && !IT.Room.info()) IT.Dialogs.open('online'); };
+    const invited = () => {
+      const room = IT.Room.info();
+      if (!IT.Room.invite()) return;
+      if (room && room.status !== 'failed') IT.UI.toast(`You are in room ${room.code} already. Leave it first to go to another one.`, 'bad');
+      else IT.Dialogs.open('online');
+    };
     addEventListener('hashchange', invited);
     if (IT.Room.resume()) return;
     if (IT.Room.invite()) invited(); else if (firstVisit) IT.Dialogs.open('menu');
