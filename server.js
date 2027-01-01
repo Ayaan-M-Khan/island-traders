@@ -43,7 +43,7 @@ const LIMITS = {
   backlog: 3000000,         // characters waiting for one browser
   memory: 50000000,         // characters waiting for all of them together
   posts: 400,               // from one browser between two beats
-  joins: 120                // new lines from one address in a minute. A wrong code counts as three
+  joins: 200                // new lines from one address in a minute. There are ten million codes
 };
 
 /* ---- 1. The files of the game --------------------------------------------------------------- */
@@ -139,7 +139,7 @@ function openRelay(limit) {
     if (line ? line.room !== room : resume) return 404;
     if (!line) {
       // This also keeps strangers from finding a room by trying codes.
-      joins.set(address, (joins.get(address) || 0) + (room || role === 'host' ? 1 : 3));
+      joins.set(address, (joins.get(address) || 0) + 1);
       if (joins.get(address) > limit.joins) return 429;
       if (role === 'host') {
         if (room && room.key !== key) return 409;

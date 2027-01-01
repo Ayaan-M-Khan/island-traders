@@ -207,7 +207,7 @@ describe('the server', { concurrency: true }, () => {
   });
 
   it('has limits', async () => {
-    const server = await serve(create({ ...SHORT, rooms: 2, guests: 1, body: 5000, joins: 12, posts: 30, backlog: 9000, memory: 20000 }));
+    const server = await serve(create({ ...SHORT, rooms: 2, guests: 1, body: 5000, joins: 6, posts: 30, backlog: 9000, memory: 20000 }));
     const post = (address, body) => raw(server, address, { method: 'POST', body });
     assert.equal((await post('/rooms/AAAAA/listen', 'x'.repeat(6000))).status, 413);
     assert.equal((await post('/rooms/AAAAA/listen', '{')).status, 400);
@@ -227,8 +227,8 @@ describe('the server', { concurrency: true }, () => {
 
     // Somebody tries codes, and says that they are somebody else each time.
     const tries = [];
-    for (let i = 0; i < 6; i++) tries.push(await caller(server, 'DDDDD').listen({}, { 'x-forwarded-for': `${i}.0.0.1, 9.9.9.9` }));
-    assert.deepEqual(tries, [404, 404, 404, 404, 429, 429]);
+    for (let i = 0; i < 8; i++) tries.push(await caller(server, 'DDDDD').listen({}, { 'x-forwarded-for': `${i}.0.0.1, 9.9.9.9` }));
+    assert.deepEqual(tries, [404, 404, 404, 404, 404, 404, 429, 429]);
 
     // A guest who does not listen any more cannot fill up the memory. The room goes on without them.
     guest.hangUp();
