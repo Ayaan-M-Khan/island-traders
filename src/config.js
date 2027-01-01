@@ -9,7 +9,7 @@
     grain: { name: 'Grain', color: '#e5b85f', from: 'Golden terraces' },
     clay: { name: 'Clay', color: '#c8703f', from: 'Red pits' },
     ore: { name: 'Ore', color: '#8c8b94', from: 'Grey peaks' },
-    sheep: { name: 'Sheep', color: '#a587b3', from: 'Green pastures' }
+    sheep: { name: 'Sheep', color: '#d2eaa6', from: 'Green pastures' }
   };
 
   IT.TERRAIN_NAMES = {

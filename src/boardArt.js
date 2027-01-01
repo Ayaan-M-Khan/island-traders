@@ -196,25 +196,44 @@
       <g fill="#b98351" stroke="#4a301b" stroke-width=".7" stroke-linejoin="round"><path d="M-7.2 1.3V-9h2.6V1.3zM4.6 1.3V-9h2.6V1.3z"/><path d="M-9-12h18v3h-18z"/></g>`
   };
 
-  /* Five rounded petals round a golden eye. */
-  const flower = (petal, line, eye) => [0, 72, 144, 216, 288].map(turn =>
-    `<path d="M0 0C-3.4-1.6-3.8-5.8 0-6.8C3.8-5.8 3.4-1.6 0 0z" fill="${petal}" stroke="${line}" stroke-width=".65" transform="rotate(${turn})"/>`).join('') +
-    `<path d="M0-1.5V-4.5M1.4-.5L4.2-1.4M.9 1.2L2.6 3.6M-.9 1.2L-2.6 3.6M-1.4-.5L-4.2-1.4" stroke="${line}" stroke-width=".5" opacity=".6"/>
-     <circle r="1.7" fill="${eye}" stroke="#8d5f1c" stroke-width=".5"/>`;
+  /* A scalloped outline round an ellipse: wool. */
+  function curly(cx, cy, rx, ry, curls, from = 200) {
+    const at = i => { const a = (from + i / curls * 360) * Math.PI / 180; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; };
+    return 'M' + xy(...at(0)) + [...Array(curls)].map((_, i) => {
+      const [x, y] = at(i), [nx, ny] = at(i + 1), r = n(Math.hypot(nx - x, ny - y) * .57);
+      return `A${r} ${r} 0 0 1 ${xy(nx, ny)}`;
+    }).join('') + 'z';
+  }
+  const wool = (shape, color = '#fffbf1') => `<path d="${shape}" fill="${color}" stroke="#6f5b4b" stroke-width=".95" stroke-linejoin="round"/>`;
+  const HIDE = 'fill="#614a3d" stroke="#3f2f26" stroke-width=".7" stroke-linejoin="round"';
 
-  const FIBER = {
-    bloom: flower('#e6d5f5', '#6a4687', '#ffd767'),
-    violet: flower('#a777cf', '#4f2f6b', '#ffe28a'),
-    flax: `<ellipse cx="1" cy="0" rx="9" ry="2.2" fill="#35213f" opacity=".3"/>
-      <path d="M0 0C-1-8-4-13-7-17M0 0C.5-9 .5-16 0-24M0 0C1-7 4-12 8-15" fill="none" stroke="#4d7a45" stroke-width="1.3" stroke-linecap="round"/>
-      <path d="M-1.5-6Q-6-7.5-8-5.5Q-5-4-1.5-6M.5-10Q5-12 7.5-10Q4-8 .5-10M.3-15Q-3.5-17.5-6-16M1.5-5Q5-6 7-3.5Q4-2.5 1.5-5" fill="#86b465" stroke="#4d7a45" stroke-width=".6"/>
-      <use href="#ba-violet" transform="translate(-7.5-18)scale(.92)"/><use href="#ba-violet" transform="translate(8.5-16)scale(.86)rotate(30)"/><use href="#ba-bloom" transform="translate(0-25)scale(1.12)rotate(10)"/>`,
-    tuft: `<path d="${blade(-4, -5, .4, .7)}${blade(0, -7, .8, .7)}${blade(4, -5, .4, .7)}" fill="#86b465" stroke="#4d6f45" stroke-width=".5"/>`,
-    rack: `<ellipse cx="2" cy=".6" rx="18" ry="2.8" fill="#35213f" opacity=".28"/>
-      <g stroke="#54361f" stroke-width=".8" stroke-linejoin="round" fill="#b98553"><path d="M-16.5 1L-15.7-21h2.4L-13.8 1zM13.8 1L13.3-21h2.4L16.5 1z"/><path d="M-19-20.6L19-21.4V-19L-19-18.2z"/></g>
-      <path d="M-12-19.5L-1.5-19.8C-1-13-1.6-9-1-4.5C-3-3.4-4.5-5-6.3-4C-8-3-10-4.6-12.3-3.6C-11.6-9-12.4-14-12-19.5z" fill="#fff8e6" stroke="#6b5233" stroke-width=".8" stroke-linejoin="round"/>
-      <path d="M1-19.9L12-20.2C12.4-14 11.6-10 12.2-6.5C10.2-5.4 8.6-7 6.7-6C4.9-5 3-6.6.8-5.6C1.4-10 .7-15 1-19.9z" fill="#b38bd0" stroke="#4f2f6b" stroke-width=".8" stroke-linejoin="round"/>
-      <path d="M-9-18.5C-8.6-13-9.3-9-8.8-5M-4.8-18.8C-4.5-13-5-9-4.6-5.5" fill="none" stroke="#d9c7a0" stroke-width=".8"/><path d="M1.1-15.5L12.1-15.8M1.1-12.5L12-12.8" stroke="#ead9f6" stroke-width="1.1"/>`
+  const PASTURE = {
+    /* Every sheep has this body. Its shadow side is underneath, so that it may stand either way round. */
+    woolly: `<ellipse cx="0" cy=".4" rx="16.5" ry="3.2" fill="#47611f" opacity=".34"/>
+      <path d="M-4-8H-1.4V-1H-4zM7-8H9.6V-1H7z" fill="#453429"/><path d="M-7.6-8H-4.2L-4.5.8H-7.3zM10-8.5H13.4L13 .8H10.3z" ${HIDE}/>
+      ${wool('M14.3-17.5C16.5-18.3 18-17 17.9-15.3C17.8-13.7 16.5-12.8 14.8-12.9z', '#dccfba')}${wool(curly(3.6, -14.2, 11.4, 7.7, 11), '#dccfba')}
+      <path d="${curly(3.6, -15.5, 10.2, 6, 11)}" fill="#fffbf1"/><path d="M1.5-18.4q1.7-1.7 3.3.3M7.5-15.4q1.7-1.7 3.3.3M1.5-12.6q1.6-1.6 3 .3" fill="none" stroke="#c4b296" stroke-width="1" stroke-linecap="round"/>`,
+    /* One looks up with her eyes shut, the other has her nose in the grass. */
+    ewe: `<use href="#ba-woolly"/>
+      <path d="M-11.5-16.5C-14-17.5-16.3-16.2-16.7-13.2C-14.5-11.8-12-12.5-10.7-14.4zM-4.7-16.5C-2.2-17.5.1-16.2.5-13.2C-1.7-11.8-4.2-12.5-5.5-14.4z" ${HIDE}/>
+      <path d="M-12.8-14.5C-12.8-17.7-10.9-19.2-8.1-19.2S-3.4-17.7-3.4-14.5C-3.4-10.2-4.9-5.4-8.1-5.4S-12.8-10.2-12.8-14.5z" ${HIDE}/><path d="M-8.1-18C-7-14.5-6.8-10.5-8.1-7C-9.4-10.5-9.2-14.5-8.1-18z" fill="#8a6c5a"/>
+      ${wool(curly(-8.1, -19.4, 4.2, 2.5, 5, 176))}<path d="M-11.5-12.6q1.2-1.6 2.4 0M-7.1-12.6q1.2-1.6 2.4 0" fill="none" stroke="#fff4e0" stroke-width="1.1" stroke-linecap="round"/>`,
+    grazer: `<use href="#ba-woolly" x="1"/>
+      <path d="M-4.5-14.5C-9-14-12-11-13.5-6.5C-14.5-3.5-14.8-1.4-12.9-.7C-10.8 0-9.4-1.3-8.1-3.5C-6.5-6.3-4.5-8-2.5-9z" ${HIDE}/><path d="M-7-12.2C-9.7-10.6-11.5-8.3-12.7-4.9" fill="none" stroke="#8a6c5a" stroke-width="1.3" stroke-linecap="round"/>
+      ${wool(curly(-5.3, -13.8, 4, 3, 6, 176))}<path d="M-5.5-11C-3-11.5-1-9.8-.9-7C-3.4-6.5-5.9-7.5-6.7-9.5z" ${HIDE}/><path d="M-9.9-7.2q1.3-.3 1.4 1" fill="none" stroke="#fff4e0" stroke-linecap="round"/>`,
+    daisy: `<g fill="#fffdf6" stroke="#a9a67a" stroke-width=".35">${[0, 72, 144, 216, 288].map(turn => `<ellipse cy="-1.7" rx="1.1" ry="1.5" transform="rotate(${turn})"/>`).join('')}</g><circle r="1.1" fill="#f6c343" stroke="#b9852a" stroke-width=".35"/>`,
+    tuft: `<path d="${blade(-5, -5, .4, .8)}${blade(-2.5, -8, .6, .8)}${blade(1.5, -9, .6, .8)}${blade(5.5, -5, .4, .8)}" fill="#86b843" stroke="#557c2c" stroke-width=".6" stroke-linejoin="round"/>`,
+    /* A shepherd's hut: one room on wheels under a round tin roof. */
+    hut: `<ellipse cx="2" cy=".4" rx="14" ry="2.6" fill="#47611f" opacity=".32"/><path d="M-1.3-18V-23.5H1.3V-18z" fill="#8b8a80" stroke="#4a3a2a" stroke-width=".8"/>
+      <path d="M-10.5-4V-14.5H10.5V-4z" fill="#7da59b" stroke="#33463d" stroke-width=".9" stroke-linejoin="round"/><path d="M4.4-4V-14.5H10.5V-4z" fill="#33463d" opacity=".28"/><path d="M-7.6-4.4V-14M-5-4.4V-14M5-4.4V-14M7.7-4.4V-14" stroke="#4f7169" stroke-width=".6"/>
+      <path d="M-2.4-4V-12.6H2.6V-4z" fill="#f2e3bd" stroke="#33463d" stroke-width=".8"/><path d="M1.4-8.4V-7.8" stroke="#33463d" stroke-width=".9" stroke-linecap="round"/>
+      <path d="M-12.5-14C-10-20.5 10-20.5 12.5-14z" fill="#f0ead6" stroke="#4a3a2a" stroke-width=".9" stroke-linejoin="round"/><path d="M2-18.7C7-18.4 11-17 12.5-14H4.5C4.4-16 3.4-17.7 2-18.7z" fill="#a89f8a" opacity=".6"/>
+      <g fill="#c8965a" stroke="#4a3320" stroke-width=".9"><circle cx="-6.6" cy="-2.6" r="3"/><circle cx="6.8" cy="-2.6" r="3"/></g><path d="M-6.6-5V-.2M-9-2.6H-4.2M6.8-5V-.2M4.4-2.6H9.2" stroke="#4a3320" stroke-width=".6"/>`,
+    trough: `<ellipse cx="1" cy=".4" rx="12" ry="2.6" fill="#47611f" opacity=".34"/>
+      <path d="M-10-6L-8.6.2H8.6L10-6z" fill="#b17c49" stroke="#55361f" stroke-width=".9" stroke-linejoin="round"/><path d="M-9.2-2.9H9.2" stroke="#7d5330" stroke-width=".7"/>
+      <ellipse cx="0" cy="-6.2" rx="10.3" ry="2.9" fill="#dba873" stroke="#55361f" stroke-width=".9"/><ellipse cx="0" cy="-6" rx="8.4" ry="1.9" fill="#6fbad3"/><path d="M-5.5-6.3q3-1 6-.8" fill="none" stroke="#e6fbff" stroke-width=".8" stroke-linecap="round"/>`,
+    fence: `<ellipse cx="2" cy=".6" rx="17" ry="2" fill="#47611f" opacity=".3"/><g fill="#c8965a" stroke="#55361f" stroke-width=".8" stroke-linejoin="round"><path d="M-17-8.6L17-9.4V-6.8L-17-6zM-17-4.4L17-5.2V-2.6L-17-1.8z"/>
+      <path d="M-12.6 1V-11L-11-12.2L-9.4-11V1zM-1.6 1V-11.3L0-12.5L1.6-11.3V1zM9.4 1V-11.6L11-12.8L12.6-11.6V1z" fill="#dcae74"/></g>`
   };
 
   const BARRENS = {
@@ -330,7 +349,7 @@
     grain: ['#f6d98c', '#e5b85f', '#cf9a40', '#8c5f1d'],
     clay: ['#e0935f', '#c8703f', '#a5522b', '#6b3118'],
     ore: ['#b1b0ba', '#8c8b94', '#6c6b78', '#45444f'],
-    sheep: ['#c5abd1', '#a587b3', '#856696', '#553d62'],
+    sheep: ['#e9f6ab', '#d8ee90', '#b6d868', '#6d8f3f'],
     barrens: ['#efe5c2', '#d8cda4', '#bfae7c', '#7d6c3e']
   };
 
@@ -345,7 +364,7 @@
   function defs() {
     if (defsCache) return defsCache;
     const stops = list => list.map(([at, color, alpha]) => `<stop offset="${at}" stop-color="${color}"${alpha === undefined ? '' : ` stop-opacity="${alpha}"`}/>`).join('');
-    const symbols = Object.assign({}, TIMBER, GRAIN, CLAY, ORE, FIBER, BARRENS, SEA, SHORE);
+    const symbols = Object.assign({}, TIMBER, GRAIN, CLAY, ORE, PASTURE, BARRENS, SEA, SHORE);
     defsCache = '<defs>' +
       Object.entries(GROUND).map(([t, c]) => `<linearGradient id="ba-g-${t}" x1=".2" y1="0" x2=".75" y2="1">${stops([[0, c[0]], [.5, c[1]], [1, c[2]]])}</linearGradient>`).join('') +
       `<linearGradient id="ba-g-rim" x1=".2" y1="0" x2=".8" y2="1">${stops([[0, '#fff', .6], [.42, '#fff', .1], [.6, '#1a120a', .06], [1, '#1a120a', .34]])}</linearGradient>` +
@@ -461,8 +480,8 @@
   /* Half the width of a tile at height y, so that rows are only drawn where they show. */
   const halfWidth = y => Math.max(0, Math.min(48, (TILE - Math.abs(y)) * Math.sqrt(3)));
 
-  /* A row of standing stalks along a curve: wheat, or tall flax blossom. Each one leans and
-   * grows a little differently, so a row never looks like a fence. */
+  /* A row of standing wheat along a curve. Each stalk leans and grows a little differently, so a
+   * row never looks like a fence. */
   function crop(f, rnd, step, tall, color, rim) {
     const half = halfWidth(f(0) - tall / 2) + 1;
     let d = '';
@@ -481,6 +500,20 @@
       x += w;
     }
     return d + 'V60z';
+  }
+
+  /* A dry stone wall along a curve: two courses of field stones, and cap stones on top. */
+  const drystone = f => stroke(line(x => f(x) - 3.4), '#77745f', 8.4) +
+    [[.9, '#b3b09c', '3.4 3.5 5 3.5 2.4 3.5'], [3.7, '#c9c6b2', '4.6 3.5 2.6 3.5 3.6 3.5'], [6.6, '#e8e5d3', '2.8 3.4 4 3.4']]
+      .map(([lift, color, stones]) => stroke(line(x => f(x) - lift), color, 2.6, ` stroke-dasharray="${stones}"`)).join('');
+  /* Short grass in a loose row. */
+  function grass(f, rnd) {
+    let d = '';
+    for (let x = rnd(-50, -40); x < 50; x += rnd(9, 18)) {
+      const y = f(x) + rnd(-3, 3);
+      d += `M${xy(x, y)}l-1.4-2.2M${xy(x + .8, y)}l.2-3M${xy(x + 1.6, y)}l1.5-2`;
+    }
+    return stroke(d, '#86ad3f', .8, ' opacity=".8"');
   }
 
   /* Each scene returns [ground, props]; the paint flecks go between the two. */
@@ -543,19 +576,20 @@
         use('spark', s(-22), -24, .8) + use('spark', s(-27), 11, .9) + use('spark', s(30), 31, .8)
       ];
     },
-    /* Flax meadow: rows of blossom rolling down to big flowers in front. */
+    /* Green pasture: three sheep on rolling meadows, a dry stone wall and the shepherd's hut behind them. */
     sheep(rnd) {
-      const flip = rnd() > .5, s = x => (flip ? -x : x), phase = rnd(0, 6);
-      const rows = [-37, -26, -13, 2].map((y, i) => roll(y, 2.2, phase + i * .3, .02));
-      const bed = (f, i) => stroke(line(x => f(x) + 4), '#9bb57c', 5 + i) +
-        crop(f, rnd, 4, 8 + i * .8, '#9a76b4', '#7d5b97') + crop(x => f(x) + 1, rnd, 4.4, 6 + i * .8, '#dcc5ec', '#86639f') + stroke(line(x => f(x) + 1.2), '#8a68a3', 2.4);
+      const flip = rnd() > .5, s = x => (flip ? -x : x), phase = rnd(0, 6), back = roll(-22, 2, phase, .02);
+      const meadows = [[back, '#e6f3a2', '#d8ec86'], [roll(-3, 2.6, phase + 2, -.04), '#e2f099', '#cce477'],
+        [roll(15, 2.4, phase + 3.4, .04), '#e4f29b', '#d4e97f'], [roll(35, 2.2, phase + 5, -.02), '#d2e881', '#bbdb64']];
       return [
-        fill('M-60-60H60V-20H-60z', '#e2d1ea', .8) + fill(land(roll(-36, 2, phase)), '#b596c4') + rows.map(bed).join('') +
-        fill(land(roll(7.5, 2.2, phase + 1.2, .02)), '#b196c0') + fill(blob(0, 20, 30, 17, 3), '#cdb7d9', .8) +
-        fill(land(roll(39, 2, phase + 2)), '#8fab70') + fill(land(roll(44, 2, phase + 2.5)), '#759660'),
-        (rnd() > .45 ? use('rack', s(18), -11, .84, flip) : use('flax', s(21), -8, .85)) +
-        use('flax', s(-33), 30, 1.15, flip) + use('flax', s(35), 31, 1.1, !flip) + use('flax', s(-15), 49, .76) + use('flax', s(16), 49, .8, true) +
-        use('tuft', s(-22), 35, .9) + use('tuft', s(24), 36, .9) + use('tuft', s(1), 48, .9)
+        fill('M-60-60H60V0H-60z', '#f6facd', .85) + fill(land(roll(-40, 3, phase + 4)), '#dcec9f') +
+        fill(treetops(roll(-33, 2, phase + 2), rnd), '#a9cf66') + fill(treetops(roll(-29, 2, phase + 1), rnd), '#90bd57') + drystone(back) +
+        meadows.map(([f, crest, ground]) => fill(land(f), crest) + fill(land(x => f(x) + 4), ground) + grass(x => f(x) + 9, rnd)).join(''),
+        use('hut', s(20), -21, .78) +
+        use('ewe', s(-12), -5, 1.1, flip) + use('grazer', s(31.5), 12, .95, !flip) + use(rnd() > .5 ? 'ewe' : 'grazer', s(-33), 27, .82, flip) +
+        (rnd() > .5 ? use('trough', s(20), 39, .9) : use('fence', s(27), 42, .86)) + use('tuft', s(-12), 47, .9) + use('tuft', s(43), 23, .8) +
+        [[-42, 1], [-37, 4], [15, -12], [43, -12], [26, 24], [-22, 38], [-4, 39], [2, 46], [-41, -12]].map(([x, y]) =>
+          use('daisy', s(x + rnd(-1.5, 1.5)), y + rnd(-1.5, 1.5), rnd(.7, 1))).join('')
       ];
     },
     /* The Barrens: dunes round an old wreck. Nothing grows here but one cactus. */
