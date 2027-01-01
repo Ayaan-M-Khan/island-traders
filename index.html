@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Island Traders</title>
-<meta name="description" content="An original hex-tile trading and settlement game for one player against one to three computer rivals. Plays entirely in the browser.">
+<meta name="description" content="An original hex-tile trading and settlement game for one to four players: alone against the computer, or online with friends. Plays entirely in the browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 2l26 15v30L32 62 6 47V17z' fill='%233b91b5' stroke='%23f5e9c8' stroke-width='4'/%3E%3Cpath d='M12 45c10-9 30-9 40 0L32 57z' fill='%23f2dfae'/%3E%3Cpath d='M30 44c3-9 2-15 0-21' stroke='%23875534' stroke-width='5' fill='none'/%3E%3Cpath d='M30 22c-9-6-16-2-18 5 6-4 12-4 18-5zm0 0c8-8 17-4 20 4-7-4-13-4-20-4zm0 0c-4-8-1-13 6-14-3 5-4 9-6 14z' fill='%233f8a52'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -16,8 +16,8 @@
 
   <header class="topbar">
     <div class="brand">
-      <svg class="brand-mark" id="brand-mark" viewBox="-56 -56 112 114" aria-hidden="true"></svg>
-      <h1>Island Traders</h1>
+      <h1><button type="button" data-do="menu" data-tip="Open the start menu" aria-label="Island Traders: open the start menu">
+        <svg class="brand-mark" id="brand-mark" viewBox="-56 -56 112 114" aria-hidden="true"></svg>Island Traders</button></h1>
       <p>First to 10 points wins the island</p>
     </div>
     <nav class="tools" id="tools" aria-label="Game menu"></nav>
@@ -37,14 +37,13 @@
       <button class="btn quiet log-more" id="log-more" type="button" data-do="log" aria-expanded="false" aria-controls="log-full">Show all</button>
     </div>
     <div class="log-full" id="log-full" tabindex="0" role="region" aria-label="Full game log" hidden></div>
-    <div class="toasts" id="toasts"></div>
-    <div class="veil" id="veil" hidden>
-      <h2>Game paused</h2>
-      <button class="btn" type="button" data-do="pause" id="resume"></button>
-    </div>
+    <div class="sr-only" id="holdings"></div>
+    <div class="veil" id="veil" hidden></div>
   </section>
 
   <section class="panel dashboard" id="dashboard" aria-label="Your dashboard"></section>
+  <div class="turn-bar" id="turn-bar"></div>
+  <div class="toasts" id="toasts"></div>
 </main>
 
 <div class="float-tip" id="float-tip" role="tooltip" hidden></div>
