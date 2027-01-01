@@ -331,7 +331,8 @@
   /* One step closer ('in') or further away ('out'), or the whole island ('all'). */
   function step(way) {
     if (!measure()) return;
-    fly(way === 'all' ? { ...WHOLE, up: goal.up } : closer(goal, way === 'in' ? STEP : 1 / STEP, free.x, free.y));
+    const at = kept && inView(kept) ? toScreen(kept, goal) : free;      // the place in question stays in sight
+    fly(way === 'all' ? { ...WHOLE, up: goal.up } : closer(goal, way === 'in' ? STEP : 1 / STEP, at.x, at.y));
   }
 
   /* Is this place in view, and not too close to the edge? */

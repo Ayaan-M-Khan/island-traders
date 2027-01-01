@@ -233,7 +233,7 @@
 
     return {
       enterSession(id, latestLogId = 0) {
-        const isSame = id !== null && id !== undefined && id === sessionId;
+        const isSame = id !== null && id !== undefined && id === sessionId && latestLogId >= lastLogId;      // a restart begins a new log
         sessionId = id;
         if (isSame) {
           if (latestLogId > lastLogId) lastLogId = latestLogId;

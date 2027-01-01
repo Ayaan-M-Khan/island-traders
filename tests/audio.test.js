@@ -134,6 +134,9 @@ describe('variation, throttling, and reconnect deduplication', () => {
     // New log entry plays once
     assert.equal(tracker.shouldPlayEvent(13), true);
     assert.equal(tracker.shouldPlayEvent(13), false);
+    // The same island once more: its log begins again, and so do the sounds
+    assert.equal(tracker.enterSession('room:ABCDE', 2), true);
+    assert.equal(tracker.shouldPlayEvent(3), true);
 
     // Status notification keys deduplicate within window
     assert.equal(tracker.shouldPlayKey('join:ABCDE:Mako', 1000), true);

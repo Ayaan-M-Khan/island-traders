@@ -123,7 +123,10 @@
         for (const p of game.state.players.slice(1)) p.level = game.settings.levels[p.id - 1];
         save();
       }
-      if (key === 'sound') IT.Audio.setEnabled(game.settings.sound);
+      if (key === 'sound') {
+        IT.Audio.setEnabled(game.settings.sound);
+        if (game.settings.sound) IT.Audio.unlock();      // this is a touch, a click or a key as well
+      }
       IT.UI.update([]);
       schedule();
     },

@@ -360,7 +360,9 @@
     const was = before, now = before = info(), told = news(was, now);
     if (own()) {
       const said = [arrival(was, now), ...told].filter(Boolean).join(' ');
-      if (said) { own().draft.said = said; repaint(); }
+      const over = now && now.status === 'failed' && !(was && was.status === 'failed'), d = own().draft;
+      if (over) d.code = d.code || now.code || '';      // to try again later
+      if (said || over) { d.said = said; repaint(); }
       return;
     }
     told.forEach(text => IT.UI.toast(text));

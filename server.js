@@ -28,6 +28,7 @@
  */
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -59,14 +60,17 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json'
 };
 
-const loaded = new Map();   // file -> { tag, plain, packed }
+const loaded = new Map();   // file -> { mark, tag, plain, packed }
 
 /* Read a file, or take it from memory if it has not changed since. */
 async function load(file) {
   const { size, mtimeMs } = await fs.promises.stat(file);
-  const tag = `"${size}-${Math.round(mtimeMs)}"`, known = loaded.get(file);
-  if (known && known.tag === tag) return known;
-  const plain = await fs.promises.readFile(file), entry = { tag, plain, packed: zlib.gzipSync(plain) };
+  const mark = size + '-' + mtimeMs, known = loaded.get(file);
+  if (known && known.mark === mark) return known;
+  const plain = await fs.promises.readFile(file);
+  // The tag comes from the content, because some hosts give all files of every version the same date.
+  const tag = `"${crypto.createHash('sha256').update(plain).digest('base64url').slice(0, 22)}"`;
+  const entry = { mark, tag, plain, packed: zlib.gzipSync(plain) };
   loaded.set(file, entry);
   return entry;
 }

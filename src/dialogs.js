@@ -604,7 +604,7 @@
     if (!action || !mine(action.player) || !entry || !entry.busy || entry.busy.type !== action.type) return;
     const { done } = entry.busy;
     rest(entry);
-    if (done) done();
+    if (done) done(); else paint(entry);      // or it would go on saying that it waits for the host
   }
   /* The host said no. Returns false if no dialog was waiting for the answer. */
   function refused(text) {
@@ -825,10 +825,10 @@
    * a second press must not hit "Take back offer". A picture marked data-still never changes. */
   const same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id === b.id && a.dataset.do === b.dataset.do));
   function morph(old, fresh) {
-    const next = [...fresh.childNodes];
-    while (old.childNodes.length > next.length) old.lastChild.remove();
+    const next = [...fresh.childNodes], now = [...old.childNodes].filter(node => node.className !== 'result-fx');      // the confetti goes on
+    while (now.length > next.length) now.pop().remove();
     next.forEach((b, i) => {
-      const a = old.childNodes[i];
+      const a = now[i];
       if (!a) return old.append(b);
       if (!same(a, b)) return a.replaceWith(b);
       if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
@@ -872,7 +872,7 @@
       timer = null;
       if (had) refocus();               // a new game was started from a dialog
     }
-    shown.forEach(paint);
+    shown.forEach(entry => paint(entry));
     confirmed(action);
     for (const { watch } of Object.values(DIALOGS)) if (watch) watch();
     if (reading() && !state.online) return;              // dismiss() comes back here afterwards

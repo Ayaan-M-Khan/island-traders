@@ -126,7 +126,7 @@ describe('the server', { concurrency: true }, () => {
     assert.deepEqual([worker.status, worker.headers['content-type']], [200, 'text/javascript; charset=utf-8']);
     for (const { headers } of [manifest, worker, await raw(server, '/')]) {
       assert.equal(headers['cache-control'], 'no-cache');
-      assert.match(headers.etag, /^"\d+-\d+"$/);
+      assert.match(headers.etag, /^"[\w-]{22}"$/);
     }
     const { icons, start_url: start, scope, id } = JSON.parse(manifest.body);
     for (const address of [start, scope, id, ...icons.map(icon => icon.src)]) assert.doesNotMatch(address, /^\/|:/, 'the page may live in a folder');

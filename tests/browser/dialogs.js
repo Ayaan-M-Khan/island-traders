@@ -368,6 +368,7 @@ test('my own offer, as a guest', {}, async g => {
   assert.deepEqual(await notes(g), [['request', { ...offer(1, [0, 2, 3]), give: { ...S.emptyHand(), sheep: 1 }, get: { ...S.emptyHand(), ore: 1 } }]]);
   await move(g, s, 1, offer(1, [0, 2, 3]));
   assert.equal(await g.text('.deal:last-child .deal-note'), 'Waiting for Ayla, Cleo and Mako.');
+  assert.equal(await g.page.getAttribute('dialog', 'aria-busy'), 'false', 'the host has answered');
   for (const [player, accept] of [[3, false], [0, true]]) await move(g, s, 1, { type: 'replyTrade', player, accept });
   assert.deepEqual(await g.texts('.answers li'), ['AylaTrade with Ayla', 'CleoThinking it over', 'MakoNo, thanks']);
   assert.equal(await g.text('.deal:last-child .deal-note'), 'Ayla agreed. Trade now, or wait for Cleo.');

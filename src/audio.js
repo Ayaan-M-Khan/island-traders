@@ -727,8 +727,8 @@
     if (!ambience || !ctx || !buses) return;
     const waitMs = 9000 + Math.random() * 14000;
     ambience.birdTimer = setTimeout(() => {
-      if (!ambience || !ctx || ctx.state !== 'running') return;
-      if (enabled && !prefs.muted && prefs.categories.ambience && !document.hidden) {
+      if (!ambience || !ctx) return;
+      if (ctx.state === 'running' && enabled && !prefs.muted && prefs.categories.ambience && !document.hidden) {
         try { playSeabird(ctx.currentTime + 0.05); } catch (e) { /* silent */ }
       }
       scheduleSeabird();
@@ -769,8 +769,8 @@
     if (!ambience || !ctx || !buses) return;
     const waitMs = 12000 + Math.random() * 16000;
     ambience.creakTimer = setTimeout(() => {
-      if (!ambience || !ctx || ctx.state !== 'running') return;
-      if (enabled && !prefs.muted && prefs.categories.ambience && !document.hidden) {
+      if (!ambience || !ctx) return;
+      if (ctx.state === 'running' && enabled && !prefs.muted && prefs.categories.ambience && !document.hidden) {
         try { playHarborCreak(ctx.currentTime + 0.05); } catch (e) { /* silent */ }
       }
       scheduleHarborCreak();
