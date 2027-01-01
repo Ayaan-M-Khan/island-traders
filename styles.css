@@ -32,6 +32,11 @@
   --radius-sm: 12px;
   --shadow: 0 6px 14px rgba(33, 60, 61, .22);
   --shadow-sm: 0 2px 5px rgba(33, 60, 61, .2);
+  /* What a phone needs for itself: the clock and the camera, the round corners, the home indicator. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --serif: Georgia, "Times New Roman", serif;
   --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   /* Fine paper grain, drawn by the browser rather than loaded from a file. */
@@ -77,7 +82,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   box-shadow: 0 3px 0 color-mix(in srgb, var(--b) 72%, #000), var(--shadow-sm);
   transition: transform .12s, filter .12s;
 }
-.btn:hover { filter: brightness(.93); }
+@media (hover: hover) { .btn:hover { filter: brightness(.93); } }      /* on a phone it would stay after a tap */
 .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--b) 72%, #000); }
 .btn[aria-disabled="true"], .btn:disabled {
   background: #ded5c3; color: #55584e; cursor: not-allowed; filter: none; transform: none;
@@ -875,7 +880,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
  * dialog, not of the window, through container queries.
  *
  * 1 dialog shell, 2 settings controls, 3 choosing cards, 4 trading, 5 what the game asks,
- * 6 result screen, 7 score and statistics tables, 8 rules, 9 start menu, 10 motion. */
+ * 6 result screen, 7 score and statistics tables, 8 rules, 9 start menu, 10 motion,
+ * 11 sheets on small screens. */
 
 /* ---- 1. Dialog shell ------------------------------------------------------------------ */
 .dialog {
@@ -942,20 +948,6 @@ html:has(dialog[open]) { overflow: hidden; }
   opacity: 0; animation: appear .2s .7s forwards;
 }
 
-/* A phone on its side, or a page at 200%: the title and the buttons leave more room for the rest. */
-@media (max-height: 480px) {
-  .dialog:not(.full) { max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); }
-  .dialog-head { padding-block: 5px; }
-  .dialog-head h2 { font-size: 22px; }
-  .dialog-foot { padding-block: 7px 9px; }
-}
-@media (max-width: 600px) {
-  .dialog-head, .dialog-body, .dialog-foot { padding-inline: 16px; }
-  .dialog-foot { gap: 10px; padding-block: 12px 16px; }
-  .dialog-foot .btn { flex: 1 1 auto; padding-inline: 10px; }
-  .dialog-foot .clock, .dialog-foot:has(.btn ~ .btn) .progress { flex-basis: 100%; }
-}
-
 /* ---- 2. Settings controls --------------------------------------------------------------- */
 .field-group { margin-bottom: 4px; font-size: 20px; }
 .field-group small { margin-left: 6px; color: var(--ink-soft); font: 500 14px var(--sans); }
@@ -983,7 +975,7 @@ html:has(dialog[open]) { overflow: hidden; }
   display: grid; place-items: center; min-height: 44px; padding: 4px 16px;
   border-radius: var(--radius-sm); font-weight: 600; line-height: 1.2; text-align: center;
 }
-.seg input:hover:not(:checked) + span { background: rgba(36, 78, 85, .12); }
+@media (hover: hover) { .seg input:hover:not(:checked) + span { background: rgba(36, 78, 85, .12); } }
 .seg input:checked + span {
   background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep);
   color: #fff; box-shadow: var(--shadow-sm);
@@ -1049,12 +1041,12 @@ html:has(dialog[open]) { overflow: hidden; }
 .stepper {
   flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; width: 128px;
   border-radius: var(--radius-sm); background: var(--panel-hi); box-shadow: inset 0 0 0 1.5px var(--line), var(--shadow-sm);
-  touch-action: manipulation; user-select: none;      /* quick taps count, and nothing else happens */
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;      /* quick taps count, and nothing else happens */
 }
 .step { position: relative; height: 44px; padding: 0; border: 0; border-radius: inherit; background: none; color: var(--deep); cursor: pointer; }
 .step::before, .step.more::after { content: ""; position: absolute; inset: 0; width: 15px; height: 3px; margin: auto; border-radius: 2px; background: currentColor; }
 .step.more::after { transform: rotate(90deg); }
-.step:hover { background: rgba(36, 78, 85, .1); }
+@media (hover: hover) { .step:hover { background: rgba(36, 78, 85, .1); } }
 .step:active { background: rgba(36, 78, 85, .22); }
 .step[aria-disabled] { background: none; color: #bdb29c; cursor: not-allowed; }
 .step-num { border-radius: 6px; color: var(--ink-soft); font-size: 19px; line-height: 32px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1081,7 +1073,7 @@ legend, .step-heads, .swap > div > b { padding: 0; font-size: 14px; line-height:
 .choice .res-card { transition: transform .12s; }
 .choice small { display: block; min-height: 18px; margin-top: 7px; color: var(--ink-soft); font-size: 13px; line-height: 18px; white-space: nowrap; }
 .choices.take .res-card { column-gap: 0; }
-.choice input:hover:not(:disabled, :checked) + .res-card { transform: translateY(-2px); }
+@media (hover: hover) { .choice input:hover:not(:disabled, :checked) + .res-card { transform: translateY(-2px); } }
 .choice input:checked + .res-card { box-shadow: 0 0 0 3.5px var(--gold), 0 0 0 5px #8a6420, var(--shadow); }
 :root:not(.by-pointer) .choice input:focus-visible + .res-card { outline: 3px solid #12333a; outline-offset: 5px; }
 /* The tick hangs on the lower corner, clear of the number and of the words around the card. */
@@ -1130,39 +1122,32 @@ fieldset:disabled .choices { opacity: .6; }
   .choice .res-card { --res-pic: 36px; }
 }
 /* On a tablet the two halves of the market lie side by side, so their cards are compact. */
-@container dialog (min-width: 600px) and (max-width: 859px) { .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+@container dialog (min-width: 680px) and (max-width: 859px) { .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
 @container dialog (max-width: 859px) {
   .choices { gap: 7px; }
   .choice .res-card { --res-pic: 27px; --res-num: 23px; column-gap: 3px; }
   .choice .tick { top: calc(var(--res-h) - 9px); right: -9px; width: 18px; height: 18px; padding: 3px; }
 }
 /* On a phone the pictures shrink, so that both steppers keep room for a thumb. */
-@media (max-width: 600px) {
-  .trading { padding-inline: 8px; }
-  .deal { padding: 12px 10px 14px; }
-  .links-line { padding-inline: 8px; }
-}
 @container dialog (max-width: 400px) {
   .deal .steps li, .step-heads { gap: 7px; }
   .deal .steps .res-pic { --res-pic: 26px; margin: 0 2px; }
-  .deal .stepper { grid-template-columns: 40px minmax(0, 1fr) 40px; }
-  .deal .stepper, .step-heads b { width: 110px; }
+  .deal .stepper, .step-heads b { width: 116px; }
 }
 @container dialog (max-width: 335px) { .deal .steps .res-pic { display: none; } }
 /* A window 320px wide, the narrowest worth supporting. */
 @container dialog (max-width: 300px) {
-  .deal .stepper { grid-template-columns: 32px minmax(0, 1fr) 32px; }
-  .deal .stepper, .step-heads b { width: 92px; }
   .choices { gap: 5px; }
   .choice .res-card { --res-pic: 22px; --res-num: 19px; column-gap: 1px; }
-  .choice small { font-size: 12px; letter-spacing: -.02em; }
+  .choice small { letter-spacing: -.04em; }
   .bundle .res-card { width: 70px; }
 }
 
 /* ---- 5. What the game asks ------------------------------------------------------------------- */
 .victims { display: grid; gap: 12px; margin-top: 14px; }
 .victims .btn { justify-content: flex-start; gap: 14px; min-height: 68px; padding: 10px 16px; text-align: left; }
-.victims b { display: block; font-size: 18px; line-height: 1.2; }
+.victims span:last-child { min-width: 0; }
+.victims b { display: block; overflow-wrap: anywhere; font-size: 18px; line-height: 1.2; }
 .victims small { color: var(--ink-soft); font-size: 14px; font-weight: 500; }
 
 /* A rival's offer, and the hand before and after it. */
@@ -1177,7 +1162,7 @@ fieldset:disabled .choices { opacity: .6; }
 .hands td small { font-size: 14px; }
 .hands .changed { background: #f6d88f; font-weight: 700; }
 .hands .lacking { background: #fde8e1; color: #94291c; font-weight: 700; }
-@container dialog (max-width: 300px) { .hands thead td { width: 16%; } .hands thead th { padding-inline: 0; font-size: 12px; letter-spacing: -.02em; } }
+@container dialog (max-width: 300px) { .hands thead td { width: 16%; } .hands thead th { padding-inline: 0; letter-spacing: -.04em; } }
 
 /* Online: who else has to answer, and how long an offer still stands. */
 .company { margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
@@ -1201,11 +1186,6 @@ fieldset:disabled .choices { opacity: .6; }
 .result .dialog-foot { padding: 16px clamp(16px, 3.4vw, 40px) 22px; border-top-color: rgba(255, 255, 255, .16); }
 @media (min-width: 861px) { .result .dialog-foot .btn { min-width: 152px; } }
 .result .progress { color: #e6efe9; }
-@media (max-width: 600px) {
-  .result { width: calc(100vw - 16px); }
-  .result .dialog-foot { padding: 12px 16px 16px; }
-  .result .dialog-foot .btn:first-child { flex-basis: 100%; }
-}
 .result-banner { position: relative; overflow: hidden; height: clamp(160px, min(27.5cqi, max(33vh, 225px)), 330px); background: #6b5f88; }
 .result-banner svg { display: block; width: 100%; height: 100%; }
 /* On a wide dialog the picture hangs a little lower than its frame. The waves cover its foot,
@@ -1243,7 +1223,7 @@ fieldset:disabled .choices { opacity: .6; }
 }
 
 /* ---- 7. Score and statistics tables --------------------------------------------------------- */
-.sheet {
+.paper {
   padding: 14px clamp(8px, 1.7cqi, 20px) 12px; border-radius: var(--radius);
   background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
   color: var(--ink); box-shadow: var(--shadow), inset 0 1px 0 #fff;
@@ -1306,7 +1286,7 @@ fieldset:disabled .choices { opacity: .6; }
   .stats thead th { font-size: 13px; }
   .stats tbody th { padding-left: 30px; font-size: 14px; }
 }
-@container dialog (max-width: 330px) { .score-table thead th { font-size: 12px; letter-spacing: -.02em; } }
+@container dialog (max-width: 330px) { .score-table thead th { letter-spacing: -.04em; } }
 
 /* ---- 8. Rules ----------------------------------------------------------------------------------- */
 .rules { --dev-art: 44px; font-size: 16px; line-height: 1.5; }
@@ -1332,7 +1312,7 @@ fieldset:disabled .choices { opacity: .6; }
 /* The chapters: a few rows of buttons above the text, or a list that stays beside it. */
 .jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
 .jump button { min-height: 40px; padding: 4px 13px; border: 0; border-radius: 10px; background: var(--mint); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
-.jump button:hover { background: #cfe5da; }
+@media (hover: hover) { .jump button:hover { background: #cfe5da; } }
 @container dialog (min-width: 740px) {
   .rules { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; }
   .jump { position: sticky; top: 0; align-self: start; flex-direction: column; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 8px; border-radius: var(--radius); background: var(--mint); }
@@ -1404,7 +1384,7 @@ fieldset:disabled .choices { opacity: .6; }
 @keyframes sc-drift { 30% { transform: translate(-7px, 9px); } 70% { transform: translate(6px, 20px); } }
 
 @media (forced-colors: active) {
-  .dialog:not(.full), .sheet { background: Canvas; }
+  .dialog:not(.full), .paper { background: Canvas; }
   .dialog:not(.full) { border: 2px solid; }
   .seg input:checked + span { outline: 2px solid Highlight; }
   .switch input { border: 1px solid; }
@@ -1415,6 +1395,211 @@ fieldset:disabled .choices { opacity: .6; }
   .step[aria-disabled]::before, .step.more[aria-disabled]::after { background: GrayText; }
   .result-banner::before, .result-banner::after { display: none; }
 }
+
+/* ---- 11. Sheets on small screens ---------------------------------------------------------------- */
+/* Every dialog is a sheet there, for thumbs. Upright it lies at the lower edge, as high as what is in it.
+ * On its side it stands at the right edge, over the full height. dialogs.js lets a finger push it
+ * away (--away), and says with data-above and data-below where there is more to scroll to. Its paper
+ * reaches to the edge of the screen, and only the padding (--pl, --pr) keeps clear of camera and corners. */
+@media (max-width: 999px), (max-height: 520px) {
+  .dialog {
+    --pl: max(16px, var(--safe-left)); --pr: max(16px, var(--safe-right));
+    position: fixed; inset: auto 0 var(--keyboard, 0px); margin: 0 auto;
+    width: min(100%, 640px); max-height: calc(100% - var(--above, 0px) - var(--keyboard, 0px) - var(--safe-top) - 12px);
+    border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(10, 30, 34, .35);
+    touch-action: none;                                   /* only the middle scrolls, and never the page */
+  }
+  .dialog.wide { width: min(100%, 740px); }
+  .dialog:focus-visible { box-shadow: 0 -8px 30px rgba(10, 30, 34, .35); }
+  .dialog::backdrop { background: rgba(16, 42, 48, .42); opacity: calc(1 - var(--away, 0)); touch-action: none; }
+  .dialog.leaving { display: flex; flex-direction: column; z-index: 60; pointer-events: none; }
+  :is(.dialog-head, .dialog-foot, .tabs, .steps, .choices, .swap) { -webkit-user-select: none; user-select: none; }
+
+  .dialog-head { gap: 10px; padding: 9px var(--pr) 9px var(--pl); }
+  .dialog-head h2 { font-size: 23px; }
+  .dialog-head .btn { box-shadow: inset 0 0 0 1.5px var(--line); }
+  .dialog-head > .icon { margin-right: 0; }
+  .dialog-head .card-art { width: 76px; height: 38px; }
+  .dialog-body { padding: 12px var(--pr) 16px var(--pl); touch-action: pan-y; }
+  .dialog-body:last-child { padding-bottom: calc(16px + var(--safe-bottom)); }
+  .dialog-foot { gap: 10px; padding: 10px var(--pr) calc(13px + var(--safe-bottom)) var(--pl); }
+  .dialog-foot .btn { flex: 1 1 auto; min-height: 48px; padding-inline: 10px; }
+  .dialog-foot :is(.deal-note, .progress) { flex: 1 1 100%; margin: 0; }
+  .dialog-foot:not(:has(.btn ~ .btn)) .progress { flex: 1 1 6em; }
+  .dialog .harbor { margin: -12px calc(-1 * var(--pr)) 12px calc(-1 * var(--pl)); }
+  .dialog[aria-busy="true"]::after { bottom: calc(14px + var(--safe-bottom)); }
+
+  /* The grabber, where there is something to grab. */
+  .dialog:has(.dialog-head [data-do="close"])::before {
+    content: ""; flex: none; width: 40px; height: 5px; margin: 8px auto -3px; border-radius: 9px; background: #c3b698;
+  }
+  /* More below, or above: the page fades out instead of ending with a line. */
+  .dialog[data-below] .dialog-body { -webkit-mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 2px)); mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 2px)); }
+  .dialog[data-above] .dialog-body { -webkit-mask: linear-gradient(transparent, #000 22px); mask: linear-gradient(transparent, #000 22px); }
+  .dialog[data-above][data-below] .dialog-body { -webkit-mask: linear-gradient(transparent, #000 22px calc(100% - 44px), transparent calc(100% - 2px)); mask: linear-gradient(transparent, #000 22px calc(100% - 44px), transparent calc(100% - 2px)); }
+  .dialog-foot { position: relative; }
+  .dialog[data-below] .dialog-foot::before {
+    content: ""; position: absolute; left: calc(50% - 14px); top: -22px; width: 28px; height: 28px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px var(--line), var(--shadow-sm);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M8.5 12l5.500 5.500 5.500-5.500' fill='none' stroke='%23244e55' stroke-width='2.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") #fffdf7;
+  }
+
+  /* Trading: one half at a time. */
+  .tabs { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; max-width: 300px; margin-left: auto; padding: 3px; border-radius: 14px; background: var(--mint); box-shadow: inset 0 1px 3px rgba(33, 60, 61, .2); }
+  .tabs button { min-height: 44px; padding: 0 8px; border: 0; border-radius: 11px; background: none; font-weight: 700; cursor: pointer; }
+  .tabs [aria-selected="true"] { background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep); color: #fff; box-shadow: var(--shadow-sm); }
+  .dialog-head:has(.tabs) h2 { flex: none; }
+  .half { padding: 0; gap: 8px; }
+  .half-hint { color: var(--ink-soft); font-size: 14px; }
+  .half:has(.answers) .half-hint { order: 1; }
+  .half .answers li { min-height: 52px; padding: 3px 0; }
+  .half .answers .seat { width: 36px; height: 36px; }
+  .dialog-body > .steps { margin-top: 8px; }
+  .dialog-body > .steps li { padding: 2px 0; }
+  .half .steps li { padding: 3px 0; }
+  .dialog-foot .deal-note { margin-bottom: -3px; }
+  .trading:has(.deals) { padding-inline: max(8px, var(--pl)) max(8px, var(--pr)); }
+
+  .switch input { margin-right: 0; }
+  .seg span { min-width: 44px; }
+
+  .swap { gap: 8px; }
+  .swap > .icon { width: 24px; height: 24px; }
+  .swap > .tray { padding: 9px 10px 4px; }
+  .bundle { gap: 10px 8px; }
+  .bundle .res-card { --res-h: 52px; --res-pic: 27px; --res-num: 22px; width: 60px; column-gap: 3px; }
+  .hands { margin: 10px 0 8px; }
+  .hands tbody :is(th, td) { height: 36px; }
+  .hands thead td { width: 18%; }
+  .hands tbody th { padding-inline: 0; font-size: 13px; letter-spacing: -.02em; }
+  .hands .changed { font-size: 16px; letter-spacing: -.02em; }
+  .hands td small { font-size: 13px; }
+  /* A ring that runs down needs no words beside it. A screen reader still has its sentence. */
+  .dialog-foot .clock { flex: none; }
+  .dialog-foot .clock [aria-hidden]:not(b) { display: none; }
+
+  /* The chapters of the rules, in one line to push sideways. */
+  .dialog > .jump {
+    flex: none; flex-wrap: nowrap; margin: 0; padding: 7px var(--pr) 7px var(--pl); overflow: auto hidden; position: relative;
+    border-bottom: 1px solid var(--line); overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none;
+    -webkit-mask: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+  }
+  .dialog > .jump::-webkit-scrollbar { display: none; }
+  .dialog > .jump button { flex: none; min-height: 44px; white-space: nowrap; }
+  .dialog > .jump button:last-child { margin-right: 24px; }
+  .jump [aria-current] { background: var(--deep); color: #fff; }
+  .rules { display: block; }
+
+  /* The menu and the result take the whole window. */
+  .dialog:is(.full, .result) { inset: 0; width: 100%; height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
+  .dialog.full { touch-action: pan-y; }
+  .result .dialog-body { padding: 0; }
+  .result .dialog-foot { padding: 10px max(16px, var(--safe-right)) calc(13px + var(--safe-bottom)) max(16px, var(--safe-left)); }
+  .result-head, .result-tables { padding-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right)); }
+  .result-banner { height: calc(clamp(120px, 24vh, 240px) + var(--safe-top)); }
+
+  .menu {
+    padding: calc(clamp(18px, 5vh, 56px) + var(--safe-top)) max(16px, var(--safe-right)) calc(clamp(14px, 4vh, 40px) + var(--safe-bottom)) max(16px, var(--safe-left));
+  }
+
+  /* The keyboard is open: what is typed comes first, with the button that sends it. */
+  .typing { --safe-bottom: 0px; }
+  .typing .harbor, .typing .door p:not(.room-error), .typing .dialog-foot:not(:has([type="submit"])), .typing .dialog-foot .progress { display: none; }
+  .typing .dialog-foot { padding-block: 7px; }
+  .cramped .dialog-head, .cramped .dialog::before { display: none; }
+}
+@media (max-width: 340px) {
+  .dialog { --pl: 12px; --pr: 12px; }
+  .half .steps li, .half .step-heads { gap: 6px; }
+  .half .stepper, .half .step-heads b { width: 112px; }
+}
+/* On its side. */
+@media (max-width: 999px) and (orientation: landscape), (max-height: 520px) and (orientation: landscape) {
+  .dialog {
+    --side: 430px; --pl: 18px;
+    inset: var(--above, 0px) 0 var(--keyboard, 0px) auto; margin: 0; height: auto; max-height: none;
+    width: min(100%, calc(var(--side) + var(--safe-right))); border-radius: 22px 0 0 22px; box-shadow: -8px 0 30px rgba(10, 30, 34, .35);
+  }
+  .dialog:focus-visible { box-shadow: -8px 0 30px rgba(10, 30, 34, .35); }
+  .dialog.small { --side: 370px; }
+  .dialog.wide { --side: 480px; width: min(100%, calc(var(--side) + var(--safe-right))); }
+  .dialog:is(.book, .room, .result) { --pl: max(18px, var(--safe-left)); width: 100%; border-radius: 0; }
+  .dialog-head { padding-block: calc(5px + var(--safe-top)) 5px; }
+  .dialog-head h2 { font-size: 21px; }
+  .dialog-head > .icon { width: 38px; height: 38px; }
+  .dialog-body { flex: 1 1 0; padding-block: 9px 12px; }
+  .dialog-foot { padding-block: 7px calc(9px + var(--safe-bottom)); }
+  .dialog-foot .btn { flex: 0 1 auto; min-height: 44px; padding-inline: 16px; }
+  .dialog-foot :is(.deal-note, .progress) { flex: 1 1 9em; }
+  .dialog-foot .clock { margin-right: auto; }
+  .dialog-foot .clock [aria-hidden]:not(b) { display: inline; }
+  .dialog-foot .deal-note { margin: 0; font-size: 13px; line-height: 1.25; }
+  .half-hint { order: 1; }
+  .half .steps li { padding: 1px 0; }
+  .half .sides { gap: 6px; }
+  .half .choices { margin-top: 5px; }
+  .half .choice { --res-h: 52px; }
+  .half .choice .res-card { --res-h: 52px; }
+  .half .choice small { margin-top: 4px; }
+  /* One resource beside the other, so that all five are in view. */
+  .dialog:has(.dialog-body > .steps) { --side: 490px; }
+  .dialog-body > .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+  .dialog-body > .steps li { gap: 6px; }
+  .dialog-body > .steps li:nth-child(2) { border-top: 0; }
+  .dialog-body > .steps .res-pic { --res-pic: 26px; margin: 0 2px; }
+  .dialog-body > .steps .stepper { width: 110px; }
+  .dialog-body > .steps :is(.strip, .opt) { display: none; }
+  .dialog:has(.dialog-head [data-do="close"])::before { position: absolute; top: 50%; left: 6px; width: 5px; height: 40px; margin: -20px 0 0; }
+  .result-banner { height: clamp(72px, 23vh, 160px); }
+  .book .dialog-foot { display: none; }                   /* the close button above is enough, and the text needs the room */
+  .book .dialog-body { padding-bottom: calc(16px + var(--safe-bottom)); }
+  /* The ways into a game lie side by side. */
+  .menu-ways { display: grid; grid: auto / auto-flow minmax(0, 250px); gap: 12px; width: 100%; justify-content: center; }
+  .menu-ways .btn { min-width: 0; min-height: 64px; gap: 10px; padding: 8px 12px 10px; font-size: 18px; }
+  .menu-ways .icon { width: 26px; height: 26px; }
+  .menu-ways small { font-size: 13px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .menu { padding-top: 12px; }
+  .menu h1 { font-size: 46px; }
+  .menu p { max-width: none; margin-top: 8px; font-size: 15px; }
+  .menu-more { margin-top: 10px; }
+}
+/* The low ones, such as any iPhone on its side in Safari. The plaques beside the sheet show the number of
+ * cards as well. */
+@media (max-height: 400px) and (orientation: landscape) {
+  .dialog-head { padding-block: 3px; }
+  .dialog-foot { padding-block: 3px calc(6px + var(--safe-bottom)); }
+  .trading { padding-block: 2px; }
+  .half { gap: 2px; }
+  .half:has(.step-heads) .half-hint { display: none; }
+  .half .step-heads { margin: 0; line-height: 16px; }
+  .half .step-heads b { line-height: 16px; }
+  .half .steps li { padding: 0; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .half .step { height: 40px; }
+  .half .steps .res-pic { --res-pic: 30px; }
+  .company { margin-top: 2px; }
+  .dialog-body > .steps { margin-top: 4px; }
+  .dialog-body > .steps li { padding: 1px 0; }
+  .swap > .tray { padding-block: 5px 0; }
+  .hands { margin: 4px 0; }
+  .hands thead .icon { display: none; }
+  .hands :is(th, td) { padding-block: 2px; }
+  .hands tbody :is(th, td) { height: 30px; }
+  .victims { gap: 8px; margin-top: 8px; }
+  .victims .btn { min-height: 60px; }
+}
+@media (max-width: 999px) and (prefers-reduced-motion: no-preference), (max-height: 520px) and (prefers-reduced-motion: no-preference) {
+  .dialog[open]:not(.full, .result) { animation: sheet-up .24s cubic-bezier(.2, .8, .3, 1); }
+  .dialog::backdrop { animation: fade-in .2s; }
+}
+@media (max-width: 999px) and (orientation: landscape) and (prefers-reduced-motion: no-preference), (max-height: 520px) and (orientation: landscape) and (prefers-reduced-motion: no-preference) {
+  .dialog[open]:not(.full, .result) { animation-name: sheet-in; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-in { from { transform: translateX(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
 
 
 /* ============================================================================================

@@ -12,8 +12,12 @@
  * top of it. A `must` dialog has no way out but an answer. lobby.js adds the dialog for online
  * rooms with add(), and uses the same parts.
  *
+ * On a small screen styles.css makes a sheet of each: at the lower edge of a phone held upright, at
+ * the right edge of one on its side. What has a close button in its head can be swiped away as well.
+ *
  * 1 words and markup   2 choosing cards   3 trading   4 what the game asks   5 menu, settings and
  * questions   6 rules   7 result   8 the list   9 commands   10 opening, closing, updating
+ * 11 sheets: swiping, the keyboard of a phone, more to scroll to   12 setting up
  */
 (function (IT) {
   'use strict';
@@ -22,6 +26,12 @@
   const RESULT_DELAY = 900;             // milliseconds, so that the winning move is seen first
   const OFFER_SECONDS = ((IT.Room.times || {}).offer || 30000) / 1000;      // online, an offer waits this long
   const PATIENCE = 8000;                // milliseconds a guest waits for the host to confirm a move
+
+  /* The same questions as in styles.css: is a dialog a sheet, where does it lie, and is there only
+   * room for half of the trading at a time? */
+  const small = matchMedia('(max-width: 999px), (max-height: 520px)'), upright = matchMedia('(orientation: portrait)');
+  const narrow = matchMedia('(max-width: 599px), (max-width: 999px) and (orientation: landscape), (max-height: 520px)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   let game = null, state = null, root = null;
   const shown = [];                     // open dialogs, the topmost last: { name, box, opener, draft, busy }
@@ -119,17 +129,19 @@
 
   const myOffer = () => (state.proposal && mine(state.proposal.from) ? state.proposal : null);
 
-  const part = (id, picture, name, hint, ...inside) => `
+  /* The market and the rivals are two halves: { id, picture, name, hint, and then main, note and go },
+   * the last one being the button. Side by side each is a tray with all of it. */
+  const tray = ({ id, picture, name, hint, main, note, go }) => `
     <section class="tray deal" aria-labelledby="${id}-title">
       <header class="deal-head"><span class="deal-art">${picture}</span>
-        <div><h3 id="${id}-title">${name}</h3><p>${hint}</p></div></header>${inside.join('')}
+        <div><h3 id="${id}-title">${name}</h3><p>${hint}</p></div></header>${main}${note}${go}
     </section>`;
 
+  const payable = () => RES.filter(r => me().hand[r] >= S.marketRate(state, game.seat));
   function market() {
-    const { hand } = me(), rate = S.marketRate(state, game.seat), { pick } = draft, locked = !!myOffer();
-    const payable = RES.filter(r => hand[r] >= rate);
+    const { hand } = me(), rate = S.marketRate(state, game.seat), { pick } = draft, locked = !!myOffer(), can = payable();
     // Forget a choice that no longer works. Where there is only one, it needs no choosing.
-    if (!payable.includes(pick.give)) pick.give = payable.length === 1 ? payable[0] : null;
+    if (!can.includes(pick.give)) pick.give = can.length === 1 ? can[0] : null;
     if (pick.take === pick.give || !state.supply[pick.take]) pick.take = null;
 
     /* Five cards to choose one from, as radio buttons, or none of them while `idle`. `about`
@@ -146,19 +158,21 @@
       const open = hand[r] >= rate;
       return [`Give ${low(r)}, you hold ${hand[r]}`, open ? rate + ' for 1' : 'Needs ' + rate, open, hand[r]];
     });
-    const take = choices('take', 'You take', locked || !payable.length, r => {
+    const take = choices('take', 'You take', locked || !can.length, r => {
       const small = !state.supply[r] ? 'None left' : r === pick.give ? 'Giving' : '';
       return ['Take ' + low(r), small, !small];
     });
     const next = locked ? 'Settle your offer to the rivals first.'
-      : !payable.length ? `You need ${rate} cards of one kind to trade here.`
+      : !can.length ? `You need ${rate} cards of one kind to trade here.`
         : state.tradedThisTurn.market ? 'You already have this turn’s trade link from the market.'
           : 'Your first market trade this turn earns a trade link.';
     const ready = pick.give && pick.take;
-    return part('market', card('marketday'), 'Market', `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : ''}`,
-      `<div class="sides">${give}${take}</div>`, line('deal-note', next, 'market'),
-      button('market', ready ? `Trade ${rate} ${low(pick.give)} for 1 ${low(pick.take)}`
-        : pick.give ? 'Choose what to take' : 'Choose what to give', 'deep2', off(!ready || locked)));
+    return {
+      id: 'market', picture: card('marketday'), name: 'Market', hint: `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : ''}`,
+      main: `<div class="sides">${give}${take}</div>`, note: line('deal-note', next, 'market'),
+      go: button('market', ready ? `Trade ${rate} ${low(pick.give)} for 1 ${low(pick.take)}`
+        : pick.give ? 'Choose what to take' : 'Choose what to give', 'deep2', off(!ready || locked))
+    };
   }
 
   /* Put an offer together. Nobody can hand over more cards than the fullest hand holds. */
@@ -171,11 +185,12 @@
         : !given && !asked ? 'Put at least one card on each side.'
           : !asked ? 'Now add what you want for it.'
             : !given ? 'Now add what you give for it.' : 'A first trade with a rival this turn earns you both a link.';
-    return `<div class="step-heads" aria-hidden="true"><b>You give</b><b>You want</b></div>` +
-      rows(r => ['have ' + hand[r],
+    return {
+      main: `<div class="step-heads" aria-hidden="true"><b>You give</b><b>You want</b></div>` + rows(r => ['have ' + hand[r],
         stepper('give.' + r, title(r) + ' you give', give[r], get[r] ? 0 : hand[r]),
-        stepper('get.' + r, title(r) + ' you want', get[r], give[r] ? 0 : get[r] + most - asked)]) +
-      line('deal-note', next, 'rivals') + button('ask', many ? 'Ask rivals' : 'Ask ' + first, 'jungle', off(!given || !asked));
+        stepper('get.' + r, title(r) + ' you want', get[r], give[r] ? 0 : get[r] + most - asked)]),
+      note: line('deal-note', next, 'rivals'), go: button('ask', many ? 'Ask rivals' : 'Ask ' + first, 'jungle', off(!given || !asked))
+    };
   }
 
   /* The offer is on the table, and the answers come in one by one. */
@@ -188,24 +203,39 @@
         : waiting.length ? `${names(yes)} agreed. Trade now, or wait for ${names(waiting)}.` : 'Choose who to trade with.';
     const answer = id => (replies[id] === undefined ? '<span class="answer">Thinking it over</span>'
       : replies[id] ? button('with:' + id, 'Trade with ' + nameOf(id), 'jungle') : '<span class="answer no">No, thanks</span>');
-    return `<h4 class="sr-only" tabindex="-1" data-home>Your offer</h4>
+    return {
+      main: `<h4 class="sr-only" tabindex="-1" data-home>Your offer</h4>
       <div class="swap"><div><b>You give</b>${cards(give)}</div>${svg('trade')}<div><b>You want</b>${cards(get)}</div></div>
       <ul class="answers">${to.map(id => `<li>${crest(id)}<b>${nameOf(id)}</b>${answer(id)}</li>`).join('')}</ul>` +
-      (waiting.length ? clock('to answer. After that it counts as no.') : '') +
-      line('deal-note', next, 'rivals') + button('back', open ? 'Take back offer' : 'Change the offer', open ? 'quiet' : 'jungle');
+        (waiting.length ? clock('to answer. After that it counts as no.') : ''),
+      note: line('deal-note', next, 'rivals'), go: button('back', open ? 'Take back offer' : 'Change the offer', open ? 'quiet' : 'jungle')
+    };
   }
 
   function trade() {
     const { links } = me(), { player, links: best } = state.network, many = rivals().length > 1;
     const hands = rivals().map(p => (many ? nameOf(p.id) + ' ' : '') + plural(S.handSize(p), 'card')).join(', ');
     const holder = player === null ? '' : mine(player) ? ' They are yours now.' : ` ${nameOf(player)} has them, with ${best}.`;
+    const network = `<p class="links-line">${svg('link')}<span><b>${plural(links, 'trade link')}.</b> With ${IT.LINKS_FOR_RATE} or more,
+          the market rate is ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>`;
+    const halves = [market(), {
+      id: 'rivals', picture: rivals().map(p => crest(p.id)).join(''), name: many ? 'Rivals' : nameOf(rivals()[0].id), hint: hands,
+      ...(myOffer() ? answers() : composer())
+    }];
+    if (narrow.matches) return tabs(halves, network);
     return head('trade', 'Trade') + `
-      <div class="dialog-body trading">
-        <div class="deals">${market()}${part('rivals', rivals().map(p => crest(p.id)).join(''),
-          many ? 'Rivals' : nameOf(rivals()[0].id), hands, myOffer() ? answers() : composer())}</div>
-        <p class="links-line">${svg('link')}<span><b>${plural(links, 'trade link')}.</b> With ${IT.LINKS_FOR_RATE} or more,
-          the market rate is ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>
-      </div>` + foot(button('close', 'Done'));
+      <div class="dialog-body trading"><div class="deals">${halves.map(tray).join('')}</div>${network}</div>` + foot(button('close', 'Done'));
+  }
+
+  /* On a phone one half is open at a time, with its button always in reach. The other keeps its draft. */
+  function tabs(halves, network) {
+    const { id, hint, main, note, go } = halves.find(half => half.id === draft.side);
+    const tab = half => `<button type="button" role="tab" id="tab-${half.id}" data-do="side:${half.id}" aria-controls="half" ${
+      half.id === id ? 'aria-selected="true"' : 'aria-selected="false" tabindex="-1"'}>${half.id === 'market' ? 'Market' : rivals().length > 1 ? 'Rivals' : 'Rival'}</button>`;
+    return `<div class="dialog-head"><h2 id="trade-title">Trade</h2><div class="tabs" role="tablist" aria-labelledby="trade-title">${halves.map(tab).join('')}</div>
+        ${button('close', svg('close'), 'quiet', ' aria-label="Close"')}</div>
+      <div class="dialog-body trading"><section class="deal half" id="half" role="tabpanel" aria-labelledby="tab-${id}"><p class="half-hint">${hint}</p>${main}</section>${id === 'market' ? network : ''}</div>` +
+      foot(note, go);
   }
 
   /* ---- 4. What the game asks --------------------------------------------------------------------- */
@@ -246,7 +276,7 @@
     const { hand } = me(), { supply } = state, ready = sum(draft.cards) === 2;
     return head('surge', card('surge') + IT.CARDS.surge.name) +
       body('<p id="surge-text">Take any two cards from the supply. Two of the same kind are fine.</p>',
-        chooser(2, (r, n) => [supply[r] ? hand[r] + ' in hand' : 'None left in the supply', supply[r], hand[r], 0, n])) +
+        chooser(2, (r, n) => [supply[r] ? hand[r] + ' in hand' : 'None left<span class="opt"> in the supply</span>', supply[r], hand[r], 0, n])) +
       foot(chosen(2), button('close', 'Cancel', 'quiet'),
         button('surge', ready ? 'Take ' + some(draft.cards) : 'Take 2 cards', 'jungle', off(!ready)));
   }
@@ -437,9 +467,10 @@
       ['P', 'Pause or resume (online, only the host)'], ['Esc', 'Cancel building, or close what is open']].map(([key, does]) => [`<kbd>${key}</kbd>`, does]))]
   ];
 
-  const rules = () => head('rules', 'Rules') + `
-    <div class="dialog-body" tabindex="0" autofocus><div class="rules">
-      <nav class="jump" aria-label="Chapters">${RULES.map(([id, name]) => `<button type="button" data-do="jump:${id}">${name}</button>`).join('')}</nav>
+  /* The chapters stand beside the text, or in a bar above it that stays when the text scrolls. */
+  const chapters = () => `<nav class="jump" aria-label="Chapters">${RULES.map(([id, name]) => `<button type="button" data-do="jump:${id}">${name}</button>`).join('')}</nav>`;
+  const rules = () => head('rules', 'Rules') + (small.matches ? chapters() : '') + `
+    <div class="dialog-body" tabindex="0" autofocus><div class="rules">${small.matches ? '' : chapters()}
       <div>${RULES.map(([id, name, html]) => `<section><h3 id="rules-${id}" tabindex="-1">${name}</h3>${html}</section>`).join('')}</div>
     </div></div>` + foot(button('close', 'Close'));
 
@@ -490,7 +521,7 @@
         <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}</div>
           <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
           <p id="result-text">${howTheyWon(winner)}</p></div>
-        <div class="result-tables"><div class="sheet">${scores}</div><div class="sheet">${stats}</div></div></div>` +
+        <div class="result-tables"><div class="paper">${scores}</div><div class="paper">${stats}</div></div></div>` +
       foot(...next, button('close', 'View Board', 'quiet'));
   }
 
@@ -506,7 +537,8 @@
    * again: runs when it should open and is open already. */
   const DIALOGS = {
     trade: {
-      html: trade, look: 'wide', live: true, draft: () => ({ pick: {}, give: offered('give'), get: offered('get') }),
+      html: trade, look: 'wide', live: true, 
+      draft: () => ({ pick: {}, give: offered('give'), get: offered('get'), side: !myOffer() && payable().length ? 'market' : 'rivals' }),
       fits: () => state.phase === 'main' && mine(state.current) && (!state.proposal || !!myOffer()),
       closed: () => { if (myOffer()) game.act({ type: 'cancelTrade', player: game.seat }); },
       change({ name, value }) { draft.pick[name] = value; draft.news = null; paint(top()); }
@@ -602,6 +634,7 @@
       chapter.focus({ preventScroll: true });
     },
 
+    side(id) { draft.side = id; paint(top()); middle(top().box).scrollTop = 0; mark(top()); },
     step(by, target) { const num = target.parentNode.querySelector('.step-num'); setNumber(num, +num.textContent + +by); },
     discard: () => act({ type: 'discard', cards: { ...draft.cards } }),
     surge: () => act({ type: 'playCard', card: 'surge', take: RES.flatMap(r => Array(draft.cards[r]).fill(r)) }),
@@ -640,7 +673,7 @@
   function onClick(e) {
     const { name, box } = top(), target = e.target.closest('[data-do]');
     // The backdrop belongs to the dialog element itself. Dragging text out there is not a click.
-    if (e.target === box && pressed === box && DIALOGS[name].info) return dismiss();
+    if (e.target === box && pressed === box && !within(box, e) && (DIALOGS[name].info || (small.matches && loose(box)))) return dismiss();
     if (!target) return;
     // Enter in a text field clicks this button too. Nothing is ever sent, and a frame around the page might not allow it.
     if (target.type === 'submit') e.preventDefault();
@@ -668,6 +701,12 @@
     if (e.key === 'Escape' && DIALOGS[top().name].must) e.preventDefault();
     if (e.key === 'Enter' && e.repeat) return e.preventDefault();      // one press, one click
     const num = e.target.closest('.step-num'), by = KEY_STEPS[e.key];
+    if (by && e.target.matches('[role="tab"]')) {
+      const other = e.target.parentNode.querySelector('[aria-selected="false"]');
+      e.preventDefault();
+      COMMANDS.side(other.dataset.do.split(':')[1]);
+      return other.focus();
+    }
     if (!num || e.ctrlKey || e.metaKey || e.altKey || !(by || /^\d$/.test(e.key))) return;
     e.preventDefault();
     setNumber(num, by ? +num.textContent + by : +e.key);
@@ -699,19 +738,25 @@
     box.innerHTML = d.html();
     box.setAttribute('aria-labelledby', name + '-title');
     if (box.querySelector(`#${name}-text`)) box.setAttribute('aria-describedby', name + '-text');
+    // A browser decides before a touch begins if it has to wait for the page, and onDrag() comes too late to ask
+    // for that. It has to be here: a dialog lies above the page, so a listener on `root` does not count.
+    box.addEventListener('touchmove', () => {}, { passive: false });
+    for (const old of root.querySelectorAll('.leaving')) old.remove();      // two of a kind would share their ids
     root.append(box);
     shown.push({ name, box, draft, opener: opener && opener.dataset.do });
     box.showModal();
+    mark(top());
     hold();
   }
 
-  function drop(entry) {
+  /* `from`: how far a finger has pushed the sheet already. */
+  function drop(entry, from = 0) {
     const { closed } = DIALOGS[entry.name];
     rest(entry);
     shown.splice(shown.indexOf(entry), 1);
     draft = shown.length ? top().draft : {};
     entry.box.close();                  // the browser gives the focus back, if its owner still exists
-    entry.box.remove();
+    slideOut(entry.box, from);
     if (!shown.length && document.activeElement === document.body) refocus(entry.opener);
     if (closed) closed();
     hold();
@@ -728,10 +773,10 @@
   }
 
   /* The player closes a dialog. Something the game wants to ask may have been waiting for that. */
-  function dismiss() {
+  function dismiss(from) {
     const { name } = top();
     if (!DIALOGS[name].must) {
-      drop(top());
+      drop(top(), from);
       if (DIALOGS[name].dismissed) DIALOGS[name].dismissed();
     }
     sync(state);
@@ -757,11 +802,12 @@
     });
   }
 
-  function paint(entry) {
+  /* `anyway`: the window has turned or changed, and with it what a dialog looks like. */
+  function paint(entry, anyway) {
     if (!entry) return;
     const { name, box } = entry;
     box.setAttribute('aria-busy', !!entry.busy);
-    if (!DIALOGS[name].live) return;
+    if (!DIALOGS[name].live && !anyway) return;
     const had = document.activeElement, inside = box.contains(had), fresh = document.createElement('div');
     // In a list, what has the focus may have moved to another row by then.
     const moved = inside && had.closest('li') && (had.id ? `[id="${had.id}"]` : `[data-do="${had.dataset.do}"]`);
@@ -769,6 +815,7 @@
     fresh.innerHTML = DIALOGS[name].html();
     draft = top().draft;
     morph(box, fresh);
+    mark(entry);
     if (!inside || box.contains(document.activeElement)) return;
     [moved, '[data-home]', '.step-num[tabindex]', 'h2', '.btn'].map(home => home && box.querySelector(home)).find(Boolean).focus();
   }
@@ -813,6 +860,150 @@
     }
   }
 
+  /* ---- 11. Sheets on small screens -------------------------------------------------------------------------------------- */
+
+  const middle = box => box.querySelector('.dialog-body') || box;
+  const loose = box => !!box.querySelector('.dialog-head [data-do="close"]');
+  function within(box, { clientX: x, clientY: y }) {
+    const { left, right, top, bottom } = box.getBoundingClientRect();
+    return x >= left && x < right && y >= top && y < bottom;
+  }
+
+  const SLOP = 6;                    // so many pixels tell a swipe from a tap, and its direction
+  const FAR = .4, FAST = .45;           // part of the sheet, and pixels per millisecond
+  let swipe = null;                     // the finger on a sheet: { entry, held, by, trail, ... }
+  let swiped = -Infinity;               // when a swipe ended. A click right after it is none
+
+  const shift = (by, across) => (by ? `translate${across ? 'X' : 'Y'}(${by}${typeof by === 'number' ? 'px' : ''})` : 'none');
+  function slide(box, from, to, across, time) {
+    return box.animate([{ transform: shift(from, across) }, { transform: shift(to, across) }], { duration: time, easing: 'cubic-bezier(.25, .8, .35, 1)' });
+  }
+
+  /* A closed sheet slides out of sight. It is only a picture by then, and nothing waits for it. */
+  function slideOut(box, from) {
+    if (!small.matches || calm.matches || box.matches('.full, .result')) return box.remove();
+    box.classList.add('leaving');
+    box.inert = true;
+    box.style.transform = '';
+    slide(box, from, '100%', !upright.matches, 170).onfinish = () => box.remove();
+  }
+
+  /* What can scroll, from the finger up to the dialog. */
+  function scrollers(node, box) {
+    const found = [];
+    for (; node && node !== box.parentNode; node = node.parentElement) {
+      if (node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth) continue;
+      if (/auto|scroll/.test(getComputedStyle(node).overflow)) found.push(node);
+    }
+    return found;
+  }
+
+  /* Touch events rather than pointer events, because only they can keep the browser from scrolling.
+   * They stay with the element they began on, even when a repaint takes it off the page. */
+  function onTouch(e) {
+    const entry = top(), { target } = e;
+    if (swipe) return letGo();          // a second finger
+    if (!entry || !small.matches || e.touches.length > 1) return;
+    const { box } = entry, [{ clientX: x, clientY: y }] = e.touches, across = !upright.matches, over = scrollers(target, box);
+    const own = target.matches('input:not([type="radio"], [type="checkbox"])');           // it has its own use for a finger
+    const onSheet = target !== box || within(box, { clientX: x, clientY: y });
+    const ready = onSheet && !own && loose(box) && !target.closest('.dialog-foot') && over.every(node => (across ? node.scrollLeft : node.scrollTop) <= 0);
+    swipe = { entry, target, across, x, y, by: 0, held: false, trail: [], ready, fixed: !over.length && !own };
+    target.addEventListener('touchmove', onDrag, { passive: false });
+    target.addEventListener('touchend', onLift);
+    target.addEventListener('touchcancel', letGo);
+  }
+
+  function onDrag(e) {
+    const { entry, across, x, y, ready, held, fixed, trail } = swipe, [{ clientX, clientY }] = e.touches;
+    const [along, aside] = across ? [clientX - x, clientY - y] : [clientY - y, clientX - x];
+    if (!held) {
+      if (fixed && e.cancelable) e.preventDefault();                  // nothing to scroll here, so the page must not either
+      if (!ready || Math.hypot(along, aside) < SLOP) return;
+      if (!e.cancelable || along <= Math.abs(aside) || top() !== entry) { swipe.ready = false; return; }
+      for (const a of entry.box.getAnimations()) a.finish();          // it may still be on its way in
+      Object.assign(swipe, { held: true, start: along });
+    }
+    e.preventDefault();
+    swipe.by = Math.max(0, along - swipe.start);
+    trail.push({ by: swipe.by, time: e.timeStamp });
+    entry.box.style.transform = shift(swipe.by, across);
+    entry.box.style.setProperty('--away', swipe.by / (across ? entry.box.offsetWidth : entry.box.offsetHeight));
+  }
+
+  function onLift(e) {
+    const { entry, across, by, held, trail } = swipe;
+    if (!held) return letGo();
+    e.preventDefault();                 // no click
+    swiped = e.timeStamp;
+    const first = trail.find(({ time }) => e.timeStamp - time < 100), speed = first ? (by - first.by) / Math.max(16, e.timeStamp - first.time) : 0;
+    const far = by > FAR * (across ? entry.box.offsetWidth : entry.box.offsetHeight);
+    if (top() !== entry || !(far ? speed > -FAST : speed > FAST && by > 30)) return letGo();
+    release();
+    dismiss(by);
+  }
+
+  /* The finger has left, or something has come in between: back into place. */
+  function letGo() {
+    const { entry: { box }, across, by, held } = swipe;
+    release();
+    if (!held) return;
+    box.style.transform = '';
+    box.style.removeProperty('--away');
+    if (by && box.open && !calm.matches) slide(box, by, 0, across, 200);
+  }
+  function release() {
+    const { target } = swipe;
+    target.removeEventListener('touchmove', onDrag);
+    target.removeEventListener('touchend', onLift);
+    target.removeEventListener('touchcancel', letGo);
+    swipe = null;
+  }
+
+  const EDGE = 14;                      // less than that is only the margin below the last line
+  /* Say where there is more to scroll to, and in the rules which chapter it is. */
+  function mark({ name, box }) {
+    const { scrollTop, scrollHeight, clientHeight } = middle(box);
+    box.toggleAttribute('data-above', scrollTop > 2);
+    box.toggleAttribute('data-below', scrollHeight - clientHeight - scrollTop > EDGE);
+    const bar = name === 'rules' && box.querySelector('.dialog > .jump');
+    if (!bar) return;
+    const line = middle(box).getBoundingClientRect().top + 60, ended = !box.hasAttribute('data-below');
+    const read = [...box.querySelectorAll('.rules h3')].filter(h => ended || h.getBoundingClientRect().top < line).pop();
+    for (const b of bar.children) {
+      const here = !!read && b.dataset.do === 'jump:' + read.id.slice(6);
+      if (here === b.hasAttribute('aria-current')) continue;
+      if (!here) { b.removeAttribute('aria-current'); continue; }
+      b.setAttribute('aria-current', 'true');
+      bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2;
+    }
+  }
+
+  /* The keyboard of a phone lies on top of the page without making it smaller. Then the sheet moves up
+   * (--keyboard), stays below the part that has slid out at the top (--above), and keeps the field in view. */
+  function makeRoom() {
+    const { height, offsetTop, scale } = visualViewport, open = scale < 1.05 && innerHeight - height > 100;
+    root.style.setProperty('--keyboard', (open ? Math.max(0, Math.round(innerHeight - height - offsetTop)) : 0) + 'px');
+    root.style.setProperty('--above', (open ? Math.round(offsetTop) : 0) + 'px');
+    root.classList.toggle('typing', open);
+    root.classList.toggle('cramped', open && height < 260);
+    if (!shown.length) return;
+    if (open) reveal(document.activeElement);
+    mark(top());
+  }
+  /* The field, with its label and the button that belongs to it if they fit. */
+  function reveal(field) {
+    const box = middle(top().box), view = box.getBoundingClientRect();
+    if (!field || !box.contains(field) || !field.matches('input')) return;
+    for (const node of [field.closest('section, .room-field') || field, field]) {
+      const { top, bottom } = node.getBoundingClientRect();
+      if (bottom > view.bottom - 8) box.scrollTop += bottom - view.bottom + 8;
+      else if (top < view.top + 8) box.scrollTop -= view.top + 8 - top;
+    }
+  }
+
+  /* ---- 12. Setting up ----------------------------------------------------------------------------------------------------- */
+
   function init(controller) {
     game = controller;
     root = document.createElement('div');
@@ -820,6 +1011,16 @@
     addEventListener('keydown', () => { byKey = true; }, true);
     addEventListener('pointerdown', () => { byKey = false; }, true);
     root.addEventListener('pointerdown', e => { pressed = e.target; }, true);
+    root.addEventListener('touchstart', onTouch, { passive: true });
+    // The end of a swipe is neither a tap for a tooltip nor a click.
+    root.addEventListener('pointerup', e => { if (swipe && swipe.held) e.stopPropagation(); }, true);
+    root.addEventListener('click', e => { if (Math.abs(e.timeStamp - swiped) < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
+    root.addEventListener('scroll', () => { if (shown.length) mark(top()); }, true);
+    root.addEventListener('focusin', () => { if (root.classList.contains('typing')) reveal(document.activeElement); });
+    addEventListener('resize', () => { if (swipe) letGo(); shown.forEach(mark); });
+    for (const query of [small, narrow]) query.addEventListener('change', () => shown.forEach(entry => paint(entry, true)));
+    visualViewport.addEventListener('resize', makeRoom);
+    visualViewport.addEventListener('scroll', makeRoom);
     root.addEventListener('click', onClick);
     root.addEventListener('change', onControl);
     root.addEventListener('input', onControl);

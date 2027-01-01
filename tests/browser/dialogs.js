@@ -546,3 +546,321 @@ test('settings that belong to the host', {}, async g => {
   await g.pick('sound');
   assert.ok((await open()).includes('volume'));
 });
+
+/* ---- Sheets on small screens ------------------------------------------------------------------------------------ */
+
+const UPRIGHT = [[320, 568], [375, 553], [375, 667], [390, 664], [390, 844], [430, 932], [768, 1024]];
+const ASIDE = [[568, 320], [667, 331], [667, 375], [844, 390], [932, 430]];
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const SAFE = { upright: { top: 59, right: 0, bottom: 34, left: 0 }, aside: { top: 0, right: 59, bottom: 21, left: 59 } };
+
+/* Turn or change the phone. It keeps some of its edges for itself, as an iPhone does, but not one this small. */
+async function turn(g, [width, height]) {
+  const insets = Math.min(width, height) < 390 || width === 768 ? { top: 0, right: 0, bottom: 0, left: 0 } : SAFE[width < height ? 'upright' : 'aside'];
+  g.wire = g.wire || await g.page.context().newCDPSession(g.page);
+  await g.page.setViewportSize({ width, height });
+  await g.wire.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await g.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return insets;
+}
+
+/* Runs in the page. What is wrong with the dialog on top, for an eye and for a thumb? */
+function inspect(safe) {
+  const box = all('dialog', document).pop(), body = box.querySelector('.dialog-body') || box, wrong = [], at = node => node.getBoundingClientRect();
+  const say = (what, node) => wrong.push(`${what}: ${node.className || node.localName} "${words(node).slice(0, 24)}"`);
+  const upright = innerWidth < innerHeight, sheet = at(box), full = box.matches('.full, .result');
+  if (sheet.left < 0 || sheet.right > innerWidth || sheet.top < safe.top && !full && upright || sheet.bottom > innerHeight) say('leaves the window', box);
+  if (Math.abs(sheet.bottom - innerHeight) > 1 || (!upright && Math.abs(sheet.right - innerWidth) > 1)) say('floats', box);
+  if (body.scrollWidth > body.clientWidth) say('scrolls sideways', body);
+  const shows = node => node.checkVisibility() && !node.closest('.sr-only, .harbor, svg, .leaving, [role="alert"]:empty') && getComputedStyle(node).clipPath !== 'inset(50%)';
+  for (const node of all('h1, h2, h3, h4, p, b, small, button, li, th, td, label, legend, input, dd, dt', box).filter(shows)) {
+    if (node.closest('.jump') && !node.matches('.jump')) continue;      // these are there to be pushed sideways
+    const { left, right, top, bottom } = at(node);
+    if (right > innerWidth - safe.right + 1 || left < safe.left * full - 1 || left < sheet.left || right > sheet.right) say('is cut off', node);
+    if (node.closest('.dialog-head, .dialog-foot') && (top < safe.top * (full || !upright) || bottom > innerHeight - safe.bottom)) say('is under an edge', node);
+  }
+  for (const node of all('button, input', box).filter(shows)) {
+    const { width, height } = at(node), least = innerHeight <= 360 ? 40 : 44;
+    if (width < least - .5 || height < least - .5) say(`is only ${Math.round(width)} x ${Math.round(height)}`, node);
+  }
+  for (const node of all('.res-num', box).filter(shows)) if (at(node).height > 40 || at(node).right > at(node.parentNode).right) say('does not fit its card', node);
+  const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let node; (node = text.nextNode());) {
+    if (node.data.trim() && shows(node.parentElement) && parseFloat(getComputedStyle(node.parentElement).fontSize) < 13) say('is small', node.parentElement);
+  }
+  const foot = box.querySelector('.dialog-foot');
+  if (foot && foot.checkVisibility() && at(foot).bottom > innerHeight) say('has lost its foot', foot);
+  if (body.clientHeight < 90 && body.scrollHeight > body.clientHeight) say('leaves no room', body);
+  return [...new Set(wrong)];
+}
+
+const LONG = ['W'.repeat(14), 'Maximiliane-Jo', 'Wilhelmina Mae'];
+const RICH = [{ timber: 12, grain: 4, clay: 3, ore: 11, sheep: 2 }, { ore: 12, sheep: 3, grain: 2, clay: 10 }, { ore: 1, grain: 1, timber: 13 }, { clay: 11, sheep: 12 }];
+const MUCH = { give: { timber: 12, grain: 4, clay: 3 }, get: { ore: 10, sheep: 2 } };
+const long = more => { const s = table(RICH, more); LONG.forEach((name, id) => { s.players[id].name = name; }); return s; };
+const isOpen = (g, name) => g.page.evaluate(name => IT.Dialogs.isOpen() || IT.Dialogs.open(name), name);
+
+/* Every dialog there is, with the longest names and with numbers above nine. */
+const FULL_TABLE = {
+  async market(g) { await sit(g, long({ current: 1 }), 1); await show(g, 'trade'); await g.pick('give', 'ore'); await g.pick('take', 'timber'); },
+  async compose(g) { await sit(g, long({ current: 1 }), 1); await show(g, 'trade'); await g.count('give', { ore: 11 }); await g.count('get', { sheep: 10 }); },
+  async answers(g) {
+    const s = long({ current: 1 });
+    R.perform(s, { type: 'proposeTrade', player: 1, give: { ore: 12, sheep: 1, grain: 2 }, get: { timber: 10 }, to: [0, 2, 3] });
+    for (const [player, accept] of [[0, true], [3, false]]) R.perform(s, { type: 'replyTrade', player, accept });
+    await sit(g, s, 1);
+    await isOpen(g, 'trade');
+  },
+  discard: g => sit(g, long({ phase: 'discard', discards: { 0: 16, 1: 13, 2: 7 }, resumePhase: 'main' }), 1),
+  steal: g => sit(g, long({ phase: 'steal', current: 1, stealFrom: [0, 2, 3], resumePhase: 'main' }), 1),
+  async offer(g) { const s = long(); R.perform(s, { type: 'proposeTrade', player: 0, ...MUCH, to: [1, 2] }); await sit(g, s, 1); await isOpen(g, 'offer'); },
+  async surge(g) { const s = long({ current: 1 }); s.players[1].cards = [{ type: 'surge', turn: 1 }]; await sit(g, s, 1); await show(g, 'surge'); },
+  async settings(g) { await sit(g, long(), 1); await show(g, 'settings'); },
+  async hosting(g) { await sit(g, long(), 0); await show(g, 'settings'); },
+  async rules(g) { await sit(g, long(), 1); await show(g, 'rules'); },
+  async menu(g) { await sit(g, long(), 1); await show(g, 'menu'); },
+  async confirmNew(g) { await sit(g, long(), 0); await show(g, 'confirmNew'); },
+  async confirmRestart(g) { await sit(g, long(), 0); await show(g, 'confirmRestart'); },
+  async result(g) {
+    const s = long({ phase: 'over', winner: 0, turn: 76 });
+    s.players.forEach(p => Object.assign(p.stats, { collected: 188, trades: 17, robbed: 12 }));
+    await sit(g, s, 0);
+    await isOpen(g, 'result');
+  },
+  async door(g) { await now(g, null); await show(g); },
+  async lobby(g) { await now(g, room('host', 'lobby', LONG)); await show(g); },
+  async playing(g) { await sit(g, long(), 0); await show(g); }
+};
+/* On the way to the next one. */
+const clear = g => g.page.evaluate(() => { room = null; IT.game.goSolo(); });
+
+for (const name of Object.keys(FULL_TABLE)) {
+  test(`on every small screen, upright and on its side: ${name}`, PHONE, async g => {
+    await FULL_TABLE[name](g);
+    const before = await g.title();
+    for (const size of [...UPRIGHT, ...ASIDE]) {                        // one and the same dialog, while the phone changes
+      const insets = await turn(g, size);
+      assert.deepEqual(await g.page.evaluate(inspect, insets), [], size.join(' x '));
+      assert.deepEqual(await g.clashes(), [], size.join(' x '));
+    }
+    assert.equal(await g.title(), before);
+  });
+}
+
+test('what is used most needs no scrolling on a small iPhone', PHONE, async g => {
+  const fits = () => g.page.evaluate(() => { const box = all('dialog', document).pop(); return !box.hasAttribute('data-below'); });
+  for (const [width, height] of [[375, 553], [667, 331]]) {
+    await turn(g, [width, height]);
+    const s = table([{ timber: 12, ore: 4 }, { sheep: 3 }, {}, {}]);
+    await clear(g);
+    await g.stage(s.online ? { ...s, online: undefined } : s);
+    await show(g, 'menu');
+    assert.ok(await g.page.evaluate(() => { const m = document.querySelector('.menu'); return m.scrollHeight <= innerHeight; }), 'the menu');
+    await g.press('close');
+    await show(g, 'trade');
+    await g.pick('give', 'timber');
+    assert.ok(await g.page.evaluate(() => { const last = all('.choices.take .res-card').pop().getBoundingClientRect(); return last.bottom <= document.querySelector('.dialog-foot').getBoundingClientRect().top; }), 'the market');
+    await g.count('get', { sheep: 1 });
+    assert.ok(await fits(), 'an offer');
+    await g.press('close');
+  }
+});
+
+test('the two halves of a trade keep what is chosen, and turning the phone does as well', PHONE, async g => {
+  const s = table(HANDS.map((h, id) => (id ? h : { timber: 4, ore: 4 })));
+  await sit(g, s, 0);
+  await show(g, 'trade');
+  await g.pick('give', 'timber');
+  await g.pick('take', 'clay');
+  await g.count('give', { ore: 2 });
+  await g.count('get', { sheep: 1 });
+  await turn(g, [844, 390]);
+  assert.equal(await g.text('[aria-selected="true"]'), 'Rivals');
+  assert.equal(await g.text('[data-key="give.ore"]'), '2');
+  await g.page.focus('#tab-rivals');
+  await g.key('ArrowLeft');
+  assert.equal(await focused(g), 'tab-market');
+  assert.equal(await g.text('[data-do="market"]'), 'Trade 4 timber for 1 clay');
+  await turn(g, [1180, 820]);                           // a tablet on its side is big enough for both
+  assert.equal((await g.texts('[role="tab"]')).length, 0);
+  assert.equal(await g.text('[data-key="get.sheep"]'), '1');
+  assert.equal(await g.text('[data-do="market"]'), 'Trade 4 timber for 1 clay');
+});
+
+test('a thumb that hurries: every press of a stepper counts', PHONE, async g => {
+  await sit(g, table([{}, { clay: 12 }, {}, {}], { phase: 'discard', discards: { 1: 6 }, resumePhase: 'main' }), 1);
+  await turn(g, [375, 553]);
+  const { x, y } = await g.page.evaluate(() => { const r = document.querySelector('.stepper:has([data-key="cards.clay"]) .more').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const start = Date.now() / 1000;
+  for (let i = 0; i < 6; i++) {
+    await g.wire.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp: start + i * .08 });
+    await g.wire.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: start + i * .08 + .03 });
+  }
+  assert.equal(await g.text('.progress'), '6 of 6 chosen');
+});
+
+/* One finger from here to there, and how long that takes, by the clock of the browser. */
+async function drag(g, from, by, ms = 100, { lift = true } = {}) {
+  const steps = 8, start = Date.now() / 1000, touch = (type, i, points) => g.wire.send('Input.dispatchTouchEvent', { type, touchPoints: points, timestamp: start + i * ms / steps / 1000 });
+  await g.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 1500)))));       // a dialog that has just opened has to be drawn
+  await touch('touchStart', 0, [{ x: from[0], y: from[1] }]);
+  for (let i = 1; i <= steps; i++) await touch('touchMove', i, [{ x: from[0] + by[0] * i / steps, y: from[1] + by[1] * i / steps }]);
+  if (lift) await touch('touchEnd', steps + .1, []);
+}
+/* Two taps on one spot count as one if the second comes too soon. And what slides has to arrive first. */
+const moment = g => g.page.waitForTimeout(450);
+const spotOf = (g, q) => g.page.evaluate(q => { const r = all(q)[0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, q);
+const places = g => g.page.evaluate(() => { const box = all('dialog', document).pop(), { x, y } = box.getBoundingClientRect(); return [Math.round(x), Math.round(y), Math.round(box.querySelector('.dialog-body').scrollTop)]; });
+
+test('a sheet can be swiped away, by its head and by its middle', PHONE, async g => {
+  await sit(g, table(RICH, { current: 1 }), 1);
+  for (const [size, by] of [[[390, 844], [0, 300]], [[844, 390], [300, 0]]]) {
+    await turn(g, size);
+    for (const where of ['.dialog-head h2', '.dialog-body .field', '[role="radiogroup"]']) {
+      await show(g, 'settings');
+      await drag(g, await spotOf(g, where), by);
+      assert.equal(await g.title(), null, `${where} at ${size}`);
+    }
+    await show(g, 'settings');
+    const before = await g.page.evaluate(() => JSON.stringify(IT.game.settings)), home = await places(g);
+    await drag(g, await spotOf(g, 'h2'), by.map(n => n / 6), 600);
+    assert.deepEqual(await places(g), home, 'short and slow: back into place');
+    await drag(g, await spotOf(g, 'h2'), by.map(n => -n / 3));
+    assert.deepEqual(await places(g), home, 'the other way');
+    await drag(g, await spotOf(g, 'h2'), by.map(n => n / 2), 600, { lift: false });
+    const held = await places(g);
+    assert.ok(Math.abs(held[0] - home[0]) + Math.abs(held[1] - home[1]) > 120, 'it follows the finger');
+    await g.wire.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await g.page.waitForFunction(() => !document.querySelector('dialog').style.transform);      // nobody waits for this event, so it may be late
+    assert.deepEqual(await places(g), home);
+    assert.equal(await g.page.evaluate(() => JSON.stringify(IT.game.settings)), before);
+    // Somebody who has changed their mind may press the button right away.
+    await drag(g, await spotOf(g, 'h2'), by.map(n => n / 12), 90);
+    assert.deepEqual(await places(g), home);
+    await g.press('close');
+    assert.equal(await g.title(), null);
+  }
+});
+
+test('a swipe starts on a button without pressing it, and leaves a slider alone', PHONE, async g => {
+  await turn(g, [844, 390]);
+  await show(g, 'settings');
+  await g.pick('sound');
+  await g.page.evaluate(() => document.querySelector('#volume').scrollIntoView({ block: 'center' }));
+  await drag(g, await spotOf(g, '#volume'), [110, 0]);
+  assert.equal(await g.title(), 'Settings', 'the slider has moved, and not the sheet');
+  assert.ok(await g.page.evaluate(() => IT.game.settings.volume) > 7);
+  await turn(g, [390, 844]);
+  const side = () => g.text('[aria-selected="true"]');
+  await g.press('close');
+  await sit(g, table(RICH, { current: 1 }), 1);
+  await show(g, 'trade');
+  await drag(g, await spotOf(g, '#tab-rivals'), [0, 40], 500);
+  assert.equal(await side(), 'Market');
+  await g.page.evaluate(() => { document.querySelector('.half-hint').dataset.tip = 'A word of advice'; });
+  await drag(g, await spotOf(g, '.half-hint'), [0, 40], 500);
+  assert.ok(await g.page.evaluate(() => document.querySelector('#float-tip').hidden), 'no tooltip');
+});
+
+test('swiping does not get in the way of scrolling', PHONE, async g => {
+  await turn(g, [390, 664]);
+  await show(g, 'rules');
+  const [x, y] = await g.page.evaluate(() => { const r = document.querySelector('.dialog-body').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), home = await places(g);
+  await drag(g, [x, y], [0, -150], 300);
+  await g.page.waitForFunction(() => document.querySelector('.dialog-body').scrollTop > 60);
+  await g.page.evaluate(() => { document.querySelector('.dialog-body').scrollTop = 400; });
+  await drag(g, [x, y], [0, 100], 300);
+  await g.page.waitForFunction(() => document.querySelector('.dialog-body').scrollTop < 360);
+  const [left, top, scrolled] = await places(g);
+  assert.deepEqual([left, top], home.slice(0, 2));
+  assert.ok(scrolled > 0);
+  await g.page.evaluate(() => new Promise(done => { let was; (function look() { const now = document.querySelector('.dialog-body').scrollTop; if (now === was) return done(); was = now; setTimeout(look, 5000); })(); }));
+  // The chapters are pushed sideways, and the one that is being read is marked.
+  await g.press('jump:trade');
+  await g.page.waitForFunction(() => document.querySelector('.jump [aria-current]').dataset.do === 'jump:trade');
+  await turn(g, [844, 390]);
+  await g.page.evaluate(() => { document.querySelector('.jump').scrollLeft = 200; });
+  await drag(g, await spotOf(g, '.jump'), [150, 0], 300);
+  assert.equal(await g.title(), 'Rules');
+  assert.deepEqual(await g.page.evaluate(() => [scrollX, scrollY, document.scrollingElement.scrollTop]), [0, 0, 0], 'the page stays where it is');
+});
+
+test('a question that has to be answered stays, and a tap beside a sheet closes the others', PHONE, async g => {
+  const beside = [200, 20], s = more => table(RICH, more);
+  for (const [state, name] of [[s({ phase: 'discard', discards: { 1: 13 }, resumePhase: 'main' })], [s({ phase: 'steal', current: 1, stealFrom: [0, 2], resumePhase: 'main' })]]) {
+    await sit(g, state, 1);
+    await turn(g, [390, 844]);
+    const title = await g.title();
+    await drag(g, await spotOf(g, 'h2'), [0, 400]);
+    await g.page.touchscreen.tap(...beside);
+    assert.equal(await g.title(), title);
+  }
+  await sit(g, s({ current: 1 }), 1);
+  await show(g, 'trade');
+  await moment(g);
+  await g.page.touchscreen.tap(...beside);
+  assert.equal(await g.title(), null);
+
+  // A question on top of something to read: only the upper one goes.
+  await clear(g);
+  await g.place('vertex', (await g.offered())[0]);
+  await show(g, 'rules');
+  await show(g, 'confirmNew');
+  await drag(g, await spotOf(g, 'dialog:last-of-type h2'), [0, 300]);
+  assert.equal(await g.title(), 'Start a new game?');
+  await g.press('close');
+  assert.equal(await g.title(), 'Rules');
+  await drag(g, await spotOf(g, 'h2'), [0, 300]);
+  assert.equal(await g.title(), null);
+});
+
+test('with motion, a sheet slides out and is gone', { ...PHONE, reducedMotion: 'no-preference' }, async g => {
+  await turn(g, [390, 844]);
+  await show(g, 'settings');
+  await moment(g);
+  await drag(g, await spotOf(g, 'h2'), [0, 300]);
+  assert.equal(await g.page.evaluate(() => IT.Dialogs.isOpen()), false, 'the game goes on at once');
+  await g.page.waitForFunction(() => !document.querySelector('dialog'));
+  await show(g, 'settings');
+  await moment(g);
+  await g.press('close');
+  await show(g, 'settings');
+  assert.equal(await g.page.evaluate(() => document.querySelectorAll('dialog').length), 1);
+});
+
+test('the keyboard of a phone covers neither the field nor its button', PHONE, async g => {
+  /* Chromium cannot open one, so the visual viewport says what it would say on an iPhone. */
+  const keyboard = (height, offset = 0) => g.page.evaluate(([height, offset]) => {
+    for (const [name, value] of [['height', innerHeight - height - offset * !height], ['offsetTop', offset]]) Object.defineProperty(visualViewport, name, { value, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+  }, [height, offset]);
+  const seen = (...qs) => g.page.evaluate(qs => qs.filter(q => {
+    const { top, bottom, left, right } = document.querySelector(q).getBoundingClientRect(), low = visualViewport.offsetTop + visualViewport.height;
+    const there = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    return !(top >= visualViewport.offsetTop && bottom <= low && there && there.closest(q));
+  }), qs);
+  await show(g);
+  for (const [size, tall] of [[[375, 553], 260], [[390, 844], 336], [[320, 568], 253], [[667, 331], 200], [[844, 390], 220]]) {
+    await turn(g, size);
+    for (const offset of [0, 60]) {
+      await g.page.focus('#room-name');
+      await keyboard(tall, offset);
+      assert.deepEqual(await seen('#room-name'), [], `the name at ${size}`);
+      await g.page.focus('#room-code');
+      assert.deepEqual(await seen('#room-code', '[data-do="room-join"]'), [], `the code at ${size}`);
+      await keyboard(0);
+    }
+    assert.ok(await g.page.evaluate(() => Math.abs(document.querySelector('dialog').getBoundingClientRect().bottom - innerHeight) < 1), 'and down again');
+  }
+  await g.press('close');
+  await g.page.evaluate(code => { invited = code; }, CODE);
+  await show(g);
+  for (const [size, tall] of [[[375, 553], 260], [[667, 331], 200]]) {
+    await turn(g, size);
+    await g.page.focus('#room-name');
+    await keyboard(tall);
+    assert.deepEqual(await seen('#room-name', '[data-do="room-join"]'), [], `an invitation at ${size}`);
+    await keyboard(0);
+  }
+  assert.ok(await g.page.evaluate(() => all('input').every(i => parseFloat(getComputedStyle(i).fontSize) >= 16)), 'no zooming in');
+});

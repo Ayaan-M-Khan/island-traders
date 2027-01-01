@@ -250,7 +250,13 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     if (Math.hypot(button[0] - x, button[1] - y) < 24) await page.waitForTimeout(360);      // or it would be a double tap
     await point(...button);
   }
+  /* On a phone the market and the rivals are two tabs of the trade dialog. Turn to the one that is needed. */
+  async function half(side) {
+    const tab = { give: 'market', take: 'market', 'give.': 'rivals', 'get.': 'rivals' }[side];
+    if (tab && await page.evaluate(tab => !!document.querySelector(`#tab-${tab}[aria-selected="false"]`), tab)) await click('#tab-' + tab);
+  }
   async function count(side, bundle) {
+    await half(side + '.');
     for (const r in bundle) for (let n = bundle[r]; n > 0; n--) await click(`.stepper:has([data-key="${side}.${r}"]) .more`);
   }
 
@@ -293,7 +299,10 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     poke: command => click(`[data-do="${command}"]`, true),        // the same, although it is greyed out
     hover: async command => page.mouse.move(...await page.evaluate(onControl, [`[data-do="${command}"]`, true])),
     place, tap, where: (kind, id) => page.evaluate(onMap, [kind, id]),
-    pick: (name, value) => click(`label:has(input[name="${name}"]${value === undefined ? '' : `[value="${value}"]`})`),
+    async pick(name, value) {
+      await half(name);
+      await click(`label:has(input[name="${name}"]${value === undefined ? '' : `[value="${value}"]`})`);
+    },
     count,
     key: key => page.keyboard.press(key),
     // set up
