@@ -209,6 +209,7 @@ src/
 server.js           Optional server: hands out the files and passes room messages on
 vendor/             PeerJS, for direct connections between browsers
 tests/              Automated tests and a game simulator
+AGENTS.md           Notes for coding assistants that work on the project
 docs/               Screenshots, and the three mockups the interface was built from
 ```
 
