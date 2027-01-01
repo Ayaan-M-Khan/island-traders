@@ -491,6 +491,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   background: rgba(255, 253, 247, .96); box-shadow: 0 0 0 1px rgba(33, 60, 61, .22), var(--shadow);
 }
 .aim[hidden] { display: none; }
+.game-screen:has(.aim:not([hidden])) .toasts { translate: 0 -64px; }      /* news makes room for the question */
 .aim .btn { min-width: 44px; padding: 6px 14px; line-height: 1.15; }
 .aim .btn.quiet { padding: 0; }
 @container board (max-width: 299px) { .aim .btn.jungle { padding: 4px 9px; font-size: 14px; } .aim .jungle .icon { display: none; } }
