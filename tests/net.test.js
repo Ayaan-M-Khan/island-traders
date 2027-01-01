@@ -560,6 +560,45 @@ describe('net.js', { concurrency: 4 }, () => {
     await first.close();
   });
 
+  scene('relay: the server restarts, and has forgotten every room', ['relay'], async code => {
+    const port = await freePort();
+    const start = async () => {
+      const server = bare(create(SHORT));
+      await new Promise(done => server.listen(port, '127.0.0.1', done));
+      servers.push(server);
+      return Object.assign(server, { url: `http://127.0.0.1:${port}/` });
+    };
+    const server = await start(), [host, guest] = await Promise.all([open(server), open(server)]);
+    for (const { page } of [host, guest]) await page.evaluate(() => { IT.Net.broker = { host: '127.0.0.1', port: 9, secure: false }; });   // no way around it
+    await host.run('host', code);
+    await host.status('open');
+    await guest.run('join', code);
+    await guest.status('open');
+    server.close();
+    server.closeAllConnections();
+    await Promise.all([host.status('lost'), guest.status('lost')]);
+    await start();
+    await Promise.all([host.status('open'), guest.status('open')]);
+    await guest.run('tell', { echo: 'again' });
+    assert.deepEqual(await guest.got(1), [{ heard: 'again' }]);
+    for (const p of [host, guest]) assert.equal((await p.seen()).status.join(), 'open,lost,open');
+    await Promise.all([host.close(), guest.close()]);
+  });
+
+  scene('a proxy holds the answers of our server back, so they meet directly', ['direct'], async code => {
+    const stuck = bare(create(SHORT)).prependListener('request', (req, res) => { if (/listen$/.test(req.url)) res.write = () => true; });
+    const server = await serve(stuck), [host, guest] = await Promise.all([open(server), open(server)]);
+    await host.run('host', code);
+    await host.status('open');
+    await guest.run('join', code);
+    await guest.status('open');
+    await guest.run('tell', { echo: 'hello' });
+    assert.deepEqual(await guest.got(1), [{ heard: 'hello' }]);
+    await sleep(TIMES.quiet + 300);                           // by now both have given up on the server
+    for (const p of [host, guest]) assert.deepEqual((await p.seen()).status, ['open']);
+    await Promise.all([host.close(), guest.close()]);
+  });
+
   scene('relay: a guest is offline for a while', ['relay'], async code => {
     const [host, guest] = await Promise.all([open(relay), open(relay)]);
     await host.run('host', code);
