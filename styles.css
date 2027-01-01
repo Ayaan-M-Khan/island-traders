@@ -362,8 +362,9 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* The whole island, and below it the bar with the dice. Upright, the panel is as tall as the island needs. */
 .has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 12px), 58vh, 780px); }
 @media (max-width: 639px) { .has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 8px), min(92vw + 140px, 100vh - 196px), 780px); } }
-.has-bar .toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); justify-items: center; max-width: none; margin: 0; }
+.has-bar .toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); justify-self: stretch; justify-items: center; max-width: none; margin: 0; }
 .has-bar .toast:nth-last-child(n + 3) { display: none; }
+@media (min-width: 640px) { .has-bar .toasts { left: 30px; justify-items: start; } }      /* below the plaques, beside the island */
 @media (max-width: 720px) {
   .brand h1 { font-size: 21px; }
   .brand button { gap: 8px; }
