@@ -451,13 +451,15 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 
 /* ---- 6. Forced colours ------------------------------------------------------------------------------------ */
-/* Windows' contrast themes drop backgrounds and shadows, so edges have to say what those said. The map
- * and the player colours are pictures, and keep theirs. */
+/* Windows' contrast themes drop colours and shadows, so edges have to say what those said. The map and
+ * the player colours are pictures, and keep theirs. */
 @media (forced-colors: active) {
+  body, .game-screen :is(.panel, .board-panel, .plaque, .turn-bar) { background: Canvas !important; }
   .panel, .board-panel, .plaque, .pill, .log-strip, .log-full, .toast, .float-tip, .tray, .turn-bar { border: 1px solid CanvasText; }
   .btn, .dev-card { border: 1px solid ButtonText; }
-  [aria-disabled="true"] { border-color: GrayText; color: GrayText; }
-  .btn.next, .btn[aria-pressed="true"], .plaque.is-active { outline: 3px solid Highlight; outline-offset: 1px; }
+  .game-screen [aria-disabled="true"] { border: 1px dashed GrayText; color: GrayText !important; }
+  .btn.next, .btn[aria-pressed="true"], .plaque.is-active, .holds-award { outline: 3px solid Highlight; outline-offset: 1px; }
+  .plaque::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; border-radius: 12px 0 0 12px; background: var(--pc); box-shadow: 0 0 0 1px CanvasText; forced-color-adjust: none; }
   .board-map, .plaque-crest, .seat, .turn-pill::before, :is(.log-strip, .log-full) li::before, .res-pic, .card-art, .die, .track i { forced-color-adjust: none; }
   .veil { background: Canvas; }
   .prompt { padding: 2px 8px; background: Canvas; }
