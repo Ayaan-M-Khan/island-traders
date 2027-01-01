@@ -12,7 +12,14 @@
   'use strict';
 
   const S = IT.State, { actions, help } = IT.Rules;
-  const { say, who, log, listCards, pay, collect, bundleSize, mainPhase } = help;
+  const { say, who, log, cardName, listCards, pay, collect, bundleSize, mainPhase } = help;
+
+  /* An offer in words, "2 timber for 1 ore". The same cards always give the same words. */
+  const terms = offer => listCards(offer.give) + ' for ' + listCards(offer.get);
+
+  /* What has this player said to these very terms before in this turn? undefined means nothing
+   * yet. Computer players stick to it, so asking again does not change their mind. */
+  const answerTo = (state, id, offer) => state.answers?.[id]?.[terms(offer)];
 
   function earnLink(state, key, ids) {
     if (state.tradedThisTurn[key]) return;
@@ -27,16 +34,15 @@
       if (!IT.RESOURCES.includes(a.give) || !IT.RESOURCES.includes(a.get)) return 'Choose what to give and what to take.';
       if (a.give === a.get) return 'Choose two different resources.';
       const rate = S.marketRate(state, a.player);
-      if (state.players[a.player].hand[a.give] < rate) return 'The market wants ' + rate + ' ' + IT.RES_INFO[a.give].name.toLowerCase() + ' for that.';
-      return state.supply[a.get] > 0 ? null : 'The market has no ' + IT.RES_INFO[a.get].name.toLowerCase() + ' left.';
+      if (state.players[a.player].hand[a.give] < rate) return 'The market wants ' + rate + ' ' + cardName(a.give) + ' for that.';
+      return state.supply[a.get] > 0 ? null : 'The market has no ' + cardName(a.get) + ' left.';
     },
     apply(state, a, emit) {
       const rate = S.marketRate(state, a.player);
       pay(state, a.player, { [a.give]: rate });
       collect(state, a.player, a.get, 1);
       earnLink(state, 'market', [a.player]);
-      log(state, a.player, say(state, a.player, 'traded ') + rate + ' ' + IT.RES_INFO[a.give].name.toLowerCase() +
-        ' for 1 ' + IT.RES_INFO[a.get].name.toLowerCase() + ' at the market.', 'trade');
+      log(state, a.player, say(state, a.player, 'traded ') + rate + ' ' + cardName(a.give) + ' for 1 ' + cardName(a.get) + ' at the market.', 'trade');
       emit('trade', { player: a.player });
     }
   };
@@ -57,7 +63,7 @@
     apply(state, a, emit) {
       state.proposal = { from: a.player, give: { ...a.give }, get: { ...a.get }, to: a.to.slice(), replies: {} };
       state.proposalsMade++;
-      log(state, a.player, say(state, a.player, 'offered ', 'offers ') + listCards(a.give) + ' for ' + listCards(a.get) + '.', 'trade');
+      log(state, a.player, say(state, a.player, 'offered ') + terms(a) + '.', 'trade');
       emit('offer', { player: a.player, to: a.to.slice() });
     }
   };
@@ -70,8 +76,13 @@
       return !a.accept || S.canAfford(state.players[a.player], o.get) ? null : 'You do not hold the cards they want.';
     },
     apply(state, a, emit) {
-      state.proposal.replies[a.player] = a.accept;
+      const o = state.proposal;
+      o.replies[a.player] = a.accept;
+      state.answers[a.player] = { ...state.answers[a.player], [terms(o)]: a.accept };
       emit('reply', { player: a.player, accept: a.accept });
+      if (o.to.every(id => o.replies[id] === false)) {
+        log(state, null, o.to.length > 1 ? 'Nobody agreed.' : say(state, a.player, 'did not agree.'), 'trade');
+      }
     }
   };
 
@@ -79,7 +90,7 @@
     validate(state, a) {
       const o = state.proposal;
       if (!o || o.from !== a.player) return 'You have no open offer.';
-      return o.replies[a.with] === true ? null : 'That rival has not agreed.';
+      return o.to.includes(a.with) && o.replies[a.with] ? null : 'That rival has not agreed.';
     },
     apply(state, a, emit) {
       const { give, get } = state.proposal;
@@ -89,6 +100,7 @@
         me[r] += change; them[r] -= change;
       }
       state.proposal = null;
+      delete state.answers[a.with];     // with other cards in hand they may think again
       earnLink(state, 'rival' + a.with, [a.player, a.with]);
       log(state, a.player, say(state, a.player, 'traded ') + listCards(give) + ' to ' + who(state, a.with) + ' for ' + listCards(get) + '.', 'trade');
       emit('trade', { player: a.player, with: a.with });
@@ -99,4 +111,6 @@
     validate: (state, a) => (state.proposal && state.proposal.from === a.player ? null : 'You have no open offer.'),
     apply(state) { state.proposal = null; }
   };
+
+  IT.Trading = { terms, answerTo };
 })(globalThis.IT = globalThis.IT || {});

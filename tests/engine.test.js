@@ -216,14 +216,15 @@ test('the opening goes round and back again, and the second outpost pays out', (
 
 test('opening outposts keep their distance and the road must touch the new outpost', () => {
   const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted' }, 1, 1), v = topo.vertices[20];
-  no(s, /not an intersection/, 'setupOutpost', { vertex: 54 });
-  no(s, /not an intersection/, 'setupOutpost', { vertex: '20' });
+  no(s, /not a corner/, 'setupOutpost', { vertex: 54 });
+  no(s, /not a corner/, 'setupOutpost', { vertex: '20' });
   ok(s, 'setupOutpost', { vertex: 20 });
   no(s, /must touch the outpost/, 'setupRoad', { edge: topo.edges.find(e => e.a !== 20 && e.b !== 20).id });
   no(s, /not free/, 'setupRoad', { edge: 72 });
+  no(s, /not free/, 'setupRoad', { edge: String(v.edges[0]) });
   ok(s, 'setupRoad', { edge: v.edges[0] });
-  no(s, /at least one empty intersection/, 'setupOutpost', { vertex: 20 }, 1);
-  for (const near of v.adj) no(s, /at least one empty intersection/, 'setupOutpost', { vertex: near }, 1);
+  no(s, /at least one empty corner/, 'setupOutpost', { vertex: 20 }, 1);
+  for (const near of v.adj) no(s, /at least one empty corner/, 'setupOutpost', { vertex: near }, 1);
   const next = topo.vertices[v.adj[0]].adj.find(w => w !== 20);
   ok(s, 'setupOutpost', { vertex: next }, 1);
 });
@@ -313,7 +314,10 @@ test('the log tells in plain words what a roll did', () => {
   ok(s, 'endTurn'); rig(s, 6); ok(s, 'roll', {}, 1);
   assert.deepEqual(told(), ['Mako rolled 6.', 'No one collected anything.']);
   ok(s, 'endTurn', {}, 1); rig(s, 7); ok(s, 'roll', {}, 2); ok(s, 'moveRaider', { hex: 9 }, 2); ok(s, 'steal', { target: 0 }, 2);
-  assert.deepEqual(told(), ['Tansy rolled 7.', 'The raider is on the move.', 'Tansy sent the raider to a grey peak (8).', 'Tansy took a card from you.']);
+  assert.deepEqual(told(), ['Tansy rolled 7.', 'The raider is on the move.', 'Tansy sent the raider to a grey peak (8).', 'Tansy took 1 ore from you.']);
+  const raid = id => { Object.assign(s, { current: id, phase: 'raider', raider: 0 }); ok(s, 'moveRaider', { hex: 9 }, id); return told().pop(); };
+  assert.equal(raid(2), 'Tansy took a card from Mako.', 'which one is none of your business');
+  assert.equal(raid(0), 'You took 1 ore from Mako.');
 });
 
 /* ---- The raider --------------------------------------------------------------------------------- */
@@ -571,7 +575,7 @@ test('the deck holds 27 cards and runs out', () => {
   for (const c of s.deck) count[c] = (count[c] || 0) + 1;
   assert.deepEqual(count, { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 });
   assert.equal(s.deck.length, 27);
-  no(s, /1 more grain and 1 more ore and 1 more fiber/, 'buyCard');
+  no(s, /^You need 1 more grain, 1 more ore and 1 more fiber\.$/, 'buyCard');
   give(s, 0, { ore: 2, grain: 2, fiber: 2 });
   ok(s, 'buyCard');
   assert.deepEqual([s.deck.length, s.players[0].cards.length, S.handSize(s.players[0])], [26, 1, 3]);
@@ -963,7 +967,12 @@ test('every change is announced in the events and told in the log, but secrets s
       if (Object.values(change).some(n => n > 0)) assert.ok(traded.includes(p.id), 'cards from nowhere');
     }
     for (const e of of('buyCard')) assert.ok(!lines.some(l => l.text.includes(game.CARDS[e.card].name)), 'a new card is a secret');
-    if (of('steal').length || of('discard').length) assert.ok(!lines.some(l => RESOURCE.test(l.text)), 'so is a stolen or lost one');
+    if (of('discard').length) assert.ok(!lines.some(l => RESOURCE.test(l.text)), 'so is a lost one');
+    for (const { player, victim, res } of of('steal')) {
+      const stolen = lines.find(l => / took /.test(l.text)).text, mine = player === 0 || victim === 0;
+      assert.equal(RESOURCE.test(stolen), mine, 'a stolen card is known to two players only');
+      if (mine) assert.ok(stolen.includes(' took 1 ' + res + ' from '));
+    }
     return result;
   };
   for (let seed = 1; seed <= 3; seed++) playGame(game, { seed, human: true });

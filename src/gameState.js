@@ -2,7 +2,8 @@
  *
  * Everything that matters to a game is inside the object returned by create(). It is plain
  * JSON, so saving is JSON.stringify and loading is JSON.parse. Only rules.js, trading.js
- * and cards.js may change it.
+ * and cards.js may change it. In an online game the other players get a copy without the
+ * secrets, made by viewFor() at the end of this file.
  */
 (function (IT) {
   'use strict';
@@ -10,14 +11,17 @@
   const { topo, generate, shuffle } = IT.Board;
   const emptyHand = () => Object.fromEntries(IT.RESOURCES.map(r => [r, 0]));
 
-  function create(settings, boardSeed, gameSeed) {
+  /* `seats` says who plays in an online game: [{ name, human }], one per player. Without it
+   * you have seat 0 and computers have the others. */
+  function create(settings, boardSeed, gameSeed, seats) {
     const rng = { seed: gameSeed };
     const tiles = generate(settings.board, boardSeed);
-    const n = settings.players;
-    const seats = [...Array(n).keys()];
+    const people = seats || IT.SEATS.slice(0, settings.players).map(({ name }, id) => ({ name, human: id === 0 }));
+    const order = people.map((p, id) => id);
     return {
       version: 1,
-      settings: { ...settings },
+      online: Boolean(seats),
+      settings: { ...settings, players: people.length },
       boardSeed,
       rng,
       tiles,
@@ -26,8 +30,8 @@
       buildings: {},   // vertex id -> { player, type: 'outpost' | 'haven' }
       supply: Object.fromEntries(IT.RESOURCES.map(r => [r, IT.SUPPLY_PER_RESOURCE])),
       deck: shuffle(Object.entries(IT.CARDS).flatMap(([id, c]) => Array(c.count).fill(id)), rng),
-      players: seats.map(id => ({
-        id, name: IT.SEATS[id].name, human: id === 0,
+      players: people.map(({ name, human }, id) => ({
+        id, name, human,  // `human` can change during an online game, when a computer stands in
         hand: emptyHand(),
         cards: [],        // { type, turn } with the turn it was bought
         played: [],       // card types already used
@@ -38,7 +42,7 @@
       current: 0,
       turn: 0,
       phase: 'setup',     // setup | roll | discard | raider | steal | main | over
-      setup: { order: [...seats, ...seats.slice().reverse()], index: 0, need: 'outpost', vertex: null },
+      setup: { order: [...order, ...order.slice().reverse()], index: 0, need: 'outpost', vertex: null },
       dice: null,
       discards: {},       // player id -> cards still to hand in after a raider roll
       resumePhase: null,  // where to go back to once the raider has moved
@@ -48,17 +52,19 @@
       cardPlayed: false,
       proposal: null,     // the open player-to-player offer, see trading.js
       proposalsMade: 0,
+      answers: {},        // player id -> what they said to each offer this turn, see trading.js
       tradedThisTurn: {}, // keys that already earned a link this turn
       longestRoad: { player: null, length: 0 },
       network: { player: null, links: 0 },
       winner: null,
-      log: []
+      log: []             // { id, turn, player, text, kind, alt }, see log() in rules.js
     };
   }
 
   /* ---- Queries ------------------------------------------------------------------ */
 
-  const handSize = p => IT.RESOURCES.reduce((n, r) => n + p.hand[r], 0);
+  /* In the view of another player a hand is only a number. */
+  const handSize = p => p.handCount ?? IT.RESOURCES.reduce((n, r) => n + p.hand[r], 0);
   const canAfford = (p, cost) => Object.keys(cost).every(r => p.hand[r] >= cost[r]);
   const count = (state, id, type) =>
     Object.values(state.buildings).filter(b => b.player === id && b.type === type).length;
@@ -160,8 +166,43 @@
     return [state.current];
   }
 
+  /* ---- What one seat may see --------------------------------------------------------- */
+
+  /* A copy of the game to send to the browser of the player in `seat`. Out go the cards that
+   * others hold, the deck and the seeds, which would give away every card and roll to come.
+   * All questions above, and the rules, still have the same answers for that player. */
+  function viewFor(state, seat) {
+    const view = JSON.parse(JSON.stringify(state));
+    view.boardSeed = 0;
+    view.rng.seed = 0;
+    view.deck = view.deck.map(() => null);
+    // With exact numbers, a game for two would give away the other hand. Nothing costs more than 2.
+    for (const r of IT.RESOURCES) view.supply[r] = Math.min(2, view.supply[r]);
+    for (const e of view.log) {
+      if (e.alt && e.alt[seat]) e.text = e.alt[seat];
+      delete e.alt;
+    }
+    if (state.phase === 'over') return view;   // the result screen shows what everybody had
+    for (const p of view.players.filter(p => p.id !== seat)) {
+      p.handCount = handSize(p);
+      p.hand = emptyHand();
+      p.cards = p.cards.map(() => ({ type: 'hidden', turn: 0 }));
+    }
+    return view;
+  }
+
+  /* The same for what happened in a move: who knows which card changed hands? */
+  function eventsFor(events, seat) {
+    return events.map(({ ...e }) => {
+      if (e.type === 'steal' && e.player !== seat && e.victim !== seat) delete e.res;
+      if (e.type === 'buyCard' && e.player !== seat) delete e.card;
+      return e;
+    });
+  }
+
   IT.State = {
     create, emptyHand, handSize, canAfford, count, piecesLeft, isGuarded, score, marketRate,
-    connects, spacingOk, roadSpots, outpostSpots, havenSpots, roadLength, victims, waitingOn
+    connects, spacingOk, roadSpots, outpostSpots, havenSpots, roadLength, victims, waitingOn,
+    viewFor, eventsFor
   };
 })(globalThis.IT = globalThis.IT || {});
