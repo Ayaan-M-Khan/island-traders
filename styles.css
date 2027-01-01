@@ -1410,11 +1410,11 @@ section > .share p { flex-basis: 100%; }
 .seats { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
 .seats li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 58px; padding: 6px 0; }
 .seats li > .btn { margin-left: auto; }
-.seats li > .btn:not(.tiny) { padding-inline: 11px; }
+.seats li > .btn:not(.tiny) { padding-inline: 9px; }
 .seats li + li { border-top: 1px solid var(--line); }
 .seats .seat { width: 42px; height: 42px; box-shadow: 0 0 0 1.5px rgba(33, 60, 61, .5), var(--shadow-sm); }
 .seats .seat .icon { width: 25px; height: 25px; }
-.seat-who { flex: 1 1 5em; min-width: 0; line-height: 1.25; }
+.seat-who { flex: 1 1 4.5em; min-width: 0; line-height: 1.25; }
 .seat-who b { display: block; font-size: 17px; overflow-wrap: anywhere; }
 .seat-who small { color: var(--ink-soft); font-size: 14px; }
 .seats .open .seat { border-style: dashed; border-color: color-mix(in srgb, var(--pc) 55%, #94876b); background: none; box-shadow: none; }
