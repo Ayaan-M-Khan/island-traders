@@ -893,11 +893,17 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dock { --gap: 4px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
 }
 
+@media (forced-colors: active) {
+  .tab { border: 1px solid ButtonText; }
+  .placing, .badge { outline: 2px solid Highlight; }
+  .tools .btn { border: 0; }
+}
+
 /* ---- 11. What is in the sheets of a small screen --------------------------------------------------------------- */
 .sheet-note { color: var(--ink-soft); font-size: 14px; }
 .reason { color: #94291c; font-size: 14px; font-weight: 700; }
-.good { display: flex; align-items: center; gap: 7px; color: #285f56; font-size: 14px; font-weight: 700; }
-.good .icon { width: 20px; height: 20px; }
+.drawn { display: flex; align-items: center; gap: 7px; color: #285f56; font-size: 14px; font-weight: 700; }
+.drawn .icon { width: 20px; height: 20px; }
 .offers, .price, .stock, .crew, .figures { margin: 0; padding: 0; list-style: none; }
 .offer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 11px; padding: 10px 0; }
 .offer + .offer, .stock li + li { border-top: 1px solid var(--line); }

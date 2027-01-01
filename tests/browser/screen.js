@@ -492,7 +492,7 @@ describe('The game screen', { concurrency: 4 }, () => {
       await g.page.tap('.tab[data-do=build]');
       await g.page.tap('dialog [data-do=card]');
       await sheet('Build');
-      assert.match(await g.text('.good'), /You drew Hidden Cache/);
+      assert.match(await g.text('.drawn'), /You drew Hidden Cache/);
       await g.page.tap('dialog [data-do=close]');
       // Trade with the market.
       await g.page.tap('.tab[data-do=trade]');
@@ -577,6 +577,9 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.page.waitForTimeout(600);
     await g.hold('[data-do=roll]', 60);
     assert.deepEqual(await g.texts('.toast'), ['You have already rolled this turn.']);
+    // News can be read, whatever their kind: no colour from a sheet gets in.
+    const ink = await g.page.evaluate(() => ['', 'good', 'bad'].map(kind => { IT.UI.toast('News', kind); return getComputedStyle(document.querySelector('.toast:last-child')).color; }));
+    assert.equal(new Set(ink).size, 1, ink.join());
   });
 
   check('turning the phone keeps the game, the open sheet and the focus', finger('390x844'), async g => {

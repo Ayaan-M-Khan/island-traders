@@ -49,7 +49,7 @@
         <div class="offer-what"><h3>${name} <small>${left[piece]} left</small></h3><ul class="price">${price}</ul></div>
         ${button(piece, verb, 'jungle', off(not) + ` aria-label="${label}${not ? '. ' + escape(not) : ''}"`)}
         <p class="offer-text">${tip}</p>${reason(stop ? IT.Rules.help.missingText(me(), cost) : not)}
-        ${piece === 'card' && drawn.length ? `<p class="good" role="status">${svg('card')}You drew ${list.format(drawn)}.</p>` : ''}
+        ${piece === 'card' && drawn.length ? `<p class="drawn" role="status">${svg('card')}You drew ${list.format(drawn)}.</p>` : ''}
       </li>`;
     };
     return sheet('build', 'Build', reason(stop) || '<p class="sheet-note">Each price shows what you have / what it takes.</p>',
