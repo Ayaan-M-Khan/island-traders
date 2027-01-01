@@ -1,0 +1,94 @@
+/* config.js: every tunable number, name and price in the game. No logic lives here. */
+(function (IT) {
+  'use strict';
+
+  IT.RESOURCES = ['timber', 'grain', 'clay', 'ore', 'fiber'];
+
+  IT.RES_INFO = {
+    timber: { name: 'Timber', color: '#6eaa68', from: 'Palm groves' },
+    grain: { name: 'Grain', color: '#e5b85f', from: 'Golden terraces' },
+    clay: { name: 'Clay', color: '#c8703f', from: 'Red pits' },
+    ore: { name: 'Ore', color: '#8c8b94', from: 'Grey peaks' },
+    fiber: { name: 'Fiber', color: '#a587b3', from: 'Flax meadows' }
+  };
+
+  IT.TERRAIN_NAMES = {
+    timber: 'Palm grove', grain: 'Golden terrace', clay: 'Red pit',
+    ore: 'Grey peak', fiber: 'Flax meadow', barrens: 'The Barrens'
+  };
+
+  /* How many tiles of each terrain make up the 19-tile island. */
+  IT.TERRAIN_COUNTS = { timber: 4, grain: 4, fiber: 4, clay: 3, ore: 3, barrens: 1 };
+  /* One production number for each tile except the Barrens. 7 is the raider's number. */
+  IT.TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+
+  IT.COSTS = {
+    road: { timber: 1, clay: 1 },
+    outpost: { timber: 1, clay: 1, grain: 1, fiber: 1 },
+    haven: { ore: 3, grain: 2 },
+    card: { ore: 1, grain: 1, fiber: 1 }
+  };
+
+  IT.PIECES = { road: 15, outpost: 5, haven: 4 };
+  IT.SUPPLY_PER_RESOURCE = 19;
+  IT.HAND_LIMIT = 7;            // above this, a raider roll costs you half your hand
+  IT.WIN_POINTS = 10;
+  IT.LONGEST_ROAD_MIN = 5;
+  IT.NETWORK_MIN = 5;           // trade links needed to hold Largest Trading Network
+  IT.MARKET_RATE = 4;
+  IT.MARKET_RATE_LINKED = 3;    // better rate once you have enough trade links
+  IT.LINKS_FOR_RATE = 3;
+  IT.GUARD_ROUNDS = 2;
+
+  /* Development cards. `phases` lists the turn phases in which a card may be played. */
+  IT.CARDS = {
+    scout: {
+      name: 'Scout', count: 8, phases: ['roll', 'main'],
+      short: 'Move the raider and take a card',
+      text: 'Move the raider to any other tile, then take one random card from a rival beside it.'
+    },
+    builder: {
+      name: 'Builder', count: 4, phases: ['main'],
+      short: 'Place two roads for free',
+      text: 'Place up to two roads this turn for free.'
+    },
+    surge: {
+      name: 'Resource Surge', count: 4, phases: ['main'],
+      short: 'Take any two resources',
+      text: 'Take any two resources from the supply.'
+    },
+    guard: {
+      name: 'Raider Guard', count: 4, phases: ['roll', 'main'],
+      short: 'Two rounds safe from raids',
+      text: 'For two full rounds nobody can steal from you, you skip raider losses, and a raided tile still pays you.'
+    },
+    marketday: {
+      name: 'Market Day', count: 3, phases: ['main'],
+      short: 'Market trades 2 for 1 this turn',
+      text: 'For the rest of this turn the market trades with you at 2 for 1.'
+    },
+    cache: {
+      name: 'Hidden Cache', count: 4, phases: [],
+      short: 'Kept secret from rivals',
+      text: 'Worth 1 victory point. It counts from the moment you buy it and stays secret from rivals.'
+    }
+  };
+
+  /* Seat 0 is always the human. Colours were picked to stay distinct on every terrain. */
+  IT.SEATS = [
+    { name: 'You', color: '#cf463f', ink: '#ffffff', colorName: 'red' },
+    { name: 'Mako', color: '#3561c9', ink: '#ffffff', colorName: 'blue' },
+    { name: 'Tansy', color: '#fffdf7', ink: '#213c3d', colorName: 'white' },
+    { name: 'Sable', color: '#2b2d36', ink: '#ffffff', colorName: 'black' }
+  ];
+
+  IT.DEFAULT_SETTINGS = {
+    players: 4,            // 2 to 4, including the human
+    difficulty: 'easy',    // easy | normal | hard. Easy is a fair first game.
+    board: 'balanced',     // balanced | random | charted
+    opening: 'choose',     // choose | quick
+    pace: 'normal',        // relaxed | normal | fast
+    offers: true,          // may rivals interrupt with trade offers?
+    sound: true
+  };
+})(globalThis.IT = globalThis.IT || {});

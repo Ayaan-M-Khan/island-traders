@@ -1,0 +1,1149 @@
+/* Island Traders: theme and layout.
+ *
+ * Part A  Foundations: tokens, page, panels and buttons
+ * Part B  The game screen: top bar, ocean board, player plaques, log
+ * Part C  The player's dashboard
+ * Part D  Dialogs: menu, settings, rules, trading, results
+ */
+
+/* ---- 1. Tokens ---------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --page: #e9e1d2;            /* cream tabletop */
+  --panel-hi: #fffdf7;
+  --panel-lo: #f3ead9;
+  --mint: #e7f3ed;            /* inset trays */
+  --sand: #f5e9c8;            /* tile borders, hairlines */
+  --line: #d9cdb4;
+  --ink: #213c3d;
+  --ink-soft: #4a6062;
+  --ocean-hi: #8ed4e8;
+  --ocean-lo: #3b91b5;
+  --deep: #244e55;            /* pills, primary buttons, result band */
+  --deep-2: #315e68;
+  --jungle: #3c746b;
+  --clay: #a9591f;            /* the reference orange, darkened so white text passes AA */
+  --plum: #7a5e84;
+  --coral: #b84a3c;
+  --gold: #e5b85f;
+  --radius-lg: 24px;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --shadow: 0 6px 14px rgba(33, 60, 61, .22);
+  --shadow-sm: 0 2px 5px rgba(33, 60, 61, .2);
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Fine paper grain, drawn by the browser rather than loaded from a file. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---- 2. Page ------------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--grain) var(--page);
+  color: var(--ink);
+  font: 15px/1.4 var(--sans);
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.15; }
+button, input, select { font: inherit; color: inherit; }
+.icon { width: 1.5em; height: 1.5em; flex: none; display: inline-block; vertical-align: middle; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
+
+/* ---- 3. Panels and buttons ------------------------------------------------------------- */
+.panel {
+  background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow), inset 0 1px 0 #fff;
+}
+.tray { background: var(--mint); border-radius: var(--radius); box-shadow: inset 0 1px 3px rgba(33, 60, 61, .16); }
+
+/* One button shape in several colours: set --b. A "disabled" button keeps its place in the
+ * tab order (aria-disabled) so its tooltip can explain what is missing. */
+.btn {
+  --b: var(--deep);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px 16px;
+  border: 0; border-radius: var(--radius-sm);
+  background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--b);
+  color: #fff; font-weight: 700; cursor: pointer;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--b) 72%, #000), var(--shadow-sm);
+  transition: transform .12s, filter .12s;
+}
+.btn:hover { filter: brightness(.93); }
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--b) 72%, #000); }
+.btn[aria-disabled="true"], .btn:disabled {
+  background: #ded5c3; color: #55584e; cursor: not-allowed; filter: none; transform: none;
+  box-shadow: inset 0 0 0 1.5px #c9bea8;
+}
+.btn.jungle { --b: var(--jungle); }
+.btn.clay { --b: var(--clay); }
+.btn.plum { --b: var(--plum); }
+.btn.coral { --b: var(--coral); }
+.btn.quiet { background: var(--panel-hi); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line), var(--shadow-sm); }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 18px;
+  border-radius: 99px; background: rgba(36, 78, 85, .94); color: #fff; font-weight: 700;
+}
+
+
+/* ============================================================================================
+ * Part B: the game screen
+ * ============================================================================================ */
+
+/* A player's colour is passed in as --pc and a resource's colour as --rc.
+ * 1 screen and top bar, 2 ocean board, 3 player plaques, 4 log, toasts and pause,
+ * 5 map highlights */
+
+/* ---- 1. Screen and top bar ---------------------------------------------------------------- */
+/* Beside each other on desktop, filling the window. Below 1000px the dashboard moves under
+ * the board and the page scrolls. */
+.game-screen {
+  display: grid; gap: 12px 16px;
+  grid-template: "top top" auto "board dash" minmax(0, 1fr) / minmax(0, 1fr) clamp(380px, 32vw, 510px);
+  height: 100vh; height: 100dvh; min-height: 620px; padding: 12px 20px 16px;
+}
+.topbar { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand h1 { font-size: 30px; letter-spacing: .005em; white-space: nowrap; }
+.brand p { padding-top: 7px; color: var(--ink-soft); white-space: nowrap; }
+.brand-mark { width: 42px; height: 46px; flex: none; }
+.tools { display: flex; gap: 8px; }
+.tools .btn { min-height: 44px; padding: 6px 14px; font-size: 14px; }
+.tools .icon { width: 1.35em; height: 1.35em; }
+.dashboard { grid-area: dash; overflow-y: auto; scrollbar-width: thin; }
+
+/* ---- 2. Ocean board --------------------------------------------------------------------------- */
+/* The panel is a container and measures itself. Nothing may cover the island, its beach included.
+ *   phone         headline, players in a row, map, log
+ *   from 560px    the same, with the turn pill and the players' figures
+ *   from 700px    a column over the sea holds pill, headline and players, and the map takes the rest
+ *   from 1000px   there is room again for the pill in the corner */
+.board-panel {
+  grid-area: board; container: board / size;
+  position: relative; overflow: hidden; isolation: isolate; min-width: 0; min-height: 0;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(60% 75% at 50% 46%, rgba(190, 240, 240, .5), rgba(190, 240, 240, 0)),
+    linear-gradient(135deg, var(--ocean-hi), #5fb2cf 48%, var(--ocean-lo));
+  box-shadow: var(--shadow);
+}
+/* Inner edge: a pale rim, and shade at the corners. It never blocks the pointer. */
+.board-panel::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 3px rgba(255, 253, 247, .4), inset 0 0 70px rgba(16, 66, 92, .28);
+}
+/* The drawing may spill over its frame, so a wide panel shows more sea. */
+.board-map { position: absolute; inset: 92px 4px 66px; width: calc(100% - 8px); height: calc(100% - 158px); overflow: visible; }
+.prompt { position: absolute; z-index: 2; left: 18px; right: 18px; top: 14px; pointer-events: none; }
+.prompt h2 { font-size: clamp(15px, 5cqw, 21px); color: #12333a; text-shadow: 0 1px 0 rgba(255, 255, 255, .45); }
+.prompt p { display: none; margin-top: 3px; color: #163a42; font-weight: 600; text-wrap: balance; }
+.turn-pill {
+  display: none; position: absolute; z-index: 2; right: 14px; top: 12px; white-space: nowrap;
+  min-height: 38px; padding: 6px 16px 6px 13px; font-size: 14px; box-shadow: var(--shadow-sm);
+}
+.turn-pill::before {
+  content: ""; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--pc); box-shadow: 0 0 0 2.5px #fffdf7;
+}
+
+/* ---- 3. Player plaques ---------------------------------------------------------------------------- */
+.plaques {
+  position: absolute; z-index: 2; left: 12px; right: 12px; top: 50px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none;
+}
+.plaque {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  padding: 9px 9px 6px; border-radius: var(--radius-sm);
+  background: linear-gradient(var(--panel-hi), var(--panel-lo));
+  box-shadow: inset 0 4px 0 var(--pc), 0 0 0 1px rgba(33, 60, 61, .25), var(--shadow-sm);
+}
+.plaque-crest { display: none; }
+.plaque-name { display: flex; align-items: center; gap: 4px; font-size: 15px; line-height: 1.2; white-space: nowrap; }
+.plaque-name .icon { width: 17px; height: 17px; color: var(--jungle); }
+.plaque-points { display: flex; align-items: center; gap: 3px; font: 700 19px/1 "Times New Roman", Times, serif; }
+.plaque-points .icon { width: 16px; height: 16px; color: #a06d10; }
+.plaque-stats { display: none; grid-column: 1 / -1; justify-content: space-between; margin: 4px 0 0; padding: 0; list-style: none; }
+.plaque-stats li { display: flex; align-items: center; gap: 3px; padding: 1px 4px 1px 2px; border-radius: 7px; font-size: 13px; font-weight: 700; line-height: 18px; }
+.plaque-stats .icon { width: 16px; height: 16px; color: var(--ink-soft); }
+.plaque-stats .holds-award { background: var(--gold); }     /* holds the award for this figure */
+.plaque-stats .holds-award .icon { color: var(--ink); }
+.plaque.is-active { background: linear-gradient(#fffdf7, #fdecc0); box-shadow: inset 0 4px 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
+
+@container board (max-width: 429px) {
+  .plaques { gap: 7px; }
+  .plaque { padding-inline: 7px; }
+  .plaque-name { font-size: clamp(12px, 3.7cqw, 14px); }
+  .plaque-points .icon { display: none; }
+}
+@container board (min-width: 560px) {
+  .turn-pill, .plaque-stats { display: flex; }
+  .prompt { right: 200px; }
+  .plaques { top: 62px; }
+  .board-map { inset: 128px 4px 66px; height: calc(100% - 194px); }
+}
+@container board (min-width: 560px) and (max-width: 699px) {
+  .plaque-stats li { gap: 2px; padding: 1px 3px 1px 1px; font-size: 12.5px; }
+  .plaque-stats .icon { width: 14px; height: 14px; }
+}
+@container board (min-width: 700px) {
+  .board-map { inset: 6px 6px 66px 192px; width: calc(100% - 198px); height: calc(100% - 72px); }
+  .turn-pill { left: 18px; right: auto; top: 14px; }
+  .prompt { left: 20px; right: auto; top: 59px; max-width: min(36%, 430px); }
+  .prompt p { display: block; max-width: 23ch; }
+  .plaques { left: 18px; right: auto; top: 164px; grid-auto-flow: row; width: 178px; gap: 10px; }
+  .plaque { padding: 11px 11px 8px 15px; box-shadow: inset 5px 0 0 var(--pc), 0 0 0 1px rgba(33, 60, 61, .25), var(--shadow-sm); }
+  .plaque.is-active { box-shadow: inset 5px 0 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
+}
+/* Where that column hides the sea west of the island, the boat sails below it and nothing peeks out. */
+@container board (min-width: 700px) and (max-width: 999px) and (max-aspect-ratio: 8 / 5) {
+  .ba-boat-small > use { translate: 0 70px; }
+  .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"]) { display: none; }
+}
+/* A low window, or a phone on its side: names and points only. */
+@container board (min-width: 700px) and (max-height: 520px) {
+  .prompt p, .plaque-stats { display: none; }
+  .plaques { top: 116px; gap: 7px; }
+  .plaque { padding-block: 7px; }
+}
+@container board (min-width: 1000px) {
+  .board-map { inset: 6px 6px 66px 236px; width: calc(100% - 242px); }
+  .turn-pill { left: auto; right: 18px; top: 16px; min-height: 44px; font-size: 15px; }
+  .prompt { top: 16px; max-width: min(46%, 430px); }
+  .prompt h2 { font-size: clamp(21px, 2.5cqw, 29px); }
+  .prompt p { max-width: 27ch; font-size: 16px; }
+  .plaques { top: 158px; width: 226px; gap: 12px; }
+  .plaque { grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 13px 9px 11px; border-radius: var(--radius); box-shadow: 0 0 0 1px rgba(33, 60, 61, .2), var(--shadow-sm); }
+  .plaque.is-active { box-shadow: 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
+  .plaque-crest {
+    grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 50%; background: #dcebe6; box-shadow: inset 0 0 0 3px var(--pc), 0 0 0 1.5px var(--ink);
+  }
+  .plaque-crest .icon { width: 27px; height: 27px; }
+  .plaque-name { font-size: 17px; }
+  .plaque-points { font-size: 23px; }
+  .plaque-stats { grid-column: 2 / -1; }
+}
+/* Very wide panels have sea to spare on both sides, so the island can sit in the middle. */
+@container board (min-width: 1000px) and (min-aspect-ratio: 17 / 10) {
+  .board-map { left: 6px; width: calc(100% - 12px); }
+}
+
+/* ---- 4. Log strip, full log, toasts and pause ------------------------------------------------------------ */
+.log-strip {
+  position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px;
+  display: flex; align-items: center; gap: 16px; height: 50px; padding: 3px 4px 3px 16px;
+  background: rgba(255, 253, 247, .96); border-radius: 14px; box-shadow: var(--shadow-sm);
+  color: var(--ink); white-space: nowrap;
+}
+.log-strip h3 { font-size: 16px; }
+.log-strip ol {
+  display: flex; flex: 1; gap: 20px; min-width: 0; margin: 0; padding: 2px; list-style: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);   /* older news fades out */
+}
+.log-strip li, .log-full li { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); }
+.log-strip li { flex: none; }
+.log-strip li:first-child { color: var(--ink); font-weight: 600; }
+:is(.log-strip, .log-full) li::before {
+  content: ""; width: 11px; height: 11px; flex: none; border-radius: 50%;
+  background: var(--pc); box-shadow: 0 0 0 1.5px var(--ink);
+}
+:is(.log-strip, .log-full) .icon { width: 18px; height: 18px; }
+.log-more { min-height: 44px; padding: 4px 14px; font-size: 14px; box-shadow: inset 0 0 0 1.5px var(--line); }
+@container board (max-width: 699px) { .log-strip:has(li) h3 { display: none; } }      /* on a small board the news needs the room */
+@container board (min-width: 700px) { .log-strip { left: 18px; right: 18px; bottom: 14px; } }
+.log-full {
+  position: absolute; z-index: 4; right: 12px; bottom: 70px; width: min(430px, 100% - 24px); max-height: calc(100% - 140px);
+  padding: 6px 18px 14px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel-hi); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+}
+.log-full h3 { position: sticky; top: -6px; padding: 10px 0 4px; background: var(--panel-hi); font-size: 16px; }
+.log-full ol { margin: 0; padding: 0 2px; list-style: none; }
+.log-full li { padding: 3px 0; color: var(--ink); }
+
+/* News keeps off the island: it lies on the log below the map, or beside the coast where the sea is wide. */
+.toasts { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: 12px; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+@container board (max-width: 699px) { .toast:nth-last-child(n + 3) { display: none; } }
+@container board (min-width: 700px) { .toasts { left: 18px; right: auto; bottom: 74px; justify-items: start; max-width: min(34%, 340px); } }
+.toast {
+  display: flex; align-items: center; gap: 9px; padding: 9px 18px 10px 14px; border-radius: 14px;
+  background: var(--ink); color: #fffdf7; font-weight: 600; box-shadow: 0 0 0 1.5px rgba(255, 253, 247, .55), var(--shadow);
+  animation: toast-in .25s ease-out;
+}
+.toast.good { background: #285f56; }
+.toast.bad { background: #8f3427; }
+.toast .icon { width: 24px; height: 24px; }
+@keyframes toast-in { from { transform: translateY(12px); opacity: 0; } }
+
+.veil { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 18px; background: rgba(20, 52, 60, .62); color: #fff; }
+.veil[hidden] { display: none; }
+.veil h2 { font-size: 38px; }
+.veil .btn { min-width: 170px; min-height: 52px; font-size: 17px; box-shadow: 0 0 0 2px #fffdf7, var(--shadow); }
+
+.float-tip {
+  position: fixed; z-index: 50; max-width: min(290px, calc(100vw - 16px)); padding: 7px 13px 8px; border-radius: 9px;
+  background: var(--ink); color: #fffdf7; font-size: 14px; line-height: 19px; pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(255, 253, 247, .5), var(--shadow);
+}
+.float-tip[hidden] { display: none; }
+.float-tip b { display: block; color: #ffdf9a; }
+.float-tip::after { content: ""; position: absolute; top: 100%; left: calc(var(--x) - 6px); border: 6px solid transparent; border-bottom-width: 0; border-top-color: var(--ink); }
+.float-tip.below::after { top: auto; bottom: 100%; border-width: 0 6px 6px; border-bottom-color: var(--ink); }
+
+@media (max-width: 1240px) { .brand p { display: none; } .tools .btn { padding-inline: 11px; } }
+@media (max-width: 999px) {
+  .game-screen { grid-template: "top" auto "board" auto "dash" auto / minmax(0, 1fr); height: auto; min-height: 0; padding: 10px 12px 14px; }
+  .board-panel { height: clamp(min(470px, 100vh - 12px), 58vh, 780px); }
+  .dashboard { overflow: visible; }
+}
+/* Players in a row above the map: as tall as the whole island needs, with the dice still in sight. */
+@media (max-width: 723px) { .board-panel { height: clamp(470px, min(92vw + 140px, 100vh - 250px), 780px); } }
+@media (max-width: 860px) {
+  .tools { gap: 6px; }
+  .tools .btn { width: 44px; padding: 0; }
+  .tools .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 480px) {
+  .brand-mark { display: none; }
+  .brand h1 { font-size: 20px; }
+  .topbar { flex-wrap: wrap; }
+}
+
+/* ---- 5. Map highlights ---------------------------------------------------------------------------------- */
+/* Only three things on the map react to the pointer: tiles and buildings have a tooltip, and the
+ * legal places ("picks") can be chosen. data-picks says what kind is on offer, because nothing may
+ * get in its way: no building on top of a path or a tile, and no tile's tooltip over a path. */
+.board-map { pointer-events: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.map-tips { fill: transparent; }
+.map-tips, .map-buildings, .pick-hit { pointer-events: auto; }
+[data-picks="edge"] :is(.map-tips, .map-buildings), [data-picks="hex"] .map-buildings { pointer-events: none; }
+
+/* render.js makes every legal place a button, <g class="pick">. In it lie, from the bottom, the mark,
+ * a ghost of the piece, a ring for the keyboard and .pick-hit, the invisible shape that catches
+ * the pointer. The mark moves only behind what you aim at.
+ *   corner .spot-pulse .spot .spot-core          outpost to upgrade .spot-pulse .spot-ring-edge .spot-ring
+ *   path .spot-pulse-road .spot-road-edge .spot-road          tile .spot-tile */
+.pick { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pick:focus-visible { outline: none; box-shadow: none; }
+.pick-hit { fill: transparent; }
+.spot { fill: #fffdf7; stroke: #12333a; stroke-width: 2.2; }
+.spot-core { fill: var(--pc, #cf463f); }
+.spot-pulse { fill: none; stroke: #ffd65e; stroke-width: 4; animation: spot-pulse 1.6s ease-out infinite; }
+.spot-ring { fill: none; stroke: #fffdf7; stroke-width: 3.5; }
+.spot-ring-edge { fill: none; stroke: #12333a; stroke-width: 7; }
+.spot-road { stroke: #fffdf7; stroke-width: 7; stroke-linecap: round; }
+.spot-road-edge { stroke: #12333a; stroke-width: 11; stroke-linecap: round; }
+.spot-pulse-road { stroke: #ffd65e; stroke-width: 17; stroke-linecap: round; animation: spot-glow 1.6s ease-in-out infinite; }
+.spot-tile { fill: rgba(255, 230, 150, .16); stroke: #ffd65e; stroke-width: 3.5; }
+/* The opening offers some fifty corners at once: smaller marks with a steady glow. */
+.is-crowded :is(.spot, .spot-core, .spot-pulse) { transform: scale(.8); animation: none; }
+/* Only transform and opacity move, so the browser never has to paint the island again. */
+@keyframes spot-pulse { 0%, 15% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes spot-glow { 50% { opacity: .25; } }
+
+/* Pointed at: the mark makes room for the piece itself, in the player's colour. */
+.pick-halo { fill: #ffe7a3; stroke: #c98f1f; stroke-width: 1.5; }
+.pick-ring { fill: none; stroke: #12333a; stroke-width: 3.5; }
+.pick-ghost, .pick-halo, .pick-ring { display: none; }
+.pick:is(:hover, :focus-visible) :is(.pick-ghost, .pick-halo), .pick:focus-visible .pick-ring { display: inline; }
+.pick:is(:hover, :focus-visible) :is(.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge) { display: none; }
+.pick:is(:hover, :focus-visible) .spot-tile { fill: rgba(255, 230, 150, .42); stroke: #fffdf7; }
+.pick-ring[href] { stroke-width: 9; }                /* a tile's ring lies under its outline */
+[data-picks="hex"] .pick-ghost { opacity: .7; }      /* the real raider is still on the map */
+
+/* Motion for the drawings in boardArt.js. render.js lends .is-new to a piece that was just placed
+ * and .is-rolled to the number of a tile that pays. Boats ride a slow swell on their own. */
+.ba-pop { transform-box: fill-box; transform-origin: 50% 100%; }
+.ba-piece.is-new .ba-pop { animation: piece-drop .45s cubic-bezier(.3, 1.5, .5, 1) both; }
+.ba-road.is-new .ba-pop { animation-name: road-lay; transform-origin: center; }      /* lies at an angle, so it cannot fall */
+.ba-token .ba-pop { transform-origin: center; }
+.ba-token.is-rolled .ba-pop { animation: token-hop .7s ease-in-out 2; }
+.ba-token.is-rolled .ba-pop > circle:first-of-type { stroke: #ffcf3f; stroke-width: 4; }
+.ba-boat { animation: swell 6s ease-in-out infinite; }
+.ba-boat-small { animation-duration: 4.5s; }
+.gain { --zoom: 1; transform: scale(var(--zoom)); animation: gain-rise 1.5s .35s ease-out both; }     /* after the dice */
+@container board (max-width: 559px) { .gain { --zoom: 1.35; } }
+.gain text { font: 700 15px var(--sans); text-anchor: middle; }
+@keyframes piece-drop { from { transform: translateY(-24px) scale(.8); opacity: 0; } }
+@keyframes road-lay { from { transform: scale(.2, 1); opacity: 0; } }
+@keyframes token-hop { 50% { transform: scale(1.28); } }
+@keyframes swell { 50% { transform: translateY(2.5px); } }
+@keyframes gain-rise {
+  0% { transform: translateY(20px) scale(.5); opacity: 0; }
+  20%, 65% { transform: scale(var(--zoom)); opacity: 1; }
+  100% { transform: translateY(-16px) scale(var(--zoom)); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot-pulse { animation: none; transform: scale(1.3); opacity: .9; }
+  .spot-pulse-road, .ba-boat, .gain, .ba-piece.is-new .ba-pop, .ba-token.is-rolled .ba-pop { animation: none; }
+}
+
+
+/* ============================================================================================
+ * Part C: the dashboard
+ * ============================================================================================ */
+
+/* dashboard.css: the player's mat.
+ *
+ * Everything on it is an object from the table: resource cards in a tray, pieces waiting in
+ * their bays, development cards, dice, and peg tracks. The panel measures itself (container
+ * queries), so one set of markup works beside the board, below it, and on a phone.
+ * Needs the tokens, .panel, .tray and .btn from styles.css.
+ *
+ * 1 mat, 2 header, 3 resources, 4 build and trade, 5 development cards, 6 turn, 7 stats,
+ * 8 tooltip, 9 sizes and re-flow */
+
+/* ---- 1. Mat -------------------------------------------------------------------------- */
+:root {
+  /* Unavailable things lie flat on the mat: no shadow, no colour, text still 5:1. */
+  --slab: #e3dac8;
+  --slab-edge: #c8bca4;
+  --mute: #55584e;
+  --lacking: #b5382b;    /* marks a cost you cannot pay */
+  --card-edge: rgba(33, 60, 61, .3);
+  /* Sizes. Section 9 changes them on .dash-body for short, narrow and wide panels. */
+  --dash-pad: 16px;
+  --dash-gap: 10px;      /* between sections */
+  --res-h: 63px;         /* resource card, the disc on it and the count on it */
+  --res-pic: 34px;
+  --res-num: 27px;
+  --build-h: 46px;       /* build button, and the bay in it where the piece waits */
+  --bay-w: 50px;
+  --dev-w: 110px;        /* development card and its picture */
+  --dev-art: 44px;
+  --die: 46px;
+  --turn-h: 49px;        /* Roll Dice and End Turn */
+}
+.dashboard { container: dash / inline-size; min-width: 0; }
+.dash-body {
+  display: grid; gap: var(--dash-gap); align-content: space-between;
+  grid-template: "head" "res" "build" "dev" "turn" "stats" / minmax(0, 1fr);
+  min-height: 100%; padding: var(--dash-pad) calc(var(--dash-pad) + 4px);
+}
+.dash-body > * { min-width: 0; }
+.dash-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-bottom: 5px; }
+.dash-title h3 { font: 700 15px/20px var(--sans); }
+.dash-title p { font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+
+/* ---- 2. Header ------------------------------------------------------------------------ */
+.dash-head { grid-area: head; display: flex; align-items: center; gap: 12px; }
+.seat {
+  --pc: #cf463f;
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px;
+  border: 3px solid var(--pc); border-radius: 50%; background: radial-gradient(#fffdf7 55%, #f0e3c6);
+  box-shadow: 0 0 0 1px var(--card-edge), var(--shadow-sm);
+}
+.seat .icon { width: 27px; height: 27px; margin-top: -2px; }
+.who { flex: 1; min-width: 0; }
+.who h2 { font-size: 23px; line-height: 25px; }
+.who p { font-size: 15px; line-height: 19px; color: var(--ink-soft); }
+.vp {
+  flex: none; display: grid; grid-template: "now goal" auto "now word" auto / auto auto; align-items: center; column-gap: 7px;
+  padding: 1px 14px 2px 13px; border-radius: 13px; color: var(--ink);
+  background: linear-gradient(#f6dfa0, #dfae50);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .75), 0 0 0 1px #a97c2b, 0 3px 0 #a97c2b, var(--shadow-sm);
+}
+/* Georgia's own figures hang below the line, so the score uses Times. */
+.vp b { grid-area: now; font: 700 40px/40px "Times New Roman", Times, serif; }
+.vp span { grid-area: goal; align-self: end; font: 700 19px/18px "Times New Roman", Times, serif; }
+.vp small { grid-area: word; align-self: start; font: 600 13px/15px var(--sans); }
+
+/* ---- 3. Resources --------------------------------------------------------------------- */
+.res-tray { grid-area: res; display: grid; grid-template: auto 1fr / minmax(0, 1fr); padding: 7px 12px 14px; }
+.res-tray .dash-title { margin-bottom: 4px; }
+.hand-size { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; color: var(--ink-soft); white-space: nowrap; }
+.hand-size .icon { width: 17px; height: 17px; }
+.hand-size.over { padding: 0 10px 0 7px; border-radius: 99px; background: #fbe2d9; color: #8c2c20; font-weight: 700; box-shadow: inset 0 0 0 1.5px #d98a7c; }
+.res-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; margin: 0; padding: 0; list-style: none; }
+.res-card {
+  --rc: #6eaa68;
+  display: grid; grid-template: "pic num" minmax(0, 1fr) "name name" 17px / auto auto; place-content: stretch center; align-items: center; column-gap: 5px;
+  min-height: var(--res-h); border: 3px solid #fffdf7; border-radius: 10px; color: var(--ink);
+  background: linear-gradient(color-mix(in srgb, var(--rc) 74%, #fff), var(--rc) 62%) 0 0 / 100% calc(100% - 17px) no-repeat padding-box #fffdf7;
+  box-shadow: 0 0 0 1px var(--card-edge), 0 3px 5px rgba(33, 60, 61, .22);
+}
+.res-pic { grid-area: pic; display: grid; place-items: center; width: var(--res-pic); height: var(--res-pic); border-radius: 50%; background: #fffaea; box-shadow: 0 1px 2px rgba(33, 60, 61, .35); }
+.res-pic .icon { width: 80%; height: 80%; }
+.res-num { grid-area: num; min-width: 15px; text-align: center; font-size: var(--res-num); line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+.res-card.many { column-gap: 2px; }   /* 10 or more */
+.res-card.many .res-num { font-size: calc(var(--res-num) * .82); letter-spacing: -.06em; }
+.res-name { grid-area: name; align-self: end; text-align: center; font-size: 13px; line-height: 16px; font-weight: 600; }
+/* A pile shows its edges: data-pile is the number of cards below the top one, at most 3. */
+.res-card[data-pile="1"] { box-shadow: 0 0 0 1px var(--card-edge), 0 3px 0 #f1e7d2, 0 3px 0 1px var(--card-edge), 0 6px 6px rgba(33, 60, 61, .22); }
+.res-card[data-pile="2"] { box-shadow: 0 0 0 1px var(--card-edge), 0 3px 0 #f1e7d2, 0 3px 0 1px var(--card-edge), 0 6px 0 #e9dcc1, 0 6px 0 1px var(--card-edge), 0 9px 7px rgba(33, 60, 61, .22); }
+.res-card[data-pile="3"] { box-shadow: 0 0 0 1px var(--card-edge), 0 3px 0 #f1e7d2, 0 3px 0 1px var(--card-edge), 0 6px 0 #e9dcc1, 0 6px 0 1px var(--card-edge), 0 9px 0 #e0d1b2, 0 9px 0 1px var(--card-edge), 0 12px 7px rgba(33, 60, 61, .22); }
+/* None left: only the outline printed on the tray. */
+.res-card.empty { padding: 1px; border: 2px dashed #a3bab4; background: none; box-shadow: none; color: var(--ink-soft); }
+.res-card.empty .res-pic { background: none; box-shadow: none; }
+.res-card.empty .res-pic .icon { filter: grayscale(1); opacity: .42; }
+.res-card.empty .res-num { font-weight: 600; }
+
+/* ---- 4. Build and trade ------------------------------------------------------------------ */
+.dash-build { grid-area: build; }
+.build-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; }
+.build {
+  position: relative; display: grid; grid-template: "bay name" auto "bay cost" auto / var(--bay-w) minmax(0, 1fr);
+  align-content: center; align-items: center; justify-content: stretch; gap: 3px 9px;
+  min-height: var(--build-h); padding: 4px 8px 4px 4px; text-align: left; line-height: 1.15;
+  /* The light catches only the top edge, so the white label keeps its contrast. */
+  background: linear-gradient(rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 5px) var(--b);
+}
+.build.deep2 { --b: var(--deep-2); }
+.bay {
+  grid-area: bay; align-self: stretch; display: grid; align-content: center; justify-items: center;
+  border-radius: 9px; background: linear-gradient(#eadfc6, #fffdf7 45%); color: var(--ink);
+  font-size: 13px; line-height: 14px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 1px 3px rgba(20, 35, 36, .55);
+}
+.bay .icon { width: 25px; height: 25px; }
+.bay small { font-size: inherit; }
+.build-name { grid-area: name; font-size: 15px; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
+.build .cost { grid-area: cost; display: flex; gap: 5px; }
+.build .cost > span {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 5px 0 2px; border-radius: 6px;
+  background: #fffdf7; color: var(--ink); font-size: 13px; line-height: 1; font-weight: 700;
+}
+.build .cost .icon { width: 17px; height: 17px; margin-right: 1px; }
+.build .cost .short { background: #fde8e1; color: #94291c; box-shadow: 0 0 0 1.5px var(--lacking); }
+.build[aria-disabled="true"], .turn-row .btn[aria-disabled="true"] { background: var(--slab); color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--slab-edge); }
+.build[aria-disabled="true"] .bay { background: rgba(255, 253, 247, .45); color: var(--mute); box-shadow: none; }
+.build[aria-disabled="true"] .bay .icon { filter: saturate(.25); opacity: .6; }
+.build[aria-disabled="true"] .cost > span:not(.short) { background: rgba(255, 253, 247, .6); color: var(--mute); }
+/* Placing this piece now: pressed in, ringed in gold, and the same button cancels. */
+.build[aria-pressed="true"] {
+  transform: translateY(2px); background: color-mix(in srgb, var(--b) 78%, #0b2022);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, .45), 0 0 0 3px var(--gold), 0 0 0 4px #8a6420;
+}
+.build.wide { grid-column: 1 / -1; grid-template: "bay name cost" / var(--bay-w) auto 1fr; min-height: 44px; }
+.build.wide .cost { justify-self: end; }
+.build.wide .cost > span { padding: 0 8px; height: 22px; }
+
+/* ---- 5. Development cards ------------------------------------------------------------------ */
+.dash-dev { grid-area: dev; position: relative; }
+.dev-row {
+  display: flex; gap: 10px; margin: -2px -6px -4px; padding: 4px 6px 9px; list-style: none;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 6px;
+  scrollbar-width: thin; scrollbar-color: #bcae92 transparent;
+  /* The right edge fades while there are more cards to scroll to. */
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade)), transparent);
+  animation: more-cards linear; animation-timeline: scroll(self inline);
+}
+@property --fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more-cards { from { --fade: 40px; } 90%, to { --fade: 0px; } }
+.dev-row > li { flex: none; scroll-snap-align: start; }
+.dev-card {
+  position: relative; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); width: var(--dev-w); height: 100%; padding: 4px;
+  border: 0; border-radius: 11px; background: #fffdf7; color: var(--ink); text-align: center; font-size: 13px; line-height: 15px;
+  cursor: pointer; box-shadow: 0 0 0 1px var(--card-edge), 0 3px 5px rgba(33, 60, 61, .25); transition: transform .12s;
+}
+.dev-card:hover { transform: translateY(-2px); }
+.dev-card:focus-visible { outline-offset: 1px; }
+.card-art { display: block; width: 100%; height: var(--dev-art); border-radius: 7px; }
+.dev-name { margin-top: 3px; font-weight: 700; white-space: nowrap; overflow-x: clip; letter-spacing: -.01em; }
+.dev-text { color: var(--ink-soft); text-wrap: balance; }
+.dev-state { margin-top: 3px; border-radius: 7px; line-height: 22px; font-weight: 700; white-space: nowrap; background: var(--jungle); color: #fff; }
+.dev-card[aria-disabled="true"] { cursor: default; transform: none; }
+.dev-card[aria-disabled="true"] .dev-state { background: var(--slab); color: var(--mute); }
+.dev-card.wait .card-art { filter: saturate(.35) opacity(.75); }
+.dev-card.counts .dev-state { background: #f0d48d; color: var(--ink); }
+.dev-count { position: absolute; top: 7px; left: 7px; min-width: 26px; padding: 0 5px; border-radius: 99px; background: var(--ink); color: #fff; font-weight: 700; line-height: 20px; box-shadow: 0 0 0 1.5px #fffdf7; }
+.dev-card[data-pile="1"] { box-shadow: 0 0 0 1px var(--card-edge), 0 3px 0 #f1e7d2, 0 3px 0 1px var(--card-edge), 0 5px 5px rgba(33, 60, 61, .25); }
+.dev-card[data-pile="2"] { box-shadow: 0 0 0 1px var(--card-edge), 0 3px 0 #f1e7d2, 0 3px 0 1px var(--card-edge), 0 6px 0 #e9dcc1, 0 6px 0 1px var(--card-edge), 0 8px 5px rgba(33, 60, 61, .25); }
+/* As tall as a card, so the mat does not jump when the first one is bought. */
+.dev-empty { display: flex; align-items: center; gap: 16px; min-height: calc(var(--dev-art) + 88px); padding: 8px 20px; border: 1.5px dashed var(--slab-edge); border-radius: 12px; color: var(--ink-soft); line-height: 20px; }
+.dev-empty b { display: block; color: var(--ink); }
+.dev-empty .icon { width: 70px; height: 70px; transform: rotate(-5deg); }
+
+/* ---- 6. Turn ------------------------------------------------------------------------------- */
+.dash-turn { grid-area: turn; }
+.turn-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }
+.dice { display: flex; gap: 8px; }
+.die { display: block; width: var(--die); height: var(--die); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); }
+.dice.ready .die:first-child { transform: rotate(-9deg); }
+.dice.ready .die:last-child { transform: rotate(7deg) translateY(1px); }
+.turn-row .btn { position: relative; min-height: var(--turn-h); padding: 8px; border-radius: 14px; font-size: 17px; white-space: nowrap; }
+/* The one thing to do next. */
+.btn.next { box-shadow: 0 3px 0 color-mix(in srgb, var(--b) 72%, #000), 0 0 0 3px var(--gold), 0 3px 0 4px #8a6420, 0 4px 16px 3px rgba(214, 158, 54, .6); }
+
+/* ---- 7. Stats --------------------------------------------------------------------------------- */
+.dash-stats { grid-area: stats; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding-top: 9px; border-top: 1.5px solid var(--line); }
+.stat { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.stat > .icon { width: 17px; height: 17px; }
+.stat > b { font-size: 15px; }
+/* Pegs on the way to an award; the labelled ones pay out. */
+.track { display: flex; align-items: center; gap: 3px; margin-left: 3px; }
+.track i { width: 9px; height: 9px; border-radius: 50%; background: #d5c9b1; box-shadow: inset 0 1px 2px rgba(33, 60, 61, .55); }
+.track .goal { width: auto; height: auto; padding: 0 5px; border-radius: 6px; font: 700 13px/18px var(--sans); color: var(--mute); background: var(--slab); box-shadow: inset 0 0 0 1px var(--slab-edge); }
+.track .on { background: var(--gold); box-shadow: inset 0 0 0 1px #94691f; }
+.track .goal.on { color: var(--ink); }
+
+/* ---- 8. Movement ---------------------------------------------------------------------------------- */
+@keyframes die-tumble { 0% { transform: translateY(-26px) rotate(-220deg); } 55% { transform: translateY(0) rotate(20deg); } 75% { transform: translateY(-7px) rotate(-8deg); } 100% { transform: none; } }
+@keyframes card-gain { 35% { transform: translateY(-9px) scale(1.07); } }
+.dice.rolling .die { animation: die-tumble .6s ease-out; }
+.dice.rolling .die:last-child { animation-duration: .72s; }
+.res-card.gained { animation: card-gain .55s ease-in-out .35s; }
+
+/* ---- 9. Sizes and re-flow ------------------------------------------------------------------------ */
+/* Beside the board on a short screen, such as 1280 x 720. */
+@media (min-width: 1000px) and (max-height: 800px) {
+  .dash-body { --dash-pad: 12px; --dash-gap: 8px; --res-h: 58px; --res-pic: 31px; --dev-art: 36px; --turn-h: 46px; --die: 42px; }
+  .res-tray { padding-top: 5px; padding-bottom: 13px; }
+}
+/* Below the board on a phone or small tablet: the turn buttons come first, within thumb reach. */
+@media (max-width: 999px) {
+  .dash-body { grid-template: "head" "turn" "res" "build" "dev" "stats" / minmax(0, 1fr); }
+}
+
+/* Compact parts, for a slim side panel, a phone, or one column of a tablet. */
+@container dash (max-width: 459px) or (min-width: 730px) {
+  .dash-body { --dash-pad: 12px; --res-pic: 27px; --res-num: 23px; --bay-w: 32px; --build-h: 44px; --die: 40px; }
+  .build { gap: 2px 7px; padding: 3px 5px 3px 4px; }
+  .build-name { font-size: 14px; letter-spacing: -.015em; }
+  .bay small { display: none; }
+  .build .cost { gap: 3px; }
+  .build .cost > span { padding: 0 3px 0 1px; }
+  .build .cost .icon { width: 16px; height: 16px; margin-right: 0; }
+  .res-tray { padding-left: 9px; padding-right: 9px; }
+  .res-cards { gap: 7px; }
+  .res-card { column-gap: 3px; }
+  .turn-row { gap: 9px; }
+  .turn-row .btn { padding: 4px; font-size: 16px; gap: 5px; }
+  .turn-row .icon { width: 20px; height: 20px; }
+  .dice { gap: 6px; }
+}
+@container dash (max-width: 459px) {
+  .track i:not(.goal) { display: none; }
+}
+/* The smallest phones: costs get the full width of their button. */
+@container dash (max-width: 369px) {
+  .build:not(.wide) { grid-template: "bay name" 24px "cost cost" auto / auto minmax(0, 1fr); }
+  .build:not(.wide) .bay { grid-template-columns: auto auto; align-items: center; gap: 2px; padding: 0 5px 0 3px; }
+  .bay .icon { width: 20px; height: 20px; }
+  .opt, .hand-size.over .icon { display: none; }
+  .hand-size.over { padding: 0 9px; }
+  .track i:not(.goal) { display: block; }
+}
+
+/* Below the board on a tablet held upright: two columns. */
+@container dash (min-width: 730px) {
+  .dash-body { column-gap: 16px; grid-template: "head turn" auto "res build" auto "stats build" 1fr "dev dev" auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .dash-turn .dash-title { display: none; }
+  .dash-stats { align-self: center; flex-direction: column; padding-top: 0; border-top: 0; }
+}
+/* Below the board on a wide tablet: three columns, about 230px tall. */
+@container dash (min-width: 965px) {
+  .dash-body {
+    --dash-gap: 8px; --dev-art: 34px; column-gap: 14px;
+    grid-template: "head build turn" auto "res build dev" 1fr "stats stats dev" auto / minmax(0, 300fr) 346px minmax(0, 280fr);
+  }
+  /* Tall, slim cards: the count goes under the picture. */
+  .res-card, .res-card.many { --res-pic: 28px; --res-num: 22px; grid-template: "pic" auto "num" 1fr "name" 17px / auto; place-content: stretch center; justify-items: center; padding-top: 2px; }
+  .res-num { line-height: 20px; }
+  .dash-stats { flex-direction: row; justify-content: flex-start; column-gap: 32px; }
+  .turn-row .icon, .hand-size.over .icon { display: none; }
+}
+@container dash (min-width: 1040px) {
+  .dash-body { grid-template-columns: minmax(0, 315fr) 350px minmax(0, 325fr); }
+  .turn-row .icon { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard *, .toast { transition: none; animation: none !important; }
+}
+
+
+/* ============================================================================================
+ * Part D: dialogs
+ * ============================================================================================ */
+
+/* Native <dialog> elements, filled by dialogs.js. What is inside reacts to the width of its
+ * dialog, not of the window, through container queries.
+ *
+ * 1 dialog shell, 2 settings controls, 3 choosing cards, 4 trading, 5 what the game asks,
+ * 6 result screen, 7 score and statistics tables, 8 rules, 9 start menu, 10 motion. */
+
+/* ---- 1. Dialog shell ------------------------------------------------------------------ */
+.dialog {
+  --width: 680px;
+  width: min(var(--width), calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto; padding: 0; border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgba(10, 30, 34, .5);
+  overflow: hidden;
+}
+.dialog.small { --width: 500px; }
+.dialog.book { --width: 900px; }
+.dialog.wide { --width: 1000px; }
+/* Some browsers focus the dialog itself when it opens. That needs no ring, and neither do
+ * titles, which only take the focus so that a screen reader starts there. */
+.dialog:focus-visible { outline: none; box-shadow: 0 24px 60px rgba(10, 30, 34, .5); }
+.dialog :is(h2, h3, h4):focus { outline: none; box-shadow: none; }
+/* Only the body scrolls, so the title and the buttons stay in reach on a short window. */
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: rgba(16, 42, 48, .62); }
+html:has(dialog[open]) { overflow: hidden; }
+/* The start menu covers the whole window and scrolls as one page. */
+.dialog.full { width: 100%; height: 100%; max-height: none; border-radius: 0; background: #2e82a2; box-shadow: none; overflow: hidden auto; }
+.dialog.full[open] { display: block; }
+.dialog-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px 20px 14px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-head h2 { flex: 1; font-size: 28px; }
+.dialog-head .btn { width: 44px; padding: 0; flex: none; }
+.dialog-head > .icon { width: 46px; height: 46px; margin: -4px 6px -4px 0; }
+.dialog-head .card-art, .deal-art .card-art { width: 92px; height: 46px; box-shadow: 0 0 0 1px var(--card-edge), var(--shadow-sm); }
+.dialog-head .card-art { display: inline-block; margin: -2px 14px -2px -6px; vertical-align: middle; }
+.dialog-body {
+  container: dialog / inline-size;
+  flex: 1 1 auto; min-height: 0;
+  padding: 18px 28px 20px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.dialog-body:focus-visible { outline-offset: -5px; box-shadow: none; }
+.dialog-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px;
+  padding: 14px 28px 20px;
+  border-top: 1px solid var(--line);
+}
+/* A remark beside the buttons, such as "3 of 5 chosen". */
+.progress { margin-right: auto; color: var(--ink-soft); }
+.progress b { font-size: 21px; color: var(--ink); }
+/* What just happened, or why a move was refused, in place of the usual remark. */
+.dialog .news { color: var(--ink); font-weight: 700; }
+
+@media (max-width: 600px) {
+  .dialog-head, .dialog-body, .dialog-foot { padding-inline: 16px; }
+  .dialog-foot { gap: 10px; padding-block: 12px 16px; }
+  .dialog-foot .btn { flex: 1 1 auto; padding-inline: 10px; }
+}
+
+/* ---- 2. Settings controls --------------------------------------------------------------- */
+.field-group { margin-bottom: 4px; font-size: 20px; }
+.field-group small { margin-left: 6px; color: var(--ink-soft); font: 500 14px var(--sans); }
+.field + .field-group { margin-top: 24px; }
+.field {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 24px;
+  padding: 9px 0;
+}
+.field + .field { border-top: 1px solid var(--line); }
+.field-name { align-self: end; font-weight: 700; }
+.field-hint { grid-column: 1; align-self: start; color: var(--ink-soft); font-size: 14px; }
+.field > .seg, .field > input { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Segmented radios. The real radio covers its segment, so clicks, arrow keys and screen
+ * readers all work as usual. */
+.seg {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px;
+  padding: 4px; border-radius: var(--radius);
+  background: var(--mint); box-shadow: inset 0 1px 3px rgba(33, 60, 61, .2);
+}
+.seg label { position: relative; display: grid; }
+.seg label:focus-within { z-index: 1; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span {
+  display: grid; place-items: center; min-height: 44px; padding: 4px 16px;
+  border-radius: var(--radius-sm); font-weight: 600; line-height: 1.2; text-align: center;
+}
+.seg input:hover:not(:checked) + span { background: rgba(36, 78, 85, .12); }
+.seg input:checked + span {
+  background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep);
+  color: #fff; box-shadow: var(--shadow-sm);
+}
+.seg input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
+
+/* A switch is a checkbox with role="switch". The whole row is its label. */
+.switch { cursor: pointer; }
+.switch input {
+  appearance: none; position: relative; width: 76px; height: 44px; margin: 0 -4px 0 0; cursor: pointer;
+  border: 4px solid transparent; border-radius: 99px; background: #d8ccb4 padding-box;
+  transition: background-color .15s;
+}
+.switch input::before {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--panel-hi); box-shadow: var(--shadow-sm); transition: transform .15s;
+}
+.switch input::after {
+  content: "Off"; position: absolute; inset: 0 11px 0 auto; display: grid; place-items: center;
+  font-size: 14px; font-weight: 700; color: var(--ink);
+}
+.switch input:checked { background-color: var(--jungle); }
+.switch input:checked::before { transform: translateX(32px); }
+.switch input:checked::after { content: "On"; inset: 0 auto 0 12px; color: #fff; }
+
+@container dialog (max-width: 560px) {
+  .field { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; }
+  .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
+  .field.switch { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .seg span { padding-inline: 4px; }
+}
+/* Fits all of it on a laptop without scrolling. */
+@media (max-height: 760px) {
+  .dialog-body { padding-block: 14px; }
+  .field { padding-block: 5px; }
+  .field + .field-group { margin-top: 12px; }
+}
+
+/* ---- 3. Choosing cards -------------------------------------------------------------------- */
+/* One line per resource, with one or two steppers at the end. */
+.steps { display: grid; margin: 0; padding: 0; list-style: none; }
+.dialog-body > .steps { margin-top: 12px; }
+.steps li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.steps li + li { border-top: 1px solid rgba(33, 60, 61, .14); }
+.steps .res-pic { --res-pic: 36px; flex: none; margin: 0 3px; box-shadow: 0 0 0 3px var(--rc), 0 0 0 4px var(--card-edge); }
+.step-what { flex: 1; min-width: 0; line-height: 1.2; }
+.step-what small { display: block; color: var(--ink-soft); font-size: 13px; }
+.stepper {
+  flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; width: 128px;
+  border-radius: var(--radius-sm); background: var(--panel-hi); box-shadow: inset 0 0 0 1.5px var(--line), var(--shadow-sm);
+  touch-action: manipulation; user-select: none;      /* quick taps count, and nothing else happens */
+}
+.step { position: relative; height: 44px; padding: 0; border: 0; border-radius: inherit; background: none; color: var(--deep); cursor: pointer; }
+.step::before, .step.more::after { content: ""; position: absolute; inset: 0; width: 15px; height: 3px; margin: auto; border-radius: 2px; background: currentColor; }
+.step.more::after { transform: rotate(90deg); }
+.step:hover { background: rgba(36, 78, 85, .1); }
+.step:active { background: rgba(36, 78, 85, .22); }
+.step[aria-disabled] { background: none; color: #bdb29c; cursor: not-allowed; }
+.step-num { border-radius: 6px; color: var(--ink-soft); font-size: 19px; line-height: 32px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper.on { box-shadow: inset 0 0 0 2px var(--deep), var(--shadow-sm); }
+.stepper.on .step-num { background: var(--deep); color: #fff; }
+.stepper.stuck { background: none; box-shadow: inset 0 0 0 1.5px rgba(33, 60, 61, .12); }
+
+/* The cards of that kind one by one: first those that stay, then those going or coming. */
+.strip { flex: 3; display: flex; padding: 6px 0 0 8px; }
+.strip i { width: 20px; height: 28px; margin-left: -8px; border: 2px solid #fffdf7; border-radius: 5px; background: var(--rc); box-shadow: 0 0 0 1px var(--card-edge); transition: transform .15s; }
+.strip :is(.go, .come) { margin-left: 4px; transform: translateY(-5px); }
+.strip .go { border: 1.5px dashed #a8503f; background: none; box-shadow: none; }
+.strip .come { box-shadow: 0 0 0 1.5px #8a6420, 0 0 0 3.5px var(--gold); }
+@container dialog (max-width: 560px) { .strip { display: none; } }
+
+/* Cards as radio buttons. The real radio covers its card. */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend, .step-heads, .swap > div > b { padding: 0; font-size: 14px; line-height: 20px; font-weight: 700; }
+.choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-top: 7px; }
+.choice { position: relative; display: block; text-align: center; }
+.choice input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice input:disabled { cursor: not-allowed; }
+.choice, .choice .res-card { --res-h: 64px; }
+.choice .res-card { transition: transform .12s; }
+.choice small { display: block; min-height: 18px; margin-top: 7px; color: var(--ink-soft); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.choices.take .res-card { column-gap: 0; }
+.choice input:hover:not(:disabled, :checked) + .res-card { transform: translateY(-2px); }
+.choice input:checked + .res-card { box-shadow: 0 0 0 3.5px var(--gold), 0 0 0 5px #8a6420, var(--shadow); }
+.choice input:focus-visible + .res-card { outline: 3px solid #12333a; outline-offset: 5px; }
+/* The tick hangs on the lower corner, clear of the number and of the words around the card. */
+.choice .tick { display: none; position: absolute; z-index: 1; top: calc(var(--res-h) - 11px); right: -8px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--deep); color: #fff; box-shadow: 0 0 0 2px #fffdf7; }
+.choice input:checked ~ .tick { display: block; }
+fieldset:disabled .choices { opacity: .6; }
+
+/* ---- 4. Trading ----------------------------------------------------------------------------- */
+/* The market and the rivals: side by side, or one above the other. */
+.trading { padding-block: 12px 14px; }
+.deals { display: grid; gap: 16px; }
+.deal { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 18px; }
+.deal-head { display: flex; align-items: center; gap: 12px; min-height: 46px; }
+.deal-head h3 { font-size: 21px; }
+.deal-head p { color: var(--ink-soft); font-size: 14px; }
+.deal-art { flex: none; display: flex; }
+.deal-art .seat + .seat { margin-left: -12px; }
+.deal-note { margin-top: auto; color: var(--ink-soft); font-size: 14px; }
+.deal-note.lack { color: #94291c; font-weight: 700; }
+.deal > .btn { width: 100%; min-height: 48px; }
+.btn.deep2 { --b: var(--deep-2); }
+.sides { display: grid; gap: 10px; }
+.step-heads { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: -6px; text-align: center; }
+.step-heads b { width: 128px; }
+.links-line { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
+.links-line b { color: var(--ink); }
+.links-line .icon { color: var(--deep-2); }
+
+/* Cards changing hands: one pile, a pair of arrows, the other pile. */
+.swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.swap > .icon { width: 30px; height: 30px; color: var(--deep-2); }
+.bundle { display: flex; flex-wrap: wrap; gap: 12px 9px; margin: 6px 0 0; padding: 0 0 10px; list-style: none; }
+.bundle .res-card { --res-h: 62px; width: 78px; }
+.answers { display: grid; margin: 0; padding: 0; list-style: none; }
+.answers li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 0; border-top: 1px solid rgba(33, 60, 61, .14); }
+.answers .seat { width: 40px; height: 40px; }
+.answers b { flex: 1; font-size: 16px; }
+.answer { color: var(--ink-soft); }
+.answer.no { color: #94291c; font-weight: 600; }
+
+@container dialog (min-width: 860px) {
+  .deals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choice, .choice .res-card { --res-h: 82px; }
+  .choice .res-card { --res-pic: 36px; }
+}
+/* On a tablet the two halves of the market lie side by side, so their cards are compact. */
+@container dialog (min-width: 600px) and (max-width: 859px) { .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
+@container dialog (max-width: 859px) {
+  .choices { gap: 7px; }
+  .choice .res-card { --res-pic: 27px; --res-num: 23px; column-gap: 3px; }
+  .choice .tick { top: calc(var(--res-h) - 9px); right: -9px; width: 18px; height: 18px; padding: 3px; }
+}
+/* On a phone the pictures shrink, so that both steppers keep room for a thumb. */
+@media (max-width: 600px) {
+  .trading { padding-inline: 8px; }
+  .deal { padding: 12px 10px 14px; }
+  .links-line { padding-inline: 8px; }
+}
+@container dialog (max-width: 400px) {
+  .deal .steps li, .step-heads { gap: 7px; }
+  .deal .steps .res-pic { --res-pic: 26px; margin: 0 2px; }
+  .deal .stepper { grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .deal .stepper, .step-heads b { width: 110px; }
+}
+@container dialog (max-width: 335px) { .deal .steps .res-pic { display: none; } }
+/* A window 320px wide, the narrowest worth supporting. */
+@container dialog (max-width: 300px) {
+  .deal .stepper { grid-template-columns: 32px minmax(0, 1fr) 32px; }
+  .deal .stepper, .step-heads b { width: 92px; }
+  .choices { gap: 5px; }
+  .choice .res-card { --res-pic: 22px; --res-num: 19px; column-gap: 1px; }
+  .choice small { font-size: 12px; letter-spacing: -.02em; }
+  .bundle .res-card { width: 70px; }
+}
+
+/* ---- 5. What the game asks ------------------------------------------------------------------- */
+.victims { display: grid; gap: 12px; margin-top: 14px; }
+.victims .btn { justify-content: flex-start; gap: 14px; min-height: 68px; padding: 10px 16px; text-align: left; }
+.victims b { display: block; font-size: 18px; line-height: 1.2; }
+.victims small { color: var(--ink-soft); font-size: 14px; font-weight: 500; }
+
+/* A rival's offer, and the hand before and after it. */
+.swap > .tray { align-self: stretch; padding: 12px 14px 6px; }
+.hands { width: 100%; margin: 16px 0 12px; table-layout: fixed; border-spacing: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.hands :is(th, td) { padding: 6px 2px; }
+.hands thead td { width: 21%; }
+.hands thead th { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.hands thead .icon { display: block; margin: 0 auto 2px; }
+.hands tbody :is(th, td) { height: 42px; border-top: 1px solid var(--line); font-size: 17px; }
+.hands tbody th { text-align: left; font-size: 14px; }
+.hands td small { font-size: 14px; }
+.hands .changed { background: #f6d88f; font-weight: 700; }
+.hands .lacking { background: #fde8e1; color: #94291c; font-weight: 700; }
+
+/* ---- 6. Result screen --------------------------------------------------------------------- */
+.result {
+  /* Narrower on a short window, which keeps the whole picture in view. */
+  width: min(1200px, calc(100vw - 32px), 150vh);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  background: var(--deep);
+  color: #fff;
+}
+.result .dialog-body { padding: 0; }
+.result .dialog-foot { padding: 16px 40px 22px; border-top-color: rgba(255, 255, 255, .16); }
+.result .dialog-foot .btn { min-width: 152px; }
+@media (max-width: 600px) {
+  .result { width: calc(100vw - 16px); }
+  .result .dialog-foot { padding: 12px 16px 16px; }
+  .result .dialog-foot .btn { min-width: 0; }
+  .result .dialog-foot .btn:first-child { flex-basis: 100%; }
+}
+.result-banner { position: relative; overflow: hidden; height: clamp(160px, min(27.5cqi, max(33vh, 225px)), 330px); background: #6b5f88; }
+.result-banner svg { display: block; width: 100%; height: 100%; }
+/* On a wide dialog the picture hangs a little lower than its frame. The waves cover its foot,
+ * and the flag at the top stays in view when a short window crops it. */
+@container dialog (min-width: 900px) { .result-banner svg { height: calc(100% + 30px); } }
+/* The sea in the picture runs straight into the dialog: two waves cut from its own colour. */
+.result-banner::before, .result-banner::after {
+  content: ""; position: absolute; inset: auto 0 -1px; height: 30px;
+  background: var(--deep);
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='30' viewBox='0 0 320 30'%3E%3Cpath d='M0 14C40 4 70 4 110 12s70 10 110 4c30-4.5 60 8 100-2v16H0z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--wave) 0 100% / 320px 30px repeat-x; mask: var(--wave) 0 100% / 320px 30px repeat-x;
+}
+.result-banner::before { bottom: 7px; background: #3f7f88; -webkit-mask-position: -130px 100%; mask-position: -130px 100%; }
+
+.result-head {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: clamp(14px, 2.4cqi, 28px);
+  padding: 0 clamp(16px, 3.4cqi, 40px);
+}
+.medallion { --size: clamp(94px, 14cqi, 168px); grid-row: 1 / span 2; width: var(--size); margin-top: calc(var(--size) * -.5); filter: drop-shadow(0 6px 8px rgba(8, 28, 32, .45)); }
+.medallion svg { display: block; width: 100%; }
+.result-head h2 { align-self: end; padding-top: 8px; font-size: clamp(28px, 5cqi, 52px); }
+.result-head p { margin-top: 6px; color: #d5e8e4; font-size: clamp(16px, 2cqi, 18px); text-wrap: balance; }
+.result-tables { display: grid; gap: clamp(12px, 1.7cqi, 20px); padding: 22px clamp(10px, 3.4cqi, 40px) 28px; }
+@container dialog (min-width: 900px) { .result-tables { grid-template-columns: minmax(0, 60fr) minmax(0, 43fr); } }
+/* On a short window the picture gives way to the scores. */
+@media (max-height: 800px) {
+  .result-banner { height: clamp(132px, 21vh, 190px); }
+  .result-tables { padding-block: 14px 18px; }
+  .result .dialog-foot { padding-block: 12px 15px; }
+}
+/* A few more wave crests in the free space beside the headline. */
+@container dialog (min-width: 1100px) {
+  .result-tables { grid-template-columns: minmax(0, 66fr) minmax(0, 43fr); }
+  .result-head { background: right 44px top 26px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='100'%3E%3Cpath d='M150 12q30-10 60 0-30-4.5-60 0zM40 34q25-8 50 0-25-4-50 0zM216 42q28-9 56 0-28-4-56 0zM116 62q33-11 66 0-33-5-66 0z' fill='%2391c4c4' opacity='.3'/%3E%3C/svg%3E"); }
+}
+
+/* ---- 7. Score and statistics tables --------------------------------------------------------- */
+.sheet {
+  padding: 14px clamp(8px, 1.7cqi, 20px) 12px; border-radius: var(--radius);
+  background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
+  color: var(--ink); box-shadow: var(--shadow), inset 0 1px 0 #fff;
+}
+.score-table, .stats { width: 100%; table-layout: fixed; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.score-table thead th:first-child { width: 22%; }
+.stats thead td { width: 47%; }
+.score-table caption, .stats caption { padding-bottom: 6px; font: 700 20px/1.2 var(--serif); text-align: left; }
+.score-table caption small { margin-left: 8px; color: var(--ink-soft); font: 500 14px var(--sans); }
+.score-table th, .score-table td, .stats th, .stats td { padding: 4px; text-align: center; }
+.score-table thead th, .stats thead th { padding-bottom: 8px; vertical-align: top; font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--ink-soft); }
+.score-table thead .icon { display: block; margin: 0 auto 3px; --pc: #a8bdb6; color: var(--deep-2); }
+.score-table tbody th, .stats tbody th { text-align: left; white-space: nowrap; }
+.score-table tbody th .icon { width: 30px; height: 30px; margin: -4px 10px -2px 2px; }
+.score-table tbody :is(th, td) { height: 50px; border-top: 1px solid var(--line); font-size: 17px; }
+.score-table .none { color: var(--ink-soft); font-weight: 400; }
+.score-table .total { font-size: 21px; font-weight: 800; }
+
+.score-table .winner :is(th, td) { border-top-color: transparent; background: #f6d88f; font-weight: 700; }
+.score-table .winner + tr :is(th, td) { border-top-color: transparent; }
+.score-table .winner th { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.score-table .winner .total { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 26px; font-weight: 800; }
+.score-table .winner .none { color: #57532f; font-weight: 400; }
+
+.stats tbody :is(th, td) { height: 40px; border-top: 1px solid var(--line); font-size: 16px; }
+.stats tbody th { position: relative; padding-left: 32px; font-size: 15px; font-weight: 600; line-height: 1.15; white-space: normal; }
+.stats tbody th .icon { position: absolute; left: 4px; top: calc(50% - 10px); width: 20px; height: 20px; color: var(--deep-2); }
+.stats thead .icon { display: block; margin: 0 auto 2px; }
+@media (max-height: 800px) { .score-table tbody :is(th, td) { height: 44px; } .stats tbody :is(th, td) { height: 36px; } }
+
+@container dialog (min-width: 900px) { .score-table thead th, .stats thead th { height: 74px; } }
+@container dialog (min-width: 900px) and (max-width: 1099px) {
+  .score-table thead th, .stats thead th { font-size: 13px; }
+  .stats thead td { width: 42%; }
+}
+
+/* On a phone each player gets two lines: name and total, then the five sources lined up
+ * under the shared column headings. */
+@container dialog (max-width: 560px) {
+  .result-tables { padding-block: 16px; }
+  .score-table, .score-table :is(caption, thead, tbody) { display: block; }
+  .score-table tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .score-table :is(th, td) { padding: 3px 1px; }
+  .score-table thead th { width: auto; font-size: 13px; }
+  .score-table thead th:is(:first-child, :last-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .score-table tbody th { grid-column: 1 / 5; padding-left: 4px; }
+  .score-table tbody .total { grid-column: 5; grid-row: 1; }
+  .score-table tbody :is(th, td) { display: grid; align-items: center; height: auto; min-height: 30px; }
+  .score-table tbody :is(th, .total) { display: flex; align-items: center; min-height: 44px; }
+  .score-table tbody .total { justify-content: center; }
+  .score-table tbody td:not(.total) { justify-items: center; padding-bottom: 8px; border-top: 0; font-size: 16px; }
+  .score-table .winner { border-radius: var(--radius-sm); background: #f6d88f; }
+  .score-table .winner :is(th, td) { background: none; }
+  .medallion { grid-row: 1; }
+  .result-head p { grid-column: 1 / -1; }
+  .stats thead td { width: 42%; }
+  .stats :is(td, thead th) { padding-inline: 1px; }
+  .stats thead th { font-size: 13px; }
+  .stats tbody th { padding-left: 30px; font-size: 14px; }
+}
+
+/* ---- 8. Rules ----------------------------------------------------------------------------------- */
+.rules { --dev-art: 44px; font-size: 16px; line-height: 1.5; }
+.rules section > :is(p, ul, ol) { max-width: 66ch; }
+.rules section + section { margin-top: 26px; }
+.rules h3 { margin-bottom: 6px; font-size: 21px; scroll-margin-top: 14px; }
+.rules :is(ul, ol) { margin: 8px 0 0; padding-left: 1.3em; }
+.rules li + li { margin-top: 4px; }
+.rules :is(ul, ol) + p { margin-top: 10px; }
+.rules table { width: 100%; margin-top: 12px; border-spacing: 0; }
+.rules table + ul { margin-top: 12px; }
+.rules :is(th, td) { padding: 8px 6px; border-top: 1px solid var(--line); text-align: left; }
+.rules thead th { border-top: 0; color: var(--ink-soft); font-size: 14px; font-weight: 600; }
+.rules .cost { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.rules .cost span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.rules .card-art { width: 88px; margin-bottom: 4px; }
+.rules kbd {
+  display: inline-block; min-width: 36px; padding: 2px 9px; border-radius: 8px;
+  background: var(--panel-hi); box-shadow: inset 0 0 0 1.5px var(--line), 0 2px 0 var(--line);
+  font: 700 15px/24px var(--sans); text-align: center;
+}
+@container dialog (max-width: 300px) { .rules { font-size: 15px; } .rules :is(th, td) { padding-inline: 3px; } }
+/* The chapters: a few rows of buttons above the text, or a list that stays beside it. */
+.jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.jump button { min-height: 40px; padding: 4px 13px; border: 0; border-radius: 10px; background: var(--mint); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.jump button:hover { background: #cfe5da; }
+@container dialog (min-width: 740px) {
+  .rules { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; }
+  .jump { position: sticky; top: 0; align-self: start; flex-direction: column; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 8px; border-radius: var(--radius); background: var(--mint); }
+  .jump button { background: none; }
+}
+
+/* ---- 9. Start menu ------------------------------------------------------------------------------ */
+.menu {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  min-height: 100vh; min-height: 100dvh;
+  padding: clamp(20px, 7vh, 74px) 20px clamp(20px, 5.5vh, 56px);
+  /* The picture's own highest sky and nearest water, which carry on above and below it. */
+  background: linear-gradient(#86d0e6 50%, #2e82a2 50%);
+  color: var(--ink);
+}
+.menu-scene { position: absolute; inset: 0; z-index: -1; }
+.menu-scene svg { display: block; width: 100%; height: 100%; }
+/* Lettering with a cut-paper edge, like the lid of a game box. */
+.menu h1 {
+  font-size: clamp(48px, min(8vw, 13vh), 118px); line-height: 1; letter-spacing: -.01em;
+  text-shadow: 3px 0 #fffdf4, -3px 0 #fffdf4, 0 3px #fffdf4, 0 -3px #fffdf4, 2px 2px #fffdf4, -2px 2px #fffdf4, 2px -2px #fffdf4, -2px -2px #fffdf4, 0 8px 0 rgba(33, 60, 61, .2);
+}
+.menu p { max-width: 42ch; margin-top: clamp(10px, 2vh, 20px); font-size: clamp(17px, 1.4vw, 22px); font-weight: 600; text-wrap: balance; }
+.menu-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: auto; padding-top: 24px; }
+.menu-actions .btn { min-width: 176px; min-height: 58px; font-size: 18px; }
+@media (max-width: 800px) {
+  .menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); }
+  .menu-actions .btn { min-width: 0; padding-inline: 8px; }
+  .menu-actions .btn:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+}
+/* Upright screens: fit the whole island across, from the boat to the lighthouse. */
+@media (max-aspect-ratio: 4 / 5) {
+  .menu { padding-top: clamp(24px, 5vh, 56px); }
+  .menu h1 { font-size: min(11.5vw, 100px); }
+  .menu-scene { inset: max(0px, (100vh - 112vw) * .35) 0 auto; height: 112vw; }
+  .menu-scene svg { width: 112%; }
+}
+@media (max-height: 720px) and (min-aspect-ratio: 4 / 3) {
+  .menu { padding-block: 20px 16px; }
+  .menu p { max-width: 90ch; }
+  .menu-actions .btn { min-height: 50px; }
+}
+
+/* ---- 10. Motion ------------------------------------------------------------------------------------ */
+/* A dialog rises into place. In the pictures every loop starts and ends at rest, and stops by
+ * itself within a minute. */
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open]:not(.full) { animation: dialog-in .2s ease-out; }
+  .sc-flag { animation: sc-wave 3s ease-in-out 18; }
+  .sc-boat { animation: sc-bob 6s ease-in-out 9; }
+  .sc-burst { animation: sc-burst 4s ease-in-out 12; }
+  .sc-glow { animation: sc-burst 5s ease-in-out 10; }
+  .sc-confetti { animation: sc-drift 9s ease-in-out calc(var(--i) * -1.8s) 6; }
+}
+@keyframes dialog-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes sc-wave { 25% { transform: skewY(-4deg); } 75% { transform: skewY(4deg) scaleX(.95); } }
+@keyframes sc-bob { 25% { transform: rotate(-1.2deg); } 75% { transform: rotate(1.2deg) translateY(-1.5px); } }
+@keyframes sc-burst { 50% { opacity: .72; } }
+@keyframes sc-drift { 30% { transform: translate(-7px, 9px); } 70% { transform: translate(6px, 20px); } }
+
+@media (forced-colors: active) {
+  .seg input:checked + span { outline: 2px solid Highlight; }
+  .switch input { border: 1px solid; }
+  .stepper, .choice .res-card, .dialog .btn:not(:focus-visible) { outline: 1px solid; }
+  .dialog .btn[aria-disabled] { color: GrayText; }
+  .choice input:checked + .res-card { outline: 4px solid Highlight; }
+  .step::before, .step.more::after { background: ButtonText; }
+  .step[aria-disabled]::before, .step.more[aria-disabled]::after { background: GrayText; }
+  .result-banner::before, .result-banner::after { display: none; }
+}

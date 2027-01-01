@@ -1,0 +1,1024 @@
+/* engine.test.js: the rules, one by one, and then whole games between computer players.
+ *
+ * Run with: node --test tests/
+ * Expected numbers are written out on purpose instead of being read from config.js, so that
+ * changing a rule by accident makes a test fail.
+ */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, seeded, randomMove, playGame } = require('./load.js');
+
+const IT = load();
+const { State: S, Rules: R, Board: B, RESOURCES: RES } = IT;
+const { topo } = B;
+
+/* ---- Setting a scene ---------------------------------------------------------------------- */
+
+/* A game past the opening: player 0 is in the main phase and the map is still empty. */
+function scene({ players = 4, phase = 'main', turn = 9 } = {}) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted' }, 1, 1);
+  return Object.assign(s, { phase, turn });
+}
+
+/* Hand out cards from the supply, so that the totals stay right. */
+function give(s, id, cards) {
+  for (const r in cards) { s.players[id].hand[r] += cards[r]; s.supply[r] -= cards[r]; }
+}
+
+const place = (s, id, vertex, type = 'outpost') => { s.buildings[vertex] = { player: id, type }; };
+const pave = (s, id, edges) => edges.forEach(e => { s.roads[e] = id; });
+/* Take a card from the deck and give it to a player, as if bought on that turn. */
+function hold(s, id, type, turn = 1) {
+  s.deck.splice(s.deck.indexOf(type), 1);
+  s.players[id].cards.push({ type, turn });
+}
+const hand = (s, id) => Object.fromEntries(RES.filter(r => s.players[id].hand[r]).map(r => [r, s.players[id].hand[r]]));
+
+/* Perform an action that has to work. */
+function ok(s, type, more, player = 0) {
+  const result = R.perform(s, { type, player, ...more });
+  assert.equal(result.error, null, type);
+  return result.events;
+}
+
+/* Try an action that has to be refused, for the right reason and without side effects. */
+function no(s, why, type, more, player = 0) {
+  const before = JSON.stringify(s), result = R.perform(s, { type, player, ...more });
+  assert.equal(result.ok, false, type + ' should be refused');
+  assert.match(result.error, why);
+  assert.equal(JSON.stringify(s), before, 'a refused action must not change anything');
+}
+
+const edgeBetween = (a, b) => topo.vertices[a].edges.find(e => topo.vertices[b].edges.includes(e));
+
+/* A chain of n paths that never crosses itself and stays off the intersections in `avoid`. */
+function trail(n, avoid = new Set()) {
+  const walk = (seen, edges) => {
+    if (edges.length === n) return { vertices: seen, edges };
+    const here = seen[seen.length - 1];
+    for (const next of topo.vertices[here].adj) {
+      if (seen.includes(next) || avoid.has(next)) continue;
+      const found = walk([...seen, next], [...edges, edgeBetween(here, next)]);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const v of topo.vertices) {
+    const found = avoid.has(v.id) ? null : walk([v.id], []);
+    if (found) return found;
+  }
+  throw new Error('no such trail');
+}
+
+const COAST = new Set(topo.vertices.filter(v => v.edges.length === 2).map(v => v.id));
+
+/* Put n buildings wherever there is room. */
+function settle(s, id, n, type) {
+  for (const v of topo.vertices) {
+    if (!n) return;
+    if (S.spacingOk(s, v.id)) { place(s, id, v.id, type); n--; }
+  }
+}
+
+/* One swap between two players on a turn of `from`. Each of them earns a trade link. */
+function barter(s, from, rival) {
+  Object.assign(s, { current: from, phase: 'main', tradedThisTurn: {} });
+  give(s, from, { timber: 1 }); give(s, rival, { ore: 1 });
+  ok(s, 'proposeTrade', { give: { timber: 1 }, get: { ore: 1 }, to: [rival] }, from);
+  ok(s, 'replyTrade', { accept: true }, rival);
+  ok(s, 'closeTrade', { with: rival }, from);
+}
+
+/* Load the dice: find a seed whose next two dice add up to the total we want. */
+function rig(s, total) {
+  for (let seed = 1; ; seed++) {
+    const rng = { seed }, die = () => 1 + Math.floor(B.nextRandom(rng) * 6);
+    if (die() + die() === total) { s.rng.seed = seed; return; }
+  }
+}
+
+/* One tile that pays ore on an 8, and nothing else on the whole map. */
+function oreTile(s, hex = 9) {
+  s.tiles.forEach((t, h) => { s.tiles[h] = { terrain: h === hex ? 'ore' : 'fiber', token: h === hex ? 8 : null }; });
+  s.raider = hex === 0 ? 1 : 0;
+  return topo.hexes[hex].vertices;
+}
+
+/* What has to be true at every moment of every game. */
+function checkState(s) {
+  for (const r of RES) {
+    const inHands = s.players.reduce((n, p) => n + p.hand[r], 0);
+    assert.equal(s.supply[r] + inHands, 19, 'there are always 19 ' + r);
+    assert.ok(s.supply[r] >= 0 && s.players.every(p => p.hand[r] >= 0), 'nobody owes ' + r);
+  }
+  assert.equal(s.deck.length + s.players.reduce((n, p) => n + p.cards.length + p.played.length, 0), 27, 'no card is lost');
+  for (const p of s.players) {
+    const left = S.piecesLeft(s, p.id);
+    assert.ok(left.road >= 0 && left.outpost >= 0 && left.haven >= 0, 'nobody has more pieces than the box holds');
+  }
+  for (const v in s.buildings) assert.ok(topo.vertices[v].adj.every(n => !s.buildings[n]), 'buildings keep their distance');
+
+  const lengths = s.players.map(p => S.roadLength(s, p.id)), longest = Math.max(...lengths), road = s.longestRoad;
+  if (road.player === null) assert.ok(longest < 5 || lengths.filter(n => n === longest).length > 1, 'a clear leader holds the longest road');
+  else assert.ok(longest >= 5 && lengths[road.player] === longest && road.length === longest, 'the holder has the longest road');
+  const links = s.players.map(p => p.links), most = Math.max(...links), net = s.network;
+  if (net.player === null) assert.ok(most < 5);
+  else assert.ok(most >= 5 && links[net.player] === most && net.links === most, 'the holder has the most trade links');
+
+  if (s.phase === 'over') {
+    assert.equal(s.winner, s.current);
+    assert.ok(S.score(s, s.winner).total >= 10);
+    assert.deepEqual(S.waitingOn(s), []);
+  } else {
+    assert.ok(S.waitingOn(s).length, 'somebody can always act');
+    if (s.phase !== 'setup') assert.ok(S.score(s, s.current).total < 10, 'ten points on your own turn end the game');
+  }
+}
+
+/* ---- The board ------------------------------------------------------------------------------ */
+
+test('the island has 19 tiles, 54 intersections and 72 paths, all linked both ways', () => {
+  assert.deepEqual([topo.hexes.length, topo.vertices.length, topo.edges.length], [19, 54, 72]);
+  for (const h of topo.hexes) {
+    assert.deepEqual([new Set(h.vertices).size, new Set(h.edges).size], [6, 6]);
+    assert.ok(h.vertices.every(v => topo.vertices[v].hexes.includes(h.id)));
+    assert.ok(h.neighbors.every(n => topo.hexes[n].neighbors.includes(h.id)));
+  }
+  for (const v of topo.vertices) {
+    assert.ok(v.edges.length === v.adj.length && [2, 3].includes(v.edges.length));
+    assert.ok(v.adj.every(n => topo.vertices[n].adj.includes(v.id)));
+  }
+  assert.equal(topo.edges.filter(e => e.hexes.length === 1).length, 30, 'paths along the coast');
+});
+
+test('every kind of board deals the same tiles and tokens', () => {
+  for (const mode of ['balanced', 'random', 'charted']) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const tiles = B.generate(mode, seed), count = {};
+      for (const t of tiles) count[t.terrain] = (count[t.terrain] || 0) + 1;
+      assert.deepEqual(count, { timber: 4, grain: 4, fiber: 4, clay: 3, ore: 3, barrens: 1 });
+      assert.equal(tiles.length, 19);
+      assert.equal(tiles.find(t => t.terrain === 'barrens').token, null);
+      assert.deepEqual(tiles.filter(t => t.token).map(t => t.token).sort((a, b) => a - b),
+        [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12]);
+    }
+  }
+  const s = S.create(IT.DEFAULT_SETTINGS, 4, 4);
+  assert.equal(s.tiles[s.raider].terrain, 'barrens', 'the raider starts on the Barrens');
+});
+
+test('balanced boards never put a 6 or an 8 next to another', () => {
+  const hot = t => t.token === 6 || t.token === 8;
+  for (let seed = 0; seed < 150; seed++) {
+    const tiles = B.generate('balanced', seed);
+    for (const h of topo.hexes) {
+      if (hot(tiles[h.id])) assert.ok(h.neighbors.every(n => !hot(tiles[n])), 'seed ' + seed);
+    }
+  }
+});
+
+test('a seed repeats its board, and the charted board never changes', () => {
+  assert.deepEqual(B.generate('random', 7), B.generate('random', 7));
+  assert.notDeepEqual(B.generate('random', 7), B.generate('random', 8));
+  assert.deepEqual(B.generate('charted', 7), B.generate('charted', 8));
+});
+
+/* ---- The opening ------------------------------------------------------------------------------ */
+
+test('the opening goes round and back again, and the second outpost pays out', () => {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 3, board: 'charted' }, 1, 1), order = [];
+  while (s.phase === 'setup') {
+    const id = s.current, second = order.length >= 3, vertex = S.outpostSpots(s, id)[0];
+    order.push(id);
+    no(s, /Place an outpost first/, 'setupRoad', { edge: 0 }, id);
+    no(s, /not your turn/, 'setupOutpost', { vertex }, (id + 1) % 3);
+    ok(s, 'setupOutpost', { vertex }, id);
+    const expected = {};
+    if (second) {
+      for (const h of topo.vertices[vertex].hexes) {
+        const { terrain } = s.tiles[h];
+        if (terrain !== 'barrens') expected[terrain] = (expected[terrain] || 0) + 1;
+      }
+    }
+    assert.deepEqual(hand(s, id), expected);
+    assert.equal(s.players[id].stats.collected, S.handSize(s.players[id]));
+    no(s, /Place your road first/, 'setupOutpost', { vertex: 50 }, id);
+    ok(s, 'setupRoad', { edge: topo.vertices[vertex].edges[0] }, id);
+    assert.equal(s.roads[topo.vertices[vertex].edges[0]], id);
+    checkState(s);
+  }
+  assert.deepEqual(order, [0, 1, 2, 2, 1, 0]);
+  assert.deepEqual([s.current, s.turn, s.phase], [0, 1, 'roll']);
+  no(s, /opening placement is over/, 'setupOutpost', { vertex: 50 });
+});
+
+test('opening outposts keep their distance and the road must touch the new outpost', () => {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, board: 'charted' }, 1, 1), v = topo.vertices[20];
+  no(s, /not an intersection/, 'setupOutpost', { vertex: 54 });
+  no(s, /not an intersection/, 'setupOutpost', { vertex: '20' });
+  ok(s, 'setupOutpost', { vertex: 20 });
+  no(s, /must touch the outpost/, 'setupRoad', { edge: topo.edges.find(e => e.a !== 20 && e.b !== 20).id });
+  no(s, /not free/, 'setupRoad', { edge: 72 });
+  ok(s, 'setupRoad', { edge: v.edges[0] });
+  no(s, /at least one empty intersection/, 'setupOutpost', { vertex: 20 }, 1);
+  for (const near of v.adj) no(s, /at least one empty intersection/, 'setupOutpost', { vertex: near }, 1);
+  const next = topo.vertices[v.adj[0]].adj.find(w => w !== 20);
+  ok(s, 'setupOutpost', { vertex: next }, 1);
+});
+
+/* ---- Dice and production ------------------------------------------------------------------------ */
+
+test('a tile pays one card to an outpost and two to a haven', () => {
+  const s = scene({ phase: 'roll' }), corners = oreTile(s);
+  place(s, 0, corners[0]); place(s, 1, corners[2], 'haven'); place(s, 2, corners[4]);
+  rig(s, 8);
+  ok(s, 'roll');
+  assert.deepEqual(s.players.map(p => p.hand.ore), [1, 2, 1, 0]);
+  assert.equal(s.supply.ore, 15);
+  assert.equal(s.phase, 'main');
+  no(s, /already rolled/, 'roll');
+  no(s, /not your turn/, 'roll', {}, 1);
+});
+
+test('other numbers pay nothing', () => {
+  const s = scene({ phase: 'roll' }), corners = oreTile(s);
+  place(s, 0, corners[0]);
+  rig(s, 6);
+  ok(s, 'roll');
+  assert.equal(S.handSize(s.players[0]), 0);
+});
+
+test('the raider silences its tile, except for a guarded player', () => {
+  const s = scene({ phase: 'roll' }), corners = oreTile(s);
+  place(s, 0, corners[0]); place(s, 1, corners[2], 'haven');
+  s.raider = 9;
+  s.players[1].guardUntil = s.turn + 1;
+  rig(s, 8);
+  ok(s, 'roll');
+  assert.deepEqual(s.players.map(p => p.hand.ore), [0, 2, 0, 0]);
+});
+
+test('a short supply pays nobody, unless only one player is owed', () => {
+  const both = scene({ phase: 'roll' }), corners = oreTile(both);
+  place(both, 0, corners[0]); place(both, 1, corners[2], 'haven');
+  give(both, 3, { ore: 17 });
+  const alone = structuredClone(both);
+  delete alone.buildings[corners[0]];
+  give(alone, 3, { ore: 1 });
+  const enough = structuredClone(both);
+  give(enough, 3, { ore: -1 });
+  for (const s of [enough, both, alone]) { rig(s, 8); ok(s, 'roll'); }
+  assert.deepEqual(enough.players.map(p => p.hand.ore), [1, 2, 0, 16], 'three are owed and three are left');
+  assert.deepEqual(both.players.map(p => p.hand.ore), [0, 0, 0, 17], 'three are owed and two are left');
+  assert.equal(both.supply.ore, 2);
+  assert.deepEqual(alone.players.map(p => p.hand.ore), [0, 1, 0, 18], 'the only claimant takes the last one');
+  // Whoever gets less than the dice promised can read why.
+  assert.ok(both.log.some(l => l.text === 'The supply is too low on ore to pay everyone.'));
+  assert.ok(alone.log.some(l => l.text === 'The supply has only 1 ore left.'));
+  Object.assign(alone, { phase: 'roll' }); rig(alone, 8); ok(alone, 'roll');
+  assert.ok(alone.log.some(l => l.text === 'The supply has no ore left.'));
+});
+
+test('the produce event says what each building really brings in', () => {
+  const s = scene({ phase: 'roll' }), corners = oreTile(s), [a, b, c] = [corners[0], corners[2], corners[4]];
+  place(s, 0, a); place(s, 1, b, 'haven'); place(s, 1, c);
+  /* Roll an 8, and check that the list and the hands agree. */
+  const roll = () => {
+    const before = s.players.map(p => p.hand.ore);
+    s.phase = 'roll'; rig(s, 8);
+    const { hexes, paid } = ok(s, 'roll').find(e => e.type === 'produce'), sums = s.players.map(() => 0);
+    for (const x of paid) { assert.ok(x.res === 'ore' && s.buildings[x.vertex].player === x.player); sums[x.player] += x.n; }
+    assert.deepEqual(s.players.map((p, i) => p.hand.ore - before[i]), sums, 'the list explains every card');
+    return [hexes, paid.map(x => [x.vertex, x.n])];
+  };
+  assert.deepEqual(roll(), [[9], [[a, 1], [b, 2], [c, 1]]]);
+  s.raider = 9; s.players[1].guardUntil = s.turn + 1;
+  assert.deepEqual(roll(), [[9], [[b, 2], [c, 1]]], 'a raided tile pays a guarded player only');
+  s.players[1].guardUntil = 0;
+  assert.deepEqual(roll(), [[], []], 'and otherwise nobody');
+  s.raider = 0; give(s, 3, { ore: 9 });
+  assert.deepEqual(roll(), [[9], []], 'four are owed to two players and three are left');
+  delete s.buildings[a]; give(s, 3, { ore: 1 });
+  assert.deepEqual(roll(), [[9], [[b, 2]]], 'a lone claimant is owed three and gets the last two');
+  assert.deepEqual(roll(), [[9], []], 'nothing is left');
+});
+
+test('the log tells in plain words what a roll did', () => {
+  const s = scene({ phase: 'roll' }), corners = oreTile(s), told = () => s.log.splice(0).map(l => l.text);
+  place(s, 0, corners[0]); place(s, 1, corners[2], 'haven');
+  rig(s, 8); ok(s, 'roll');
+  assert.deepEqual(told(), ['You rolled 8.', 'You received 1 ore.', 'Mako received 2 ore.']);
+  ok(s, 'endTurn'); rig(s, 6); ok(s, 'roll', {}, 1);
+  assert.deepEqual(told(), ['Mako rolled 6.', 'No one collected anything.']);
+  ok(s, 'endTurn', {}, 1); rig(s, 7); ok(s, 'roll', {}, 2); ok(s, 'moveRaider', { hex: 9 }, 2); ok(s, 'steal', { target: 0 }, 2);
+  assert.deepEqual(told(), ['Tansy rolled 7.', 'The raider is on the move.', 'Tansy sent the raider to a grey peak (8).', 'Tansy took a card from you.']);
+});
+
+/* ---- The raider --------------------------------------------------------------------------------- */
+
+test('a 7 costs large hands half their cards, rounded down, before the raider moves', () => {
+  const s = scene({ phase: 'roll' });
+  give(s, 0, { ore: 4, grain: 4 }); give(s, 1, { timber: 7 }); give(s, 2, { clay: 9 }); give(s, 3, { fiber: 13 });
+  s.players[2].guardUntil = s.turn + 1;
+  rig(s, 7);
+  ok(s, 'roll');
+  assert.equal(s.phase, 'discard');
+  assert.deepEqual(s.discards, { 0: 4, 3: 6 }, 'seven cards are safe, and so is a guarded player');
+  assert.deepEqual(S.waitingOn(s), [0, 3]);
+  for (const cards of [{ ore: 3 }, { ore: 3.5, grain: 0.5 }, { ore: 5, grain: -1 }, { gold: 4 }, undefined]) no(s, /exactly 4 cards/, 'discard', { cards });
+  no(s, /do not hold/, 'discard', { cards: { clay: 4 } });
+  no(s, /nothing to hand in/, 'discard', { cards: { timber: 3 } }, 1);
+  no(s, /cannot move the raider now/, 'moveRaider', { hex: 1 });
+  ok(s, 'discard', { cards: { ore: 2, grain: 2 } });
+  assert.equal(s.phase, 'discard');
+  ok(s, 'discard', { cards: { fiber: 6 } }, 3);
+  assert.equal(s.phase, 'raider');
+  assert.deepEqual(s.players.map(S.handSize), [4, 7, 9, 7]);
+  checkState(s);
+});
+
+test('a 7 with only small hands goes straight to the raider', () => {
+  const s = scene({ phase: 'roll' });
+  give(s, 0, { ore: 7 });
+  rig(s, 7);
+  ok(s, 'roll');
+  assert.equal(s.phase, 'raider');
+});
+
+test('the raider has to move, and robs the only rival beside it', () => {
+  const s = scene({ phase: 'raider' }), corners = topo.hexes[9].vertices;
+  s.resumePhase = 'main'; s.raider = 0;
+  place(s, 0, corners[0]); place(s, 1, corners[2]);
+  give(s, 0, { ore: 1 }); give(s, 1, { clay: 1 });
+  no(s, /different tile/, 'moveRaider', { hex: 0 });
+  no(s, /not a tile/, 'moveRaider', { hex: 19 });
+  no(s, /not a tile/, 'moveRaider', { hex: '9' });
+  no(s, /cannot move the raider now/, 'moveRaider', { hex: 9 }, 1);
+  ok(s, 'moveRaider', { hex: 9 });
+  assert.equal(s.raider, 9);
+  assert.deepEqual([hand(s, 0), hand(s, 1)], [{ clay: 1, ore: 1 }, {}]);
+  assert.equal(s.phase, 'main');
+});
+
+test('with several rivals beside the raider you choose, but never a guarded or empty one', () => {
+  const s = scene({ phase: 'raider' }), corners = topo.hexes[9].vertices;
+  s.resumePhase = 'main'; s.raider = 0;
+  place(s, 1, corners[0]); place(s, 2, corners[2]); place(s, 3, corners[4]);
+  for (const id of [1, 2, 3]) give(s, id, { grain: 2 });
+  const quiet = structuredClone(s);
+  s.players[3].guardUntil = s.turn + 1;
+  ok(s, 'moveRaider', { hex: 9 });
+  assert.equal(s.phase, 'steal');
+  assert.deepEqual(s.stealFrom, [1, 2]);
+  no(s, /not beside the raider/, 'steal', { target: 3 });
+  no(s, /no one to take a card from/, 'steal', { target: 1 }, 2);
+  no(s, /cannot do that right now/, 'endTurn');
+  ok(s, 'steal', { target: 2 });
+  assert.deepEqual(s.players.map(S.handSize), [1, 2, 1, 2]);
+  assert.equal(s.phase, 'main');
+
+  for (const id of [1, 2, 3]) { quiet.supply.grain += 2; quiet.players[id].hand.grain = 0; }
+  ok(quiet, 'moveRaider', { hex: 9 });
+  assert.equal(quiet.phase, 'main', 'nobody has anything to take');
+});
+
+/* ---- Building --------------------------------------------------------------------------------------- */
+
+test('a road costs timber and clay and must join your own network', () => {
+  const s = scene(), { vertices, edges } = trail(4);
+  place(s, 0, vertices[0]);
+  no(s, /1 more timber and 1 more clay/, 'buildRoad', { edge: edges[0] });
+  give(s, 0, { timber: 3, clay: 3 });
+  no(s, /must join your own/, 'buildRoad', { edge: edges[1] });
+  ok(s, 'buildRoad', { edge: edges[0] });
+  assert.deepEqual(hand(s, 0), { timber: 2, clay: 2 });
+  no(s, /must join your own/, 'buildRoad', { edge: edges[0] });
+  ok(s, 'buildRoad', { edge: edges[1] });
+  place(s, 1, vertices[2]);
+  no(s, /must join your own/, 'buildRoad', { edge: edges[2] });
+  checkState(s);
+});
+
+test('an outpost costs four cards, needs your road and keeps its distance', () => {
+  const s = scene(), { vertices, edges } = trail(4);
+  place(s, 0, vertices[0]);
+  give(s, 0, { timber: 2, clay: 2, grain: 2, fiber: 2 });
+  no(s, /Extend a road first/, 'buildOutpost', { vertex: vertices[2] });
+  pave(s, 0, edges.slice(0, 3));
+  no(s, /must sit on your road/, 'buildOutpost', { vertex: vertices[1] });
+  no(s, /must sit on your road/, 'buildOutpost', { vertex: vertices[4] });
+  ok(s, 'buildOutpost', { vertex: vertices[2] });
+  assert.deepEqual(hand(s, 0), { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  no(s, /Extend a road first/, 'buildOutpost', { vertex: vertices[3] });
+  checkState(s);
+});
+
+test('a haven replaces one of your own outposts for three ore and two grain', () => {
+  const s = scene(), { vertices } = trail(4);
+  place(s, 0, vertices[0]); place(s, 1, vertices[2]);
+  give(s, 0, { ore: 6, grain: 3 });
+  no(s, /your own outposts/, 'buildHaven', { vertex: vertices[2] });
+  no(s, /your own outposts/, 'buildHaven', { vertex: vertices[4] });
+  ok(s, 'buildHaven', { vertex: vertices[0] });
+  assert.equal(s.buildings[vertices[0]].type, 'haven');
+  assert.deepEqual(hand(s, 0), { grain: 1, ore: 3 });
+  assert.deepEqual(S.piecesLeft(s, 0), { road: 15, outpost: 5, haven: 3 }, 'the outpost goes back into the box');
+  no(s, /1 more grain/, 'buildHaven', { vertex: vertices[0] });
+  give(s, 0, { grain: 1 });
+  no(s, /no outpost to upgrade/, 'buildHaven', { vertex: vertices[0] });
+});
+
+test('the box holds 15 roads, 5 outposts and 4 havens each', () => {
+  const s = scene();
+  give(s, 0, { timber: 5, clay: 5, grain: 5, fiber: 5, ore: 5 });
+  settle(s, 0, 5, 'outpost'); settle(s, 0, 4, 'haven');
+  s.phase = 'main';
+  no(s, /no outpost pieces left/, 'buildOutpost', { vertex: 53 });
+  no(s, /no haven pieces left/, 'buildHaven', { vertex: 0 });
+  pave(s, 0, topo.edges.slice(0, 15).map(e => e.id));
+  no(s, /no road pieces left/, 'buildRoad', { edge: 15 });
+});
+
+test('the last piece of each kind can still be used', () => {
+  const road = scene(), line = trail(15), outpost = scene(), haven = scene();
+  pave(road, 0, line.edges.slice(0, 14)); give(road, 0, { timber: 1, clay: 1 });
+  ok(road, 'buildRoad', { edge: line.edges[14] });
+
+  settle(outpost, 0, 4, 'outpost'); give(outpost, 0, { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  const spot = topo.vertices.find(v => S.spacingOk(outpost, v.id));
+  pave(outpost, 0, [spot.edges[0]]);
+  ok(outpost, 'buildOutpost', { vertex: spot.id });
+
+  settle(haven, 0, 3, 'haven'); settle(haven, 0, 1, 'outpost'); give(haven, 0, { ore: 3, grain: 2 });
+  ok(haven, 'buildHaven', { vertex: S.havenSpots(haven, 0)[0] });
+  assert.deepEqual([S.piecesLeft(road, 0).road, S.piecesLeft(outpost, 0).outpost, S.piecesLeft(haven, 0).haven], [0, 0, 0]);
+});
+
+test('you build on your own turn, after the dice', () => {
+  const s = scene({ phase: 'roll' });
+  for (const type of ['buildRoad', 'buildOutpost', 'buildHaven', 'buyCard', 'marketTrade', 'proposeTrade', 'endTurn']) {
+    no(s, /Roll the dice first/, type, { edge: 0, vertex: 0 });
+  }
+  s.phase = 'main';
+  no(s, /not your turn/, 'endTurn', {}, 2);
+  ok(s, 'endTurn');
+  assert.deepEqual([s.current, s.turn, s.phase], [1, 10, 'roll']);
+  s.current = 3; s.phase = 'main';
+  ok(s, 'endTurn', {}, 3);
+  assert.equal(s.current, 0, 'after the last seat comes the first');
+});
+
+/* ---- Trading ------------------------------------------------------------------------------------------ */
+
+test('the market takes 4, then 3 once you have three links, and 2 on a Market Day', () => {
+  const s = scene();
+  give(s, 0, { timber: 4, fiber: 3, ore: 2 });
+  no(s, /wants 4 fiber/, 'marketTrade', { give: 'fiber', get: 'ore' });
+  ok(s, 'marketTrade', { give: 'timber', get: 'grain' });
+  assert.deepEqual(hand(s, 0), { grain: 1, ore: 2, fiber: 3 });
+  s.players[0].links = 3;
+  ok(s, 'marketTrade', { give: 'fiber', get: 'grain' });
+  no(s, /wants 3 ore/, 'marketTrade', { give: 'ore', get: 'clay' });
+  hold(s, 0, 'marketday');
+  ok(s, 'playCard', { card: 'marketday' });
+  ok(s, 'marketTrade', { give: 'ore', get: 'clay' });
+  assert.deepEqual(hand(s, 0), { grain: 2, clay: 1 });
+  assert.equal(S.marketRate(s, 1), 4, 'rivals get nothing out of it');
+  no(s, /two different/, 'marketTrade', { give: 'grain', get: 'grain' });
+  no(s, /Choose what/, 'marketTrade', { give: 'grain', get: 'gold' });
+  ok(s, 'endTurn');
+  assert.deepEqual([S.marketRate(s, 0), S.marketRate(s, 1)], [3, 4], 'Market Day ends with the turn');
+  checkState(s);
+});
+
+test('the market cannot sell what the supply does not have', () => {
+  const s = scene();
+  give(s, 0, { timber: 8 }); give(s, 1, { ore: 18 });
+  ok(s, 'marketTrade', { give: 'timber', get: 'ore' });
+  no(s, /no ore left/, 'marketTrade', { give: 'timber', get: 'ore' });
+});
+
+test('an offer is made, answered, and closed with one of those who agreed', () => {
+  const s = scene();
+  give(s, 0, { timber: 2, grain: 1 }); give(s, 1, { ore: 1 }); give(s, 2, { ore: 1 });
+  ok(s, 'proposeTrade', { give: { timber: 2 }, get: { ore: 1 }, to: [1, 2, 3] });
+  assert.deepEqual(S.waitingOn(s), [1, 2, 3]);
+  no(s, /Settle the open trade offer/, 'endTurn');
+  no(s, /has not agreed/, 'closeTrade', { with: 1 });
+  no(s, /no offer waiting/, 'replyTrade', { accept: true });
+  no(s, /do not hold the cards/, 'replyTrade', { accept: true }, 3);
+  no(s, /yes or no/, 'replyTrade', {}, 3);
+  ok(s, 'replyTrade', { accept: false }, 3);
+  ok(s, 'replyTrade', { accept: true }, 1);
+  ok(s, 'replyTrade', { accept: true }, 2);
+  no(s, /no offer waiting/, 'replyTrade', { accept: false }, 2);
+  assert.deepEqual(S.waitingOn(s), [0]);
+  no(s, /has not agreed/, 'closeTrade', { with: 3 });
+  no(s, /no open offer/, 'closeTrade', { with: 1 }, 2);
+  ok(s, 'closeTrade', { with: 2 });
+  assert.deepEqual([hand(s, 0), hand(s, 1), hand(s, 2)], [{ grain: 1, ore: 1 }, { ore: 1 }, { timber: 2 }]);
+  assert.deepEqual(s.players.map(p => p.links), [1, 0, 1, 0]);
+  assert.equal(s.proposal, null);
+
+  ok(s, 'proposeTrade', { give: { grain: 1 }, get: { ore: 1 }, to: [1] });
+  no(s, /no open offer/, 'cancelTrade', {}, 1);
+  ok(s, 'cancelTrade');
+  assert.equal(s.proposal, null);
+  checkState(s);
+});
+
+test('an offer needs cards on both sides and a real rival', () => {
+  const s = scene(), to = [1];
+  give(s, 0, { timber: 1 });
+  no(s, /at least one card on each side/, 'proposeTrade', { give: {}, get: { ore: 1 }, to });
+  no(s, /at least one card on each side/, 'proposeTrade', { give: { timber: 1 }, get: { ore: 0 }, to });
+  no(s, /at least one card on each side/, 'proposeTrade', { give: { timber: 1 }, get: { ore: -1 }, to });
+  no(s, /at least one card on each side/, 'proposeTrade', { give: { timber: 0.5 }, get: { ore: 1 }, to });
+  no(s, /at least one card on each side/, 'proposeTrade', { give: { timber: 1 }, get: { gold: 1 }, to });
+  no(s, /both sides/, 'proposeTrade', { give: { timber: 1 }, get: { timber: 1 }, to });
+  no(s, /do not hold/, 'proposeTrade', { give: { clay: 1 }, get: { ore: 1 }, to });
+  for (const bad of [[], [0], [4], [1, 1], ['1'], undefined]) {
+    no(s, /Choose a rival/, 'proposeTrade', { give: { timber: 1 }, get: { ore: 1 }, to: bad });
+  }
+});
+
+test('swapping the same cards back and forth does not farm trade links', () => {
+  const s = scene();
+  give(s, 0, { timber: 12 }); give(s, 1, { ore: 1 }); give(s, 2, { ore: 1 });
+  const swap = (rival, out, back) => {
+    ok(s, 'proposeTrade', { give: { [out]: 1 }, get: { [back]: 1 }, to: [rival] });
+    ok(s, 'replyTrade', { accept: true }, rival);
+    ok(s, 'closeTrade', { with: rival });
+  };
+  swap(1, 'timber', 'ore'); swap(1, 'ore', 'timber'); swap(1, 'timber', 'ore');
+  assert.deepEqual(s.players.map(p => p.links), [1, 1, 0, 0], 'one link for each rival in a turn');
+  swap(2, 'timber', 'ore');
+  assert.deepEqual(s.players.map(p => p.links), [2, 1, 1, 0], 'another rival is another link');
+  ok(s, 'marketTrade', { give: 'timber', get: 'clay' }); ok(s, 'marketTrade', { give: 'timber', get: 'clay' });
+  assert.equal(s.players[0].links, 3, 'one link for the market in a turn');
+  ok(s, 'endTurn');
+  Object.assign(s, { current: 0, phase: 'main' });
+  swap(1, 'ore', 'timber');
+  assert.equal(s.players[0].links, 4, 'a new turn counts again');
+});
+
+/* ---- Development cards ---------------------------------------------------------------------------------- */
+
+test('the deck holds 27 cards and runs out', () => {
+  const s = scene(), count = {};
+  for (const c of s.deck) count[c] = (count[c] || 0) + 1;
+  assert.deepEqual(count, { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 });
+  assert.equal(s.deck.length, 27);
+  no(s, /1 more grain and 1 more ore and 1 more fiber/, 'buyCard');
+  give(s, 0, { ore: 2, grain: 2, fiber: 2 });
+  ok(s, 'buyCard');
+  assert.deepEqual([s.deck.length, s.players[0].cards.length, S.handSize(s.players[0])], [26, 1, 3]);
+  s.deck = [];
+  no(s, /deck is empty/, 'buyCard');
+});
+
+test('a card waits for your next turn, and you play one per turn', () => {
+  const s = scene();
+  s.deck.push('guard');
+  give(s, 0, { ore: 1, grain: 1, fiber: 1 });
+  ok(s, 'buyCard');
+  no(s, /from your next turn/, 'playCard', { card: 'guard' });
+  no(s, /do not hold/, 'playCard', { card: 'scout' });
+  no(s, /Unknown card/, 'playCard', { card: 'knight' });
+  s.turn += 4;
+  hold(s, 0, 'marketday');
+  no(s, /not your turn/, 'playCard', { card: 'guard' }, 1);
+  ok(s, 'playCard', { card: 'guard' });
+  assert.deepEqual(s.players[0].played, ['guard']);
+  no(s, /one card per turn/, 'playCard', { card: 'marketday' });
+  hold(s, 1, 'guard');
+  ok(s, 'endTurn');
+  ok(s, 'playCard', { card: 'guard' }, 1);
+});
+
+test('only Scout and Raider Guard can be played before the dice, and nothing while the raider moves', () => {
+  for (const card of ['scout', 'guard', 'builder', 'surge', 'marketday']) {
+    const s = scene({ phase: 'roll' }), more = { card, take: ['ore', 'ore'] };
+    place(s, 0, 0); hold(s, 0, card);
+    const moving = Object.assign(structuredClone(s), { phase: 'raider', resumePhase: 'main' });
+    no(moving, /cannot play a card right now/, 'playCard', more);
+    if (card === 'scout' || card === 'guard') ok(s, 'playCard', more); else no(s, /Roll the dice first/, 'playCard', more);
+  }
+});
+
+test('of two equal cards only the older one can be played', () => {
+  const s = scene();
+  hold(s, 0, 'guard', s.turn); hold(s, 0, 'guard', 2);
+  ok(s, 'playCard', { card: 'guard' });
+  assert.deepEqual(s.players[0].cards, [{ type: 'guard', turn: s.turn }]);
+});
+
+test('Scout moves the raider, before the dice or after', () => {
+  for (const phase of ['roll', 'main']) {
+    const s = scene({ phase }), corners = topo.hexes[9].vertices;
+    s.raider = 0;
+    place(s, 2, corners[0]); give(s, 2, { ore: 1 }); hold(s, 0, 'scout');
+    ok(s, 'playCard', { card: 'scout' });
+    assert.equal(s.phase, 'raider');
+    ok(s, 'moveRaider', { hex: 9 });
+    assert.equal(s.players[0].hand.ore, 1);
+    assert.deepEqual([s.phase, s.resumePhase], [phase, null], 'the turn goes on where it was');
+  }
+});
+
+test('Builder gives two free roads, for this turn only', () => {
+  const s = scene({ players: 2 }), { vertices, edges } = trail(3);
+  hold(s, 0, 'builder'); hold(s, 0, 'builder');
+  no(s, /no free path/, 'playCard', { card: 'builder' });
+  place(s, 0, vertices[0]);
+  ok(s, 'playCard', { card: 'builder' });
+  ok(s, 'buildRoad', { edge: edges[0] }); ok(s, 'buildRoad', { edge: edges[1] });
+  no(s, /1 more timber and 1 more clay/, 'buildRoad', { edge: edges[2] });
+  Object.assign(s, { turn: s.turn + 2, cardPlayed: false });
+  ok(s, 'playCard', { card: 'builder' });
+  ok(s, 'endTurn');
+  assert.equal(s.freeRoads, 0);
+});
+
+test('Builder cannot hand out more roads than the box holds', () => {
+  const s = scene();
+  pave(s, 0, topo.edges.slice(0, 14).map(e => e.id)); hold(s, 0, 'builder');
+  ok(s, 'playCard', { card: 'builder' });
+  assert.equal(s.freeRoads, 1);
+  pave(s, 0, [20]);
+  Object.assign(s, { freeRoads: 0, cardPlayed: false }); hold(s, 0, 'builder');
+  no(s, /no road pieces left/, 'playCard', { card: 'builder' });
+});
+
+test('Builder ends early when there is no second road to build', () => {
+  const s = scene(), [here, there] = trail(1, COAST).vertices, path = edgeBetween(here, there);
+  place(s, 0, here); hold(s, 0, 'builder');
+  pave(s, 1, [...topo.vertices[here].edges, ...topo.vertices[there].edges].filter(e => e !== path));
+  ok(s, 'playCard', { card: 'builder' });
+  assert.deepEqual(S.roadSpots(s, 0), [path]);
+  ok(s, 'buildRoad', { edge: path });
+  assert.equal(s.freeRoads, 0);
+});
+
+test('Resource Surge takes any two cards that the supply still has', () => {
+  const s = scene();
+  hold(s, 0, 'surge'); hold(s, 0, 'surge');
+  give(s, 3, { ore: 18 });
+  for (const take of [undefined, ['ore'], ['ore', 'gold'], 'ore']) no(s, /Choose two resources/, 'playCard', { card: 'surge', take });
+  no(s, /out of ore/, 'playCard', { card: 'surge', take: ['ore', 'ore'] });
+  ok(s, 'playCard', { card: 'surge', take: ['ore', 'clay'] });
+  assert.deepEqual(hand(s, 0), { clay: 1, ore: 1 });
+  s.cardPlayed = false;
+  ok(s, 'playCard', { card: 'surge', take: ['fiber', 'fiber'] });
+  assert.equal(s.players[0].hand.fiber, 2);
+  assert.deepEqual(s.log.slice(-2).map(l => l.text), ['You played Resource Surge.', 'You took 2 fiber from the supply.']);
+  checkState(s);
+});
+
+test('Raider Guard lasts two full rounds', () => {
+  for (const players of [2, 3, 4]) {
+    const s = scene({ players, phase: 'roll' });
+    hold(s, 0, 'guard');
+    ok(s, 'playCard', { card: 'guard' });
+    assert.equal(s.phase, 'roll', 'you still have to roll');
+    const start = s.turn;
+    for (let t = 0; t < 2 * players; t++) { s.turn = start + t; assert.ok(S.isGuarded(s, 0)); }
+    s.turn = start + 2 * players;
+    assert.ok(!S.isGuarded(s, 0));
+  }
+});
+
+test('Hidden Cache counts at once, stays secret and is never played', () => {
+  const s = scene();
+  hold(s, 0, 'cache', s.turn);
+  settle(s, 0, 1, 'outpost');
+  assert.deepEqual([S.score(s, 0).visible, S.score(s, 0).total], [1, 2]);
+  s.turn += 4;
+  no(s, /Keep this card/, 'playCard', { card: 'cache' });
+});
+
+/* ---- Awards ------------------------------------------------------------------------------------------------ */
+
+test('the longest road counts one unbroken line, loops included', () => {
+  const s = scene(), { vertices, edges } = trail(4, COAST);
+  pave(s, 0, edges);
+  assert.equal(S.roadLength(s, 0), 4);
+  pave(s, 0, [topo.vertices[vertices[2]].edges.find(e => !edges.includes(e))]);
+  assert.equal(S.roadLength(s, 0), 4, 'a side branch in the middle adds nothing');
+  const ring = scene();
+  pave(ring, 0, topo.hexes[9].edges);
+  assert.equal(S.roadLength(ring, 0), 6);
+});
+
+test('five roads in a row earn the award, a tie keeps it, and a longer road takes it', () => {
+  const s = scene(), mine = trail(5), theirs = trail(6, new Set(mine.vertices));
+  give(s, 0, { timber: 1, clay: 1 }); give(s, 1, { timber: 2, clay: 2 });
+  pave(s, 0, mine.edges.slice(0, 4)); pave(s, 1, theirs.edges.slice(0, 4));
+  assert.equal(s.longestRoad.player, null);
+  ok(s, 'buildRoad', { edge: mine.edges[4] });
+  assert.deepEqual(s.longestRoad, { player: 0, length: 5 });
+  assert.equal(S.score(s, 0).visible, 2);
+  s.current = 1;
+  ok(s, 'buildRoad', { edge: theirs.edges[4] }, 1);
+  assert.equal(s.longestRoad.player, 0, 'a tie changes nothing');
+  ok(s, 'buildRoad', { edge: theirs.edges[5] }, 1);
+  assert.deepEqual(s.longestRoad, { player: 1, length: 6 });
+  assert.equal(S.score(s, 0).visible, 0);
+});
+
+/* Player 0 holds the award with seven roads. Player 3 may cut them in the middle. */
+function cut(rivalRoads) {
+  const s = scene(), road = trail(7, COAST), used = new Set(road.vertices);
+  pave(s, 0, road.edges);
+  rivalRoads.forEach((n, i) => {
+    const line = trail(n, used);
+    line.vertices.forEach(v => used.add(v));
+    pave(s, i + 1, line.edges);
+  });
+  s.longestRoad = { player: 0, length: 7 };
+  const middle = road.vertices[3];
+  pave(s, 3, [topo.vertices[middle].edges.find(e => !road.edges.includes(e))]);
+  give(s, 3, { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  s.current = 3;
+  ok(s, 'buildOutpost', { vertex: middle }, 3);
+  assert.equal(S.roadLength(s, 0), 4);
+  return s;
+}
+
+test('a rival outpost breaks a road, and the award moves on', () => {
+  assert.deepEqual(cut([]).longestRoad, { player: null, length: 0 }, 'nobody has five');
+  assert.deepEqual(cut([5]).longestRoad, { player: 1, length: 5 }, 'the next best takes over');
+  assert.deepEqual(cut([5, 5]).longestRoad, { player: null, length: 0 }, 'two rivals tie for it');
+});
+
+test('five trade links earn the network award, and only more links take it away', () => {
+  const s = scene();
+  s.players[2].links = 3; s.players[0].links = 4; s.players[1].links = 4;
+  barter(s, 2, 3);
+  assert.equal(s.network.player, null, 'four links are not enough');
+  barter(s, 2, 3);
+  assert.deepEqual(s.network, { player: 2, links: 5 });
+  assert.equal(S.score(s, 2).visible, 2);
+  // This trade lifts both players at once. Seat 1 draws level with seat 2 and that is all.
+  s.players[1].links = 5;
+  barter(s, 1, 2);
+  assert.deepEqual(s.network, { player: 2, links: 6 }, 'the holder keeps it on a tie, whatever the seat');
+  barter(s, 1, 0);
+  assert.deepEqual(s.network, { player: 1, links: 7 }, 'one more link takes it');
+});
+
+test('if one trade brings two players to the network award, it goes to the one whose turn it is', () => {
+  for (const [active, rival] of [[0, 2], [2, 0], [3, 1]]) {
+    const s = scene();
+    s.players[active].links = 4; s.players[rival].links = 4;
+    barter(s, active, rival);
+    assert.deepEqual(s.network, { player: active, links: 5 }, 'nobody held it');
+    assert.deepEqual([S.score(s, active).network, S.score(s, rival).network], [2, 0]);
+
+    const held = scene(), holder = active === 1 || rival === 1 ? 0 : 1;
+    for (const p of held.players) p.links = 6;
+    held.network = { player: holder, links: 6 };
+    barter(held, active, rival);
+    assert.deepEqual(held.network, { player: active, links: 7 }, 'both overtake the holder');
+  }
+});
+
+/* ---- Victory --------------------------------------------------------------------------------------------------- */
+
+test('ten points win at once, a secret card included', () => {
+  const s = scene();
+  settle(s, 0, 4, 'haven'); settle(s, 0, 1, 'outpost');
+  give(s, 0, { ore: 1, grain: 1, fiber: 1, timber: 4 });
+  s.deck.push('cache');
+  ok(s, 'marketTrade', { give: 'timber', get: 'clay' });
+  assert.deepEqual([S.score(s, 0).total, s.phase], [9, 'main'], 'nine points are not enough');
+  const events = ok(s, 'buyCard');
+  assert.deepEqual([s.phase, s.winner], ['over', 0]);
+  assert.ok(events.some(e => e.type === 'win' && e.player === 0));
+  assert.equal(S.score(s, 0).visible, 9);
+  no(s, /game is over/, 'endTurn');
+  assert.deepEqual(S.waitingOn(s), []);
+});
+
+test('nobody wins during the turn of another player', () => {
+  const s = scene();
+  settle(s, 1, 4, 'haven'); settle(s, 1, 2, 'outpost');
+  give(s, 0, { timber: 4 });
+  ok(s, 'marketTrade', { give: 'timber', get: 'ore' });
+  assert.deepEqual([s.phase, s.winner], ['main', null]);
+  ok(s, 'endTurn');
+  assert.deepEqual([s.phase, s.winner], ['over', 1], 'the win comes as soon as their own turn starts');
+});
+
+test('the result screen can count cards collected, trades made and times robbed', () => {
+  const s = scene({ players: 3, phase: 'roll' }), corners = oreTile(s), totals = () => s.players.map(p => Object.values(p.stats));
+  place(s, 0, corners[0], 'haven'); place(s, 1, corners[2]);
+  hold(s, 0, 'surge'); hold(s, 0, 'scout');
+  rig(s, 8);
+  ok(s, 'roll');
+  assert.deepEqual(totals(), [[2, 0, 0], [1, 0, 0], [0, 0, 0]], 'production');
+  ok(s, 'playCard', { card: 'surge', take: ['clay', 'clay'] });
+  give(s, 0, { ore: 2 });
+  ok(s, 'marketTrade', { give: 'ore', get: 'grain' });
+  assert.deepEqual(totals(), [[4, 1, 0], [1, 0, 0], [0, 0, 0]], 'Resource Surge collects, the market trades');
+  barter(s, 0, 1);
+  assert.deepEqual(totals(), [[4, 2, 0], [1, 1, 0], [0, 0, 0]], 'a swap counts for both');
+  s.cardPlayed = false;
+  ok(s, 'playCard', { card: 'scout' }); ok(s, 'moveRaider', { hex: 9 });
+  assert.deepEqual(totals(), [[4, 2, 0], [1, 1, 1], [0, 0, 0]], 'the victim was robbed, and a stolen card is not collected');
+});
+
+test('a saved game goes on exactly as it would have', () => {
+  /* The same game twice: once in one go, and once saved and loaded before every single move. */
+  const play = reload => {
+    const game = load();
+    game.AI.random = seeded(game, 3);
+    let s = game.State.create({ ...game.DEFAULT_SETTINGS, board: 'random' }, 5, 6);
+    while (s.phase !== 'over') {
+      if (reload) s = JSON.parse(JSON.stringify(s));
+      assert.equal(game.Rules.perform(s, game.AI.next(s, game.State.waitingOn(s)[0])).error, null);
+    }
+    return s;
+  };
+  assert.deepEqual(play(true), play(false));
+});
+
+/* ---- Blind play -------------------------------------------------------------------------------------------------- */
+
+test('blind but legal play never breaks the game', () => {
+  for (let seed = 1; seed <= 9; seed++) {
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = seeded(IT, seed);
+    for (let i = 0; i < 700 && s.phase !== 'over'; i++) {
+      const waiting = S.waitingOn(s), id = waiting[Math.floor(random() * waiting.length)];
+      const result = R.perform(s, randomMove(IT, s, id, random));
+      assert.equal(result.error, null);
+      checkState(s);
+    }
+  }
+});
+
+/* ---- Computer players ---------------------------------------------------------------------------------------------- */
+
+test('computer players finish every kind of game by the rules', () => {
+  const game = load(), think = game.AI.next;
+  game.AI.next = (s, id) => {
+    const before = JSON.stringify(s), action = think(s, id);
+    assert.equal(JSON.stringify(s), before, 'thinking must not change the game');
+    assert.equal(action.player, id);
+    return action;
+  };
+  let seed = 0;
+  for (const players of [2, 3, 4]) {
+    for (const levels of ['easy', 'normal', 'hard']) {
+      for (const board of ['balanced', 'random', 'charted']) {
+        for (let i = 0; i < 2; i++) {
+          const g = playGame(game, { players, levels, board, seed: ++seed, onMove: checkState });
+          const label = `${players} players, ${levels}, ${board}, seed ${seed}`;
+          assert.notEqual(g.winner, null, 'no winner: ' + label);
+          assert.ok(g.turns >= 20 && g.turns <= 300, g.turns + ' turns: ' + label);
+          assert.ok(g.busiest <= 60, g.busiest + ' actions in one turn: ' + label);
+        }
+      }
+    }
+  }
+  assert.equal(game.AI.misfires, 0, 'every first idea was legal');
+});
+
+test('a normal game for four takes about 60 to 110 turns', () => {
+  const game = load(), turns = [];
+  for (let seed = 1; seed <= 41; seed++) turns.push(playGame(game, { seed: 500 + seed }).turns);
+  const median = turns.sort((a, b) => a - b)[20];
+  assert.ok(median >= 60 && median <= 110, 'median ' + median);
+});
+
+test('hard clearly beats easy', () => {
+  const game = load();
+  let wins = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const levels = [0, 1, 2, 3].map(seat => ((seat + seed) % 2 ? 'hard' : 'easy'));
+    if (levels[playGame(game, { levels, seed }).winner] === 'hard') wins++;
+  }
+  assert.ok(wins >= 30, `hard won ${wins} of 40, and half would be luck`);
+});
+
+test('easy rivals play loosely, but they do not pile up cards', () => {
+  const game = load();
+  let most = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    playGame(game, { levels: 'easy', seed, onMove(s, a) { if (a.type === 'endTurn') most = Math.max(most, game.State.handSize(s.players[a.player])); } });
+  }
+  assert.ok(most <= 14, most + ' cards in hand at the end of a turn');
+});
+
+test('computer players decide without looking at hidden cards', () => {
+  const game = load(), think = game.AI.next, mix = seeded(game, 99);
+  let compared = 0;
+  /* The same table as far as this player can tell: everything hidden from them is dealt anew. */
+  const disguise = (s, id) => {
+    const copy = structuredClone(s), rivals = copy.players.filter(p => p.id !== id);
+    const cards = game.Board.shuffle(rivals.flatMap(p => RES.flatMap(r => Array(p.hand[r]).fill(r))), { seed: Math.floor(mix() * 1e9) });
+    const secrets = game.Board.shuffle([...copy.deck, ...rivals.flatMap(p => p.cards.map(c => c.type))], { seed: Math.floor(mix() * 1e9) });
+    for (const p of rivals) {
+      const n = game.State.handSize(p);
+      p.hand = game.State.emptyHand();
+      for (let i = 0; i < n; i++) p.hand[cards.pop()]++;
+      for (const c of p.cards) c.type = secrets.pop();
+    }
+    copy.deck = secrets;
+    copy.rng.seed = Math.floor(mix() * 1e9);
+    return copy;
+  };
+  game.AI.next = (s, id) => {
+    const luck = Math.floor(mix() * 1e9);
+    game.AI.random = seeded(game, luck);
+    const answer = think(s, id);
+    game.AI.random = seeded(game, luck);
+    assert.deepEqual(think(disguise(s, id), id), answer, 'hidden cards changed the decision in phase ' + s.phase);
+    compared++;
+    return answer;
+  };
+  for (const levels of ['easy', 'normal', 'hard']) for (let seed = 1; seed <= 2; seed++) playGame(game, { levels, seed });
+  assert.ok(compared > 1000);
+});
+
+test('every change is announced in the events and told in the log, but secrets stay secret', () => {
+  const game = load(), { perform } = game.Rules, seen = new Set(), RESOURCE = new RegExp(RES.join('|'));
+  const WORDLESS = ['setupRoad', 'replyTrade', 'cancelTrade', 'endTurn'];
+  const pieces = s => [...Object.keys(s.roads).map(e => 'road ' + e), ...Object.keys(s.buildings).map(v => s.buildings[v].type + ' ' + v)];
+  game.Rules.perform = (s, a) => {
+    const old = structuredClone(s), last = s.log[s.log.length - 1], result = perform(s, a), { events } = result;
+    const lines = s.log.slice(s.log.indexOf(last) + 1), of = type => events.filter(e => e.type === type), had = new Set(pieces(old));
+    for (const e of events) seen.add(e.type);
+
+    assert.ok(events.length || a.type === 'cancelTrade', a.type + ' went by without an event');
+    assert.ok(lines.length || WORDLESS.includes(a.type), a.type + ' is missing from the log');
+    assert.deepEqual(of('build').map(e => e.piece + ' ' + (e.edge ?? e.vertex)), pieces(s).filter(p => !had.has(p)), 'new pieces');
+    const traded = a.type === 'closeTrade' ? [a.player, a.with] : a.type === 'marketTrade' ? [a.player] : [];
+    for (const p of s.players) {
+      const change = Object.fromEntries(RES.map(r => [r, p.hand[r] - old.players[p.id].hand[r]]));
+      for (const e of of('gain')) if (e.player === p.id) for (const r of RES) change[r] -= e.gains[r];
+      for (const e of of('steal')) change[e.res] += e.victim === p.id ? 1 : e.player === p.id ? -1 : 0;
+      if (Object.values(change).some(n => n > 0)) assert.ok(traded.includes(p.id), 'cards from nowhere');
+    }
+    for (const e of of('buyCard')) assert.ok(!lines.some(l => l.text.includes(game.CARDS[e.card].name)), 'a new card is a secret');
+    if (of('steal').length || of('discard').length) assert.ok(!lines.some(l => RESOURCE.test(l.text)), 'so is a stolen or lost one');
+    return result;
+  };
+  for (let seed = 1; seed <= 3; seed++) playGame(game, { seed, human: true });
+  assert.deepEqual([...seen].sort(), ['build', 'buyCard', 'discard', 'gain', 'offer', 'playCard', 'produce', 'raider', 'raiderRoll', 'reply', 'roll', 'steal', 'trade', 'turn', 'win']);
+});
+
+test('the human is asked politely: once a turn, only for cards they hold, and never if offers are off', () => {
+  const game = load();
+  let asked = 0;
+  for (const offers of [true, false]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      let turn = 0, offer = [];
+      playGame(game, {
+        human: true, settings: { offers }, levels: seed % 2 ? 'normal' : 'hard', seed,
+        onMove(s, a) {
+          if (a.type !== 'proposeTrade') return;
+          if (s.turn !== turn) { turn = s.turn; offer = []; }
+          const text = JSON.stringify([a.give, a.get]);
+          assert.ok(!offer.some(o => o.text === text), 'the same offer twice in a turn');
+          offer.push({ text, human: a.to.includes(0) });
+          assert.ok(offer.length <= 3, 'too many offers in one turn');
+          if (!a.to.includes(0)) return;
+          asked++;
+          assert.ok(offers, 'offers are switched off');
+          assert.equal(offer.filter(o => o.human).length, 1, 'asked twice in a turn');
+          assert.ok(game.State.canAfford(s.players[0], a.get), 'asked for cards the human does not hold');
+          const count = bundle => Object.values(bundle).reduce((n, c) => n + c, 0);
+          assert.ok(count(a.give) >= count(a.get), 'asked for more than was offered');
+        }
+      });
+    }
+  }
+  assert.ok(asked > 10, 'the human does get offers');
+});
+
+test('computer players cope with a rival who plays blindly', () => {
+  const game = load();
+  for (let seed = 1; seed <= 9; seed++) {
+    const g = playGame(game, { players: 2 + seed % 3, levels: ['easy', 'normal', 'hard'][seed % 3], board: 'random', seed, chaos: true, onMove: checkState });
+    assert.notEqual(g.winner, null);
+  }
+  assert.equal(game.AI.misfires, 0);
+});
+
+test('the safety net is legal in every situation', () => {
+  const game = load(), think = game.AI.next, validate = game.Rules.validate, caught = new Set();
+  game.AI.next = (s, id) => {
+    const idea = think(s, id);
+    game.Rules.validate = () => 'refused'; // make the computer player believe that its idea was bad
+    const action = think(s, id);
+    game.Rules.validate = validate;
+    assert.equal(validate(s, action), null, JSON.stringify(action));
+    caught.add(action.type);
+    return idea;
+  };
+  for (let seed = 1; seed <= 4; seed++) playGame(game, { seed });
+  assert.deepEqual([...caught].sort(), ['cancelTrade', 'discard', 'endTurn', 'moveRaider', 'replyTrade', 'roll', 'setupOutpost', 'setupRoad', 'steal']);
+});
