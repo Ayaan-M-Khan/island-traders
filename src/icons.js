@@ -45,12 +45,21 @@
       <path d="M6.200 14.200l1.400-.3M8.300 17l1.600.2M16 14.800l1.700 1.600" stroke="#f0c667" stroke-width="1.500" stroke-linecap="round"/>
       <path d="M18.600 2.200l.6 1.700 1.700.6-1.700.6-.6 1.700-.6-1.700-1.700-.6 1.700-.6z" fill="#fff3c9" stroke="#a98d45" stroke-width=".4"/>`,
     sheep: `
-      <path d="M7 6.200h10v11.600H7z" fill="#a47bb6"/>
-      <path d="M7 8.300l10 1.500M7 10.800l10 1.500M7 13.300l10 1.500M7 15.800l8.500 1.300" stroke="#7d5691" stroke-width="1.100"/>
-      <path d="M7 7.100l10 1.400" stroke="#c9a9d6" stroke-width="1.100"/>
-      <rect x="4.800" y="2.800" width="14.400" height="3.800" rx="1.700" fill="#e8c184" stroke="#8c6030" stroke-width=".9"/>
-      <rect x="4.800" y="17.400" width="14.400" height="3.800" rx="1.700" fill="#d8ab69" stroke="#8c6030" stroke-width=".9"/>
-      <path d="M17 15c3.300.1 4.600 1.500 4.100 3.400-.4 1.500-1.500 1.600-1.300 3.400" fill="none" stroke="#a47bb6" stroke-width="1.400" stroke-linecap="round"/>`,
+      <path d="M12.1 15H14v5h-1.9zM16.9 15h1.9v5h-1.9z" fill="#4f3d34"/>
+      <path d="M9.4 15H12l-.3 6.4h-2zM19 14.5h2.5l-.3 6.9h-2z" fill="#654e42"/>
+      <path d="M9.6 20h2.2l-.1 1.4h-2zM19.1 20h2.2l-.1 1.4h-2z" fill="#3f2f28"/>
+      <path d="M21 7.9c1.5-.6 2.6.2 2.6 1.5 0 1.2-.8 2-2.1 2z" fill="#e0d3be" stroke="#8a7260" stroke-width=".9" stroke-linejoin="round"/>
+      <path d="M6.8 8.8a2.4 2.4 0 0 1 2.8-3.2 2.9 2.9 0 0 1 4.9-1.1 2.7 2.7 0 0 1 4.5 1.4 2.2 2.2 0 0 1 2.4 3 2 2 0 0 1-.4 3.5 2.2 2.2 0 0 1-2.8 2.6 2.5 2.5 0 0 1-4.3 .9 2.6 2.6 0 0 1-4.4-1.2 2.2 2.2 0 0 1-2.6-2.9 1.7 1.7 0 0 1-.1-3z" fill="#e0d3be" stroke="#8a7260" stroke-linejoin="round"/>
+      <path d="M7.2 8.4a2 2 0 0 1 2.4-2.6 2.5 2.5 0 0 1 4.3-.9 2.3 2.3 0 0 1 3.9 1.1 1.8 1.8 0 0 1 2 2.5 1.6 1.6 0 0 1-.3 2.8 1.9 1.9 0 0 1-2.5 2.1 2.1 2.1 0 0 1-3.7 .7 2.2 2.2 0 0 1-3.7-.9 1.9 1.9 0 0 1-2.3-2.4 1.4 1.4 0 0 1-.1-2.4z" fill="#fffaf0"/>
+      <path d="M12.9 7.6c.8-.9 2.1-.6 2.4.4M16.2 9.9c.8-.9 2.1-.6 2.4.4M12.6 11.6c.7-.8 1.8-.5 2.1.3" fill="none" stroke="#cdbca4" stroke-width=".9" stroke-linecap="round"/>
+      <path d="M3.9 8.8C2.3 7.9.6 8.8.2 11c1.5 1 3.4.6 4.4-.9zM8.7 8.8c1.6-.9 3.3 0 3.7 2.2-1.5 1-3.4.6-4.4-.9z" fill="#654e42"/>
+      <path d="M1.5 10.2c.4-.7 1.1-1 1.8-.7M11.1 10.2c-.4-.7-1.1-1-1.8-.7" fill="none" stroke="#b88f7c" stroke-width=".8" stroke-linecap="round"/>
+      <path d="M2.9 10.3c0-2.3 1.4-3.6 3.4-3.6s3.4 1.3 3.4 3.6c0 3.1-1.1 6.7-3.4 6.7s-3.4-3.6-3.4-6.7z" fill="#654e42"/>
+      <path d="M3.7 10.4c0-1.5.6-2.6 1.7-3-.4 2.6-.3 5.7.5 8.6-1.4-.9-2.2-3.3-2.2-5.6z" fill="#846a5a"/>
+      <path d="M3.3 6.7a1.6 1.6 0 0 1 1.9-1.9 2.3 2.3 0 0 1 3.8 .9 1.4 1.4 0 0 1-.6 2.2 1.9 1.9 0 0 1-3.2 .5 1.5 1.5 0 0 1-1.9-1.7z" fill="#fffaf0" stroke="#8a7260" stroke-width=".8" stroke-linejoin="round"/>
+      <path d="M4 11.5c.4-.9 1.3-.9 1.7 0M6.9 11.5c.4-.9 1.3-.9 1.7 0" fill="none" stroke="#fff6e6" stroke-width=".9" stroke-linecap="round"/>
+      <path d="M5.5 15.6c-1.2.2-2.3-.1-3.3-.9" fill="none" stroke="#4f8a4c" stroke-width=".9" stroke-linecap="round"/>
+      <path d="M2.7 15.2C1.9 13.9.9 13.7 0 14.3c.4 1.2 1.5 1.5 2.7.9zM3.2 15.3c-1.3.2-1.9 1.1-1.6 2.1 1.2.1 1.9-.8 1.6-2.1z" fill="#6fae58"/>`,
 
     /* ---- Pieces, tinted with --pc ---- */
     road: `
