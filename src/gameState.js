@@ -8,15 +8,29 @@
 (function (IT) {
   'use strict';
 
-  const { topoOf, generate, shuffle } = IT.Board;
+  const { topoOf, topoFor, tilesFor, generate, shuffle } = IT.Board;
   const emptyHand = () => Object.fromEntries(IT.RESOURCES.map(r => [r, 0]));
 
+  const CORNERS_PER_SITE = 3.3;   // on an island that is full. Buildings keep their distance, and never stand perfectly
+
   /* The goal, and how much there is of everything, for a game with these settings. It is part of the state,
-   * so a saved game keeps what it began with. */
-  function limitsFor({ players = 4, goal = IT.WIN_POINTS }) {
+   * so a saved game keeps what it began with. Up to four players with the usual goal and no more than
+   * Classic abundance have exactly the numbers in config.js. tests/balance.js shows what the others lead to. */
+  function limitsFor(settings) {
+    const { players = 4, goal = IT.WIN_POINTS, abundance = 25 } = settings;
+    const crowd = Math.max(1, players / 4), far = goal / IT.WIN_POINTS, rich = Math.max(0, abundance - 25) / 75;
+    const standard = crowd === 1 && far === 1, more = Math.ceil(goal - IT.WIN_POINTS);
+    const deck = {};
+    for (const id in IT.CARDS) deck[id] = Math.ceil(IT.CARDS[id].count * crowd * far);
+    // On a full island land brings 2 points for each site, and somebody who leads has about 3 more from awards and
+    // better land. Hidden Caches have to make up for what is then still missing, or the game might never end.
+    const sites = topoFor(tilesFor(settings)).vertices.length / CORNERS_PER_SITE / players;
+    if (!standard) deck.cache = Math.max(deck.cache, Math.ceil(players * (goal - 3 - 2 * sites)));
     return {
-      goal, supply: IT.SUPPLY_PER_RESOURCE, pieces: { ...IT.PIECES },
-      deck: Object.fromEntries(Object.entries(IT.CARDS).map(([id, c]) => [id, Math.ceil(c.count * Math.max(1, players / 4))]))
+      goal, deck,
+      supply: Math.ceil(IT.SUPPLY_PER_RESOURCE * crowd * Math.sqrt(far) * (1 + 0.5 * rich)),
+      // Without any award, a full set of buildings is always worth a little more than the goal.
+      pieces: { road: IT.PIECES.road + more, outpost: IT.PIECES.outpost + Math.ceil(more * 0.4), haven: IT.PIECES.haven + Math.ceil(more * 0.4) }
     };
   }
 
@@ -146,23 +160,50 @@
   const havenSpots = (state, id) => Object.keys(state.buildings).map(Number)
     .filter(v => state.buildings[v].player === id && state.buildings[v].type === 'outpost');
 
-  /* Longest unbroken route: walk every trail from every vertex. At most 15 roads, so a
-   * plain depth-first search is instant. */
+  const SEARCH = 20000;      // paths that one search for a route may try
+
+  /* Longest unbroken route. It runs for everybody after every move, so it only looks where the answer can
+   * be: a longest route begins at a corner where an odd number of the player's roads meet, and a group
+   * of roads without such a corner is one ring. SEARCH is far above what the pieces of a real game need. It is
+   * there for a made-up game with a web of roads, which would otherwise keep a page busy for ever. */
   function roadLength(state, id) {
-    const used = new Set(), topo = topoOf(state);
-    const blocked = v => state.buildings[v] && state.buildings[v].player !== id;
-    function walk(v) {
-      let best = 0;
-      for (const e of topo.vertices[v].edges) {
-        if (used.has(e) || state.roads[e] !== id) continue;
-        const edge = topo.edges[e], next = edge.a === v ? edge.b : edge.a;
+    const { edges } = topoOf(state), corners = [], at = {}, ends = {};
+    const corner = () => corners[corners.push({ roads: [], seen: false }) - 1];
+    for (const e in state.roads) {
+      if (state.roads[e] !== id || !edges[e]) continue;
+      // Each road that reaches a rival's building ends there, in a corner of its own.
+      ends[e] = [edges[e].a, edges[e].b].map(v => (state.buildings[v] && state.buildings[v].player !== id ? corner() : at[v] = at[v] || corner()));
+      for (const c of ends[e]) c.roads.push(e);
+    }
+
+    const used = new Set();
+    const other = (e, c) => (ends[e][0] === c ? ends[e][1] : ends[e][0]);
+    let best = 0, most = 0, tries = 0;
+    function walk(c, length) {
+      if (length > best) best = length;
+      for (const e of c.roads) {
+        if (used.has(e)) continue;
+        if (best >= most || ++tries > SEARCH) return;
         used.add(e);
-        best = Math.max(best, 1 + (blocked(next) ? 0 : walk(next)));
+        walk(other(e, c), length + 1);
         used.delete(e);
       }
-      return best;
     }
-    return Math.max(0, ...topo.vertices.map(v => walk(v.id)));
+    for (const first of corners) {
+      if (first.seen) continue;
+      const group = [first];
+      first.seen = true;
+      for (const c of group) for (const e of c.roads) {
+        const next = other(e, c);
+        if (!next.seen) { next.seen = true; group.push(next); }
+      }
+      const odd = group.filter(c => c.roads.length % 2), all = group.reduce((n, c) => n + c.roads.length, 0) / 2;
+      // A route passes an odd corner by leaving out a road. Only its two ends need not.
+      most = all - Math.max(0, odd.length / 2 - 1);
+      if (!odd.length) best = Math.max(best, all);
+      for (const c of odd) walk(c, 0);
+    }
+    return best;
   }
 
   /* Rivals with cards on a tile: the people a raider arriving there can rob. */

@@ -81,10 +81,10 @@
   function room(kept) {
     if (!kept || kept.role !== 'host' || kept.version === VERSION) return kept;
     if (kept.version === 2) return { ...kept, version: VERSION, settings: house(kept.settings), state: game(kept.state) };
-    const { levels, ...house } = settings(kept.settings) || {};
+    const { levels, ...rest } = settings(kept.settings) || {};
     let bots = 0;
     return {
-      ...kept, version: VERSION, settings: { ...house, fill: true }, levels, state: game(kept.state),
+      ...kept, version: VERSION, settings: { ...rest, fill: true }, levels, state: game(kept.state),
       seats: each(kept.seats, s => (s.kind === 'computer' ? { ...s, place: bots++ } : s))
     };
   }
