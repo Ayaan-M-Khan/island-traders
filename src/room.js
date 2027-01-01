@@ -34,7 +34,7 @@
   };
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
   const RECENT = 1800000;               // half an hour. A room that we left before that is surely gone
-  const KEEP = 'island-traders-room', NAME = 'island-traders-name';
+  const KEEP = 'island-traders-room', NAME = 'island-traders-name', CLAIM = 'island-traders-host';
   const COMPUTERS = [...IT.SEATS.slice(1).map(s => s.name), 'Juno', 'Pell', 'Wren', 'Odo'];
 
   let game = null;
@@ -129,10 +129,19 @@
       seats: [{ kind: 'human', name, connected: true }, openSeat(), openSeat(), openSeat()],
       settings: { players: 4, difficulty, board }
     };
+    claim();
     listen();
     save();
     redraw();
   }
+
+  /* A room can only be open in one tab. Somebody who duplicates the tab goes on in the new one, so every other
+   * tab of this browser hears about it, and gives in. */
+  function claim() { try { localStorage.setItem(CLAIM, room.code + ' ' + secret()); } catch (e) { /* no storage */ } }
+  function claimed({ key, newValue }) {
+    if (isHost() && key === CLAIM && newValue && newValue.startsWith(room.code + ' ')) shut(MOVED);
+  }
+  const MOVED = 'You opened this room again in another tab, so it has closed here.';
 
   function listen() {
     const mine = room, pace = new Map();      // guest -> how much they have said in this second
@@ -140,7 +149,7 @@
       code: room.code,
       onStatus(status, error, why) {
         if (room !== mine) return;
-        if (why === 'moved') return shut(error);
+        if (why === 'moved') return shut(MOVED);
         Object.assign(room, { line: status, error: error || '' });
         if (status === 'failed' && room.started) later(listen, times.again);
         redraw();
@@ -512,6 +521,7 @@
       keep(null);
       return false;
     }
+    claim();
     listen();
     room.seats.forEach((s, i) => { if (i && s.kind === 'human' && !s.away) expect(s); });
     redraw();
@@ -519,7 +529,10 @@
   }
 
   IT.Room = {
-    init(controller) { game = controller; },
+    init(controller) {
+      game = controller;
+      addEventListener('storage', claimed);
+    },
     info, invite, savedName, isHost, isGuest, times,
     open, join, leave, retry,                       // for everyone
     set, free, start, again, regroup, standIn,      // for the host

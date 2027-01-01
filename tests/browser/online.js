@@ -2,18 +2,24 @@
  *
  *   node --test tests/browser/online.js            all of it, in about half a minute
  *   SEED=7 node --test tests/browser/online.js     with other dice and cards in the whole game
+ *   PEER=/some/folder/node_modules/peer node --test tests/browser/online.js     the other way, see below
  *
  * It needs Playwright with Chromium. Without them every test is skipped, and says so.
  *
  * Everything between the windows is real. The messages run through server.js, people get lost by closing
  * or reloading their page, and questions are answered with the buttons of the dialogs. Only the situation
- * before that may be staged, in the game at the host. Nothing here needs the internet: the public meeting
- * point of net.js is blocked in every window, so what is left is the relay of our own server.
+ * before that may be staged, in the game at the host.
+ *
+ * Nothing here needs the internet: the public meeting point of net.js is blocked in every window, so what
+ * is left is the relay of our own server. With PEER it is the other way round. Then there is no relay, and
+ * the messages go straight from browser to browser, like on GitHub Pages. People meet at a PeerServer on
+ * this computer, which comes from `npm install peer` in some folder outside of this one.
  */
 'use strict';
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { create } = require('../../server.js');
 const { IT, launch, points, scene, HOMES } = require('./page.js');
 
@@ -22,19 +28,33 @@ const SEED = Number(process.env.SEED) || 5;      // a short game
 const SPEED = 0.05;                              // how much is left of every short wait in the pages
 const NET = { beat: 400, quiet: 6000 };          // like in net.js, only quicker
 
+/* Starts to listen on a port that is free, and returns its number. */
+const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)));
+
 const browser = launch(), server = create({ ...NET, joins: 1000 });
-const address = new Promise(done => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}/`)));
+const address = listen(server).then(port => `http://127.0.0.1:${port}/`);
+
+/* The meeting point, or null when the relay is used. */
+const broker = process.env.PEER ? meetingPoint(require(process.env.PEER)) : null;
+async function meetingPoint({ PeerServer }) {
+  const free = http.createServer(), port = await listen(free), place = { host: '127.0.0.1', port, path: '/' };
+  await new Promise(done => free.close(done));
+  await new Promise(done => PeerServer({ ...place, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
+  return { ...place, secure: false, config: { iceServers: [] } };
+}
+
 after(async () => {
   const b = await browser;
   if (b.close) await b.close();
   server.close();
   server.closeAllConnections();
+  if (broker) setImmediate(() => process.exit());                       // a PeerServer cannot be closed
 });
 
 /* ---- One window ---------------------------------------------------------------------------------- */
 
 /* Runs before the game does, and again after a reload. */
-function prepare({ speed, seed, net, fresh }) {
+function prepare({ speed, seed, net, fresh, broker }) {
   // Most people have been here before, so the start menu stays shut.
   if (!fresh && !localStorage.getItem('island-traders-settings')) localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
   const { setTimeout } = window;
@@ -47,8 +67,12 @@ function prepare({ speed, seed, net, fresh }) {
     // Everything is where it belongs and can be clicked. Only the painting is saved: two thirds of the work.
     document.documentElement.style.opacity = 0;
     Object.assign(IT.Net.times, net);
+    IT.Net.broker = broker;
     const { join } = IT.Net;
-    IT.Net.join = on => join({ ...on, onMessage(data) { wire.push(JSON.stringify(data)); on.onMessage(data); } });
+    IT.Net.join = on => {
+      const line = join({ ...on, onMessage(data) { wire.push(JSON.stringify(data)); on.onMessage(data); } });
+      return { ...line, async send(data) { await window.held; line.send(data); } };      // see hold()
+    };
     new MutationObserver(all => all.forEach(({ addedNodes }) => addedNodes.forEach(note => said.push(note.textContent))))
       .observe(document.querySelector('#toasts'), { childList: true });
   }, { once: true });
@@ -96,8 +120,10 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       const context = like ? like.page.context() : await b.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
       if (!like) {
         windows.push(context);
-        await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net: { ...NET, dial: 4000, open: 12000, search: 15000 } });
-        await context.routeWebSocket(/peerjs/, ws => ws.close());
+        const net = { ...NET, dial: 4000, open: 12000, search: 15000 };
+        await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net, broker: await broker });
+        if (broker) await context.route('**/rooms/**', route => route.fulfill({ status: 404 }));
+        else await context.routeWebSocket(/peerjs/, ws => ws.close());
       }
       const page = await context.newPage();
       page.setDefaultTimeout(limit / 3);
@@ -598,8 +624,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     const buy = { type: 'buyCard', player: 1 };
     /* From now on nothing that Ben sends gets out, until letGo(). */
     const hold = () => ben.run(() => {
-      const { fetch } = window, open = new Promise(go => { window.letGo = () => { window.fetch = fetch; go(); }; });
-      window.fetch = async (...what) => { if (/send$/.test(what[0])) await open; return fetch(...what); };
+      window.held = new Promise(go => { window.letGo = go; });
       wire.length = 0;
     });
     await stage(ayla, middle(1, {}, plenty));
