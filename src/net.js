@@ -1,6 +1,6 @@
 /* net.js: carries messages between the browsers in one online room. It knows nothing about the game.
  *
- * A room has one host and a few guests, and every message goes from the host to one guest or back.
+ * A room has one host and up to six guests, and every message goes from the host to one guest or back.
  * There are two ways to connect them:
  *
  *   relay    server.js passes the messages on. It is there when the page came from that server.

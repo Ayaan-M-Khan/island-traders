@@ -248,6 +248,19 @@ describe('the server', { concurrency: true }, () => {
     assert.equal(await other.listen({ role: 'host', key: 'x' }), 200);
   });
 
+  it('has room for six guests, also if all of them come back before it has noticed that they were gone', async () => {
+    const server = await serve(create(SHORT)), host = caller(server, 'AAAA7'), message = '*'.repeat(20000);
+    await host.listen({ role: 'host', key: 'k' });
+    for (let round = 0; round < 2; round++) {
+      const guests = Array.from({ length: 6 }, () => caller(server, 'AAAA7'));
+      assert.deepEqual(await Promise.all(guests.map(guest => guest.listen())), Array(6).fill(200));
+      // What the host says to everybody after one move, and the first look at a game on the largest island is as long as this.
+      await host.send(...guests.map((guest, i) => [6 * round + i + 1, message]));
+      for (const guest of guests) await until('the message', () => guest.texts().length === 1);
+      guests.forEach(guest => guest.hangUp());
+    }
+  });
+
   it('has limits', async () => {
     const server = await serve(create({ ...SHORT, rooms: 2, guests: 1, body: 5000, joins: 6, posts: 30, backlog: 9000, memory: 20000 }));
     const post = (address, body) => raw(server, address, { method: 'POST', body });
