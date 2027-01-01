@@ -399,8 +399,11 @@
     svg = map;
     onPick = pick;
     svg.setAttribute('role', 'group');
-    svg.innerHTML = Art.defs() + '<defs id="map-ghosts"></defs>' + Art.sea() + Art.island(topo) +
-      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>`).join('');
+    const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
+    svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
+      Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + Art.island(topo) +
+      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>`).join('') +
+      (wx ? IT.Weather.renderSkyMarkup(wx) : '');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
     drawBar();
     IT.Camera.init(svg, onTap);
