@@ -358,8 +358,8 @@
       <g transform="translate(1428 660)scale(.42)">${boat(id, 0, 0, 1, mako)}</g>
       <g transform="translate(306 682)scale(1.08)">${island(id, P, [you, mako, tansy], you)}</g>
       ${wave(776, 320, 12, 90, '#4aa5c4', '#93d3de')}
-      <path d="M256 816q-60 8-120 2M268 832q-40 6-84 4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>
-      ${boat(id, 420, 806, 1.36, '#a9591f')}
+      <g class="sc-near"><path d="M256 816q-60 8-120 2M268 832q-40 6-84 4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>
+        ${boat(id, 420, 806, 1.36, '#a9591f')}</g>
       ${wave(868, 400, 14, 260, '#3a93b4', '#7cc3d4')}${wave(944, 360, 12, 40, '#2e82a2', '#62b0c6')}
       <path d="${crests([[640, 812, 90], [900, 826, 110], [1180, 806, 90], [1400, 824, 110], [40, 812, 70], [120, 906, 120], [520, 912, 110], [860, 898, 120], [1260, 908, 130], [300, 976, 120], [720, 972, 140], [1080, 980, 110], [1440, 970, 130]])}" fill="#d8f3f4" opacity=".7"/>
       <g fill="#4a6062">${gull(640, 352, 1)}${gull(706, 388, .7)}${gull(1010, 330, .8)}${gull(980, 470, .55)}</g>`);
@@ -397,7 +397,7 @@
       <path d="${crests([[300, 222, 44], [452, 226, 50], [640, 224, 48], [860, 222, 50], [180, 250, 60], [400, 252, 50], [560, 250, 60], [760, 252, 60], [930, 250, 40]])}" fill="#d8f3f4" opacity=".75"/>
       <g stroke="${INK}" stroke-width="1.8">${post(34, 206)}${post(112, 210)}<path d="M-10 212h158l10 12h-168z" fill="#c69563"/><path d="M-10 224h168v9h-168z" fill="#8a5a36"/>
         <path d="M14 213l3 11M44 213l4 11M74 213l5 11M104 213l6 11M132 213l8 11" stroke-width="1.2"/>${post(70, 222)}${post(146, 224)}</g>
-      <g fill="#4a6062"><path transform="translate(418 64)scale(.5)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/><path transform="translate(896 92)scale(.42)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/></g>`);
+      <g fill="#4a6062"><path transform="translate(750 66)scale(.5)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/><path transform="translate(896 92)scale(.42)" d="M-22-2C-14-12-5-9 0 0 6-10 15-12 23-3 14-7 7-3 1 6-5-2-13-6-22-2z"/></g>`);
   }
 
   /* A nautilus-shell cup on a gold medallion with a rope rim. The ribbon takes the winner's

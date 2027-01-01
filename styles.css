@@ -1122,6 +1122,8 @@ fieldset:disabled .choices { opacity: .6; }
 }
 .menu-scene { position: absolute; inset: 0; z-index: -1; }
 .menu-scene svg { display: block; width: 100%; height: 100%; }
+/* The boat keeps clear of the buttons where they lie side by side. */
+@media (min-aspect-ratio: 4 / 5) { .sc-near { transform: translateX(-92px); } }
 /* Lettering with a cut-paper edge, like the lid of a game box. */
 .menu h1 {
   font-size: clamp(48px, min(8vw, 13vh), 118px); line-height: 1; letter-spacing: -.01em;
@@ -1249,8 +1251,9 @@ fieldset:disabled .choices { opacity: .6; }
 
 /* ---- 3. The waiting room ---------------------------------------------------------------------- */
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .share p { flex: 1 1 15em; color: var(--ink-soft); }
+section > .share { margin-top: 12px; }
+section > .share p { flex-basis: 100%; }
 .share .btn { min-width: 122px; }
 .by-hand { display: block; margin-top: 10px; font-weight: 600; }
 .by-hand input { margin-top: 6px; }
@@ -1258,7 +1261,7 @@ section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid va
 .seats { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
 .seats li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 0; }
 .seats li + li { border-top: 1px solid var(--line); }
-.seats .seat { width: 42px; height: 42px; }
+.seats .seat { width: 42px; height: 42px; box-shadow: 0 0 0 1.5px rgba(33, 60, 61, .5), var(--shadow-sm); }
 .seats .seat .icon { width: 25px; height: 25px; }
 .seat-who { flex: 1; min-width: 0; line-height: 1.25; }
 .seat-who b { display: block; font-size: 17px; overflow-wrap: anywhere; }
@@ -1267,11 +1270,8 @@ section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid va
 .seats .open .seat .icon, .seats .gone .seat .icon { opacity: .35; }
 .seats .open b { color: var(--ink-soft); font-weight: 600; }
 .btn.tiny { width: 44px; padding: 0; }
-.room-settings .field { grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 9px 0 11px; }
-.room-settings .field:first-child { padding-top: 6px; }
-.room-settings .field-hint { grid-column: 2; align-self: end; text-align: right; }
-.room-settings .field > .seg { grid-column: 1 / -1; grid-row: auto; margin-top: 6px; }
-.room-settings .seg span { min-height: 40px; padding-inline: 6px; }
+.room-settings .field { column-gap: 14px; }
+.room-settings .seg span { min-width: 48px; padding-inline: 7px; }
 .room-facts { display: grid; margin: 6px 0 0; }
 .room-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; }
 .room-facts div + div { border-top: 1px solid var(--line); }
@@ -1287,6 +1287,11 @@ section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid va
 @media (max-width: 600px) {
   .harbor { margin-inline: -16px; }
 }
+/* On a tablet half the dialog is too narrow for a name beside its buttons. */
+@container dialog (max-width: 760px) {
+  .room-settings .field { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 11px 13px; }
+  .room-settings .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
+}
 @container dialog (max-width: 620px) {
   .doors, .room-cols { grid-template-columns: minmax(0, 1fr); }
   .room-cols { gap: 20px; }
@@ -1294,7 +1299,12 @@ section + .share { margin-top: 10px; padding-top: 14px; border-top: 1px solid va
   .share .btn { flex: 1; }
   .door > .btn { align-self: stretch; }
 }
-@media (max-height: 760px) { .harbor { --flag: clamp(46px, 8.6cqi, 72px); height: 158px; margin-top: -14px; margin-bottom: 14px; } }
+@media (max-height: 760px) {
+  .harbor { --flag: clamp(46px, 8.2cqi, 68px); height: 140px; margin-top: -14px; margin-bottom: 12px; }
+  .harbor-scene { top: -16px; }
+  .room-cols { margin-top: 10px; }
+  .seats li { min-height: 54px; }
+}
 @media (max-height: 480px) { .harbor { --flag: 44px; height: 92px; } }
 @media (prefers-reduced-motion: no-preference) {
   .berth { transition: transform 2.4s cubic-bezier(.16, .7, .3, 1), opacity .6s; }

@@ -27,6 +27,7 @@
   const mine = room => room.seats.find(s => s.you) || {};
   /* A code is read out letter by letter. */
   const spelled = code => [...code].join(' ');
+  const KEEP_OPEN = 'Keep this tab open, because the game runs here, in your browser.';
 
   /* ---- The harbour: the code on a line of flags, and a boat for everyone who is there ---------- */
 
@@ -82,7 +83,8 @@
   /* A picture, a sentence and the buttons. The title takes the keyboard, so that a second press
    * of Enter cannot hit "Cancel". */
   const pause = (room, title, text, ...buttons) => head('online', title).replace('<h2 ', '<h2 tabindex="-1" data-home ') +
-    body(harbor(room.code, room.seats.length ? inUse(room) : berths(true)), `<div class="room-wait">${text}</div>`) + foot(...buttons);
+    body(harbor(room.role === 'host' && room.status === 'failed' ? '' : room.code, room.seats.length ? inUse(room) : berths(true)),
+      `<div class="room-wait">${text}</div>`) + foot(...buttons);
 
   const opening = room => pause(room, room.role === 'host' ? 'Opening your room' : `Joining room ${escape(room.code)}`,
     `<p>${room.role === 'host' ? 'One moment. Then you can share the code above.' : 'One moment. Looking for the room.'}</p>
@@ -90,9 +92,9 @@
 
   const lost = room => pause(room, 'Connection lost',
     `<p>Trying to get back into the room. Your seat stays yours, and after 20 seconds the computer plays for you until you are back.</p>
-      ${room.error ? `<p>${escape(room.error)}</p>` : ''}`, button('room-leave', 'Leave the Room', 'quiet'));
+      ${room.error ? `<p>${escape(room.error)}</p>` : ''}`, button('room-leave', 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
 
-  const failed = room => pause(room, room.role === 'host' ? 'The room did not open' : 'Connection lost',
+  const failed = room => pause(room, room.role === 'host' ? 'The room is not open' : 'Connection lost',
     `<p>${escape(room.error || 'There is no connection.')}</p>
       ${room.role === 'guest' ? `<p>The game goes on without you, and the computer plays in your seat. You can come back at any time.</p>` : ''}`,
     button('room-leave', room.role === 'host' ? 'Back' : 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
@@ -102,7 +104,8 @@
   function share(room) {
     const { copied, byHand } = draft();
     const copy = (what, text) => button('room-copy:' + what, copied === what ? svg('check') + 'Copied' : text, 'quiet', what === 'code' && !draft().sure ? ' data-home' : '');
-    return `<div class="share"><p>${room.link ? 'Friends join with this code, or straight from the link.' : 'Friends join with this code.'}</p>
+    const hint = room.status === 'lobby' && room.role === 'host' ? ' ' + KEEP_OPEN : '';
+    return `<div class="share"><p>${room.link ? 'Friends join with this code, or straight from the link.' : 'Friends join with this code.'}${hint}</p>
       ${copy('code', 'Copy Code')}${room.link ? copy('link', 'Copy Link') : ''}</div>` +
       (byHand ? `<label class="by-hand" for="room-by-hand">Your browser does not let this page copy. Take it from here:
         <input class="room-input" id="room-by-hand" readonly value="${escape(byHand)}"></label>` : '');
@@ -122,8 +125,8 @@
 
   function lobby(room) {
     const hosting = room.role === 'host', { settings } = room, here = room.seats.filter(isPerson);
-    const about = s => (s.kind === 'open' ? 'A computer player takes it if nobody does'
-      : !s.connected ? 'Connection lost. The seat stays free for a moment.'
+    const about = s => (s.kind === 'open' ? 'For a friend, or a computer player'
+      : !s.connected ? 'Connection lost. Seat kept for now.'
         : s.host ? (s.you ? 'You, the host' : 'Host') : s.you ? 'You' : 'Ready to play');
     const remove = s => (hosting && isPerson(s) && !s.you
       ? button('room-free:' + s.seat, svg('close'), 'quiet tiny', ` aria-label="Remove ${escape(s.name)}"`) : '');
@@ -139,8 +142,7 @@
     return head('online', 'Waiting room').replace('<h2 ', `<h2 tabindex="-1"${hosting ? '' : ' data-home'} `) + body(
       harbor(room.code, inUse(room)), share(room),
       `<div class="room-cols">${people('Who is in', inUse(room).map(s => seat(s, about(s), remove(s))))}
-        <section><h3>The game</h3>${options}</section></div>`,
-      hosting ? '<p class="room-note">Keep this tab open. The game runs here, in your browser.</p>' : '') +
+        <section><h3>The game</h3>${options}</section></div>`) +
       (draft().sure ? sure('If you leave, the room closes for everybody.', 'Close the Room')
         : foot(`<p class="progress">${!hosting ? `Waiting for ${escape(hostOf(room))} to start`
           : room.canStart ? 'Start when everybody is here.' : 'Share the code. You can start as soon as somebody joins.'}</p>`,
@@ -149,11 +151,11 @@
   }
 
   function playing(room) {
-    const hosting = room.role === 'host', away = mine(room).away;
+    const hosting = room.role === 'host', away = mine(room).away, awaited = IT.State.waitingOn(IT.game.state);
     const about = s => (s.kind === 'computer' ? 'Computer player'
       : s.away ? (s.you ? 'The computer is playing for you' : s.connected ? 'Idle. The computer plays for them.' : 'Away. The computer plays for them.')
         : !s.connected ? 'Connection lost. The computer takes over soon.'
-          : s.host ? (s.you ? 'You, the host' : 'Host') : s.you ? 'You' : 'Playing');
+          : s.host ? (s.you ? 'You, the host' : 'Host') : s.you ? 'You' : hosting && awaited.includes(s.seat) ? 'The game waits for them' : 'Playing');
     const relieve = s => (hosting && isPerson(s) && !s.you && s.connected && !s.away
       ? button('room-standin:' + s.seat, 'Let the Computer Play', 'quiet', ` aria-label="Let the computer play for ${escape(s.name)}"`) : '');
     const free = room.seats.some(s => s.kind === 'computer');
@@ -161,10 +163,10 @@
     return head('online', `Room ${escape(room.code)}`).replace('<h2 ', '<h2 tabindex="-1" ') + body(
       harbor(room.code, room.seats),
       away ? `<p class="room-notice">The computer is playing for you, because you were away.</p>` : '',
-      people('Who is playing', room.seats.map(s => seat(s, about(s), relieve(s)))), share(room),
-      `<p class="room-note">${hosting ? 'Keep this tab open. The game runs here, in your browser.'
-        : 'If you leave, the computer plays on for you. The same code and name bring you back.'}${
-        free ? ' A friend who comes late can take over from a computer player.' : ''}</p>`) +
+      `<div class="room-cols">${people('Who is playing', room.seats.map(s => seat(s, about(s), relieve(s))))}
+        <section><h3>The room</h3>${share(room)}<p class="room-note">${hosting ? KEEP_OPEN
+          : 'If you leave, the computer plays on for you. The same code and name bring you back.'}${
+          free ? ' A friend who comes late can take over from a computer player.' : ''}</p></section></div>`) +
       (draft().sure ? sure('If you leave, the game ends for everybody.', 'End the Game')
         : foot(button('room-leave', hosting ? 'End the Game' : 'Leave the Room', 'quiet'),
           away ? button('room-back', 'Take Over Again', 'jungle') : button('close', 'Back to the Game', 'jungle')));
