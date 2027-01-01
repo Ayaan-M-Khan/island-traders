@@ -16,7 +16,7 @@ A browser strategy game about settling a small hex-tile island. Play alone again
 - Trading with the market, offers to rivals, and offers from them
 - A raider, six kinds of development card, and awards for the longest road and the largest trading network
 - A game log, tooltips that explain costs and say why something is unavailable, and an in-game rules page
-- Pause, restart on the same island, adjustable pace, and synthesised sound effects
+- Pause, restart on the same island, adjustable pace, and a tactile Web Audio sound system with optional ocean ambience and a dedicated Audio Settings mixer
 - The game saves itself in the browser, so you can close the page and carry on later
 - Playable with a mouse, by touch or entirely from the keyboard, on desktop, tablet and phone screens
 - Nothing to install and no build step
@@ -199,11 +199,13 @@ src/
   cardArt.js        Development card pictures and dice
   scenes.js         Menu, harbour and victory scenes
   render.js         Draws the board and handles choosing places on it
-  audio.js          Synthesised sound effects
+  audioConfig.js    Audio preferences, mixing math, throttling and event routing
+  audio.js          Tactile Web Audio sound effects and optional island ambience
   net.js            Carries messages between the browsers in a room
   room.js           Online rooms: seats, codes, coming back, and who may see what
   dialogs.js        Trading, settings, rules, menu and result dialogs
   lobby.js          The dialog for playing online
+  audioDialog.js    Dedicated Audio Settings mixer, category toggles and previews
   ui.js             Panels, buttons, tooltips, log and shortcuts
   main.js           Game loop, computer turns, saving and startup
 server.js           Optional server: hands out the files and passes room messages on
@@ -218,7 +220,7 @@ Every move, by you, a friend or a computer player, is an action passed to `IT.Ru
 ## Tests
 
 ```sh
-npm test                     # rules, trading, cards, scoring, whole simulated games, and the server
+npm test                     # rules, trading, cards, scoring, audio config, whole simulated games, and the server
 node tests/simulate.js       # average game length and win rates by difficulty
 ```
 

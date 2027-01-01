@@ -32,9 +32,9 @@
   const ALLOWED = {
     players: [2, 3, 4], board: ['balanced', 'random', 'charted'],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
-    volume: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confirm: [true, false], keys: [true, false]
+    confirm: [true, false], keys: [true, false]
   };
-  const OWN = ['sound', 'volume', 'confirm', 'keys'];      // these concern only the screen in front of you
+  const OWN = ['sound', 'confirm', 'keys'];      // these concern only the screen in front of you
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
     const clean = { ...IT.DEFAULT_SETTINGS }, { levels } = raw || {};
@@ -77,14 +77,21 @@
 
     newGame() {
       if (visiting()) return;
-      if (hosting()) IT.Room.regroup(); else begin(game.settings, randomSeed());
+      if (hosting()) IT.Room.regroup();
+      else {
+        begin(game.settings, randomSeed());
+        IT.Audio.play('newGame');
+      }
     },
     /* The same island and seats, with fresh dice and cards. */
     restart() {
       const { settings, boardSeed } = game.state;
       if (visiting()) return;
       if (hosting()) IT.Room.again(boardSeed);
-      else begin({ ...game.settings, players: settings.players, board: settings.board }, boardSeed);
+      else {
+        begin({ ...game.settings, players: settings.players, board: settings.board }, boardSeed);
+        IT.Audio.play('newGame');
+      }
     },
 
     setPaused(on) {
@@ -117,7 +124,6 @@
         save();
       }
       if (key === 'sound') IT.Audio.setEnabled(game.settings.sound);
-      if (key === 'volume') IT.Audio.setVolume(game.settings.volume);
       IT.UI.update([]);
       schedule();
     },
@@ -189,6 +195,9 @@
     game.state = state;
     game.seat = seat;
     game.paused = !!paused;
+    const lastId = state.log && state.log.length ? state.log[state.log.length - 1].id : 0;
+    const sessionKey = state.online ? `online:${state.boardSeed}:${seat}` : `solo:${state.boardSeed}:${state.turn}`;
+    IT.Audio.beginSession(sessionKey, lastId);
     IT.UI.newBoard();
     schedule();
   }
@@ -236,7 +245,6 @@
   function start() {
     const firstVisit = !load(SAVE_KEY) && !load(SETTINGS_KEY);
     IT.Audio.setEnabled(game.settings.sound);
-    IT.Audio.setVolume(game.settings.volume);
     IT.Room.init(game);
     IT.UI.init(game);
     openSaved();

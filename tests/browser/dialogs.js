@@ -536,15 +536,13 @@ test('settings that belong to the host', {}, async g => {
   await sit(g, table(HANDS), 1);
   await show(g, 'settings');
   assert.match(await g.text('.field-group'), /Ayla chooses in the waiting room/);
-  assert.ok((await open()).every(name => ['confirm', 'sound', 'volume', 'keys'].includes(name)), 'a guest has only these');
+  assert.ok((await open()).every(name => ['confirm', 'sound', 'keys'].includes(name)), 'a guest has only these');
   await g.press('close');
   await sit(g, table(HANDS), 0);
   await show(g, 'settings');
-  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'sound', 'keys'], 'no volume while the sound is off');
+  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'sound', 'keys']);
   await g.pick('level-3', 'easy');
   assert.deepEqual(await notes(g), [['setLevel', 3, 'easy']], 'the only bot in this room');
-  await g.pick('sound');
-  assert.ok((await open()).includes('volume'));
 });
 
 /* ---- Sheets on small screens ------------------------------------------------------------------------------------ */
@@ -744,12 +742,12 @@ test('a sheet can be swiped away, by its head and by its middle', PHONE, async g
 
 test('a swipe starts on a button without pressing it, and leaves a slider alone', PHONE, async g => {
   await turn(g, [844, 390]);
-  await show(g, 'settings');
-  await g.pick('sound');
-  await g.page.evaluate(() => document.querySelector('#volume').scrollIntoView({ block: 'center' }));
-  await drag(g, await spotOf(g, '#volume'), [110, 0]);
-  assert.equal(await g.title(), 'Settings', 'the slider has moved, and not the sheet');
-  assert.ok(await g.page.evaluate(() => IT.game.settings.volume) > 7);
+  await g.page.evaluate(() => { IT.game.setSetting('sound', true); IT.Audio.setVolume('master', 0.5); });
+  await show(g, 'audio');
+  await g.page.evaluate(() => document.querySelector('#audio-master').scrollIntoView({ block: 'center' }));
+  await drag(g, await spotOf(g, '#audio-master'), [110, 0]);
+  assert.equal(await g.title(), 'Audio Settings', 'the slider has moved, and not the sheet');
+  assert.ok(await g.page.evaluate(() => IT.Audio.getSettings().master) > 0.5);
   await turn(g, [390, 844]);
   const side = () => g.text('[aria-selected="true"]');
   await g.press('close');

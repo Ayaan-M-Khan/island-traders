@@ -180,18 +180,24 @@
         if (arg === 'surge') return IT.Dialogs.open('surge');
         mode = null;
         return act({ type: 'playCard', card: arg });
-      case 'trade': mode = null; update([]); return IT.Dialogs.open('trade');
-      case 'cancel': mode = null; return update([]);
-      case 'new': return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
-      case 'restart': return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
-      case 'pause': return pause();
+      case 'trade': mode = null; update([]); IT.Audio.playUI('click'); return IT.Dialogs.open('trade');
+      case 'cancel': mode = null; IT.Audio.playUI('cancel'); return update([]);
+      case 'new': IT.Audio.playUI('click'); return state.phase === 'over' ? game.newGame() : IT.Dialogs.open('confirmNew');
+      case 'restart': IT.Audio.playUI('click'); return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
+      case 'pause': IT.Audio.playUI(game.paused ? 'toggleOn' : 'toggleOff'); return pause();
       case 'zoom': return IT.Camera.step(arg);
       case 'aim': return IT.Render.answer(arg === 'yes');
-      case 'sound': return game.setSetting('sound', !game.settings.sound);
-      case 'log': return small.matches ? IT.Dialogs.open('log') : toggleLog();
-      case 'back': return IT.Room.back();
-      case 'online': case 'rules': case 'settings': case 'menu': case 'result':
-      case 'build': case 'cards': case 'hand': case 'players': case 'more': return IT.Dialogs.open(verb);
+      case 'sound': {
+        const next = !game.settings.sound;
+        game.setSetting('sound', next);
+        if (next) IT.Audio.playUI('toggleOn');
+        return;
+      }
+      case 'log': IT.Audio.playUI('click'); return small.matches ? IT.Dialogs.open('log') : toggleLog();
+      case 'back': IT.Audio.playUI('click'); return IT.Room.back();
+      case 'online': case 'rules': case 'settings': case 'audio': case 'menu': case 'result':
+      case 'build': case 'cards': case 'hand': case 'players': case 'more':
+        IT.Audio.playUI('click'); return IT.Dialogs.open(verb);
     }
   }
 
@@ -327,7 +333,7 @@
     const over = state.phase === 'over', waiting = online() && !trouble() ? S.waitingOn(state) : [];
     setHTML(el('plaques'), state.players.map(p => {
       const you = p.id === ME, s = S.score(state, p.id), points = you || over ? s.total : s.visible, road = S.roadLength(state, p.id);
-      const stat = (icon, n, tip, award) => `<li data-tip="${tip}"${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
+      const stat = (icon, n, tip, award, key) => `<li data-tip="${tip}"${key ? ` data-award="${key}"` : ''}${award ? ' class="holds-award"' : ''}>${svg(icon)}<span class="sr-only">${tip}: </span>${n}</li>`;
       return `
       <li class="plaque${state.current === p.id && !over ? ' is-active' : ''}${waiting.includes(p.id) && !you ? ' is-thinking' : ''}" style="--pc:${IT.SEATS[p.id].color}">
         <span class="plaque-crest">${svg('outpost')}</span>
@@ -336,8 +342,8 @@
         <ul class="plaque-stats">${
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
           stat('card', p.cards.length, 'Development cards held')}${
-          stat('link', p.links, 'Trade links' + (s.network ? ', the largest trading network' : ''), s.network)}${
-          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road)}</ul>${
+          stat('link', p.links, 'Trade links' + (s.network ? ', the largest trading network' : ''), s.network, 'network')}${
+          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road, 'road')}</ul>${
           small.matches ? cover('players', 'Everything about the players', `${nameOf(p.id)}: more about the players`) : ''}
       </li>`;
     }).join(''));
@@ -428,7 +434,7 @@
     return piles(me).map(({ type, info, n, counts, fresh }) => {
       const label = counts ? `Counts ${plural(n, 'point')}` : fresh ? 'Play next turn' : 'Play';
       return `
-      <li><button class="dev-card${counts ? ' counts' : fresh ? ' wait' : ''}" data-pile="${pile(n)}"${button('play:' + type, info.text, `${info.name}${n > 1 ? ', ' + n + ' cards' : ''}. ${info.text}`)}>
+      <li><button class="dev-card${counts ? ' counts' : fresh ? ' wait' : ''}" data-card="${type}" data-pile="${pile(n)}"${button('play:' + type, info.text, `${info.name}${n > 1 ? ', ' + n + ' cards' : ''}. ${info.text}`)}>
         ${card(type)}<b class="dev-name">${info.name}</b><span class="dev-text">${info.short}</span>
         <span class="dev-state">${label}</span>${n > 1 ? `<span class="dev-count">x${n}</span>` : ''}
       </button></li>`;
@@ -437,9 +443,9 @@
 
   /* An award: how far you are, and what it takes. While nobody holds it, pegs count the way there.
    * A slim panel has no room for that and shows "2/5" instead. */
-  const awardLine = ({ icon, name, n, held, goal, track, who, rule }) =>
-    `<p class="stat" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
-  function award(icon, name, unit, n, held, best, least, rule, marks = {}) {
+  const awardLine = ({ icon, name, n, held, goal, track, who, rule, key }) =>
+    `<p class="stat" data-award="${key}" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
+  function award(icon, name, unit, n, held, best, least, rule, marks, key) {
     const rival = held !== null && held !== ME, goal = rival ? best + 1 : least;
     const pegs = Array.from({ length: least }, (_, i) => i + 1).map(i => {
       const mark = i === least ? '+2' : marks[i] || '';
@@ -449,13 +455,13 @@
     const who = held === ME ? 'You hold this award, which is worth 2 points.'
       : rival ? `${nameOf(held)} holds this award with ${best}, so you need ${goal}. It is worth 2 points.`
         : `The first to have ${least} ${unit} gets 2 points, and keeps them until somebody has more.`;
-    return { icon, name, n, held, goal, track, who, rule };
+    return { icon, name, n, held, goal, track, who, rule, key };
   }
   const awards = () => [
     award('route', 'Longest road', 'roads in a row', S.roadLength(state, ME), state.longestRoad.player, state.longestRoad.length, IT.LONGEST_ROAD_MIN,
-      'Your longest unbroken line of roads.'),
+      'Your longest unbroken line of roads.', {}, 'road'),
     award('link', 'Trade links', 'trade links', state.players[ME].links, state.network.player, state.network.links, IT.NETWORK_MIN,
-      `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' })
+      `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' }, 'network')
   ];
 
   /* Dice, Roll Dice and End Turn. */
@@ -760,6 +766,7 @@
     }
     for (const e of fresh) if (e.kind === 'award' && state.phase !== 'over') toast(e.text, e.player === ME ? 'good' : '', 'star', true);
     if (fresh.length) speak(fresh.map(e => e.text).join(' '));
+    return fresh;
   }
 
   /* Say aloud what is asked of you, when that has changed. A dialog speaks for itself. */
@@ -770,27 +777,98 @@
     lastAsked = asked;
   }
 
-  const SOUNDS = [['win', 'win'], ['raiderRoll', 'raider'], ['steal', 'raider'], ['raider', 'raider'], ['roll', 'roll'], ['trade', 'trade'], ['playCard', 'card'], ['buyCard', 'card'], ['build', 'build']];
-  function playSounds(events) {
-    const first = SOUNDS.find(([type]) => events.some(e => e.type === type));
-    if (first) IT.Audio.play(first[1]);
-    if (events.some(e => e.type === 'gain' && e.player === ME)) setTimeout(() => IT.Audio.play('gain'), 420);
-    if (events.some(e => e.type === 'turn' && e.player === ME)) IT.Audio.play('turn');
+  function playSounds(events, action, freshLog) {
+    IT.Audio.playEvents(events, { state, me: ME, action, freshLog });
   }
 
-  /* Short movements on the dashboard. The next redraw takes them away again, so there is nothing to clean up. */
-  function liven(events) {
-    const add = (q, look) => {
-      const node = document.querySelector('.game-screen ' + q);
-      if (!node) return;
-      node.classList.remove(look);
-      node.getBoundingClientRect();   // start over, if it is still there from the last time
-      node.classList.add(look);
+  let lastSnap = null;
+  const fxTimers = new WeakMap();
+
+  function snapOf() {
+    const me = state.players[ME];
+    return {
+      seat: ME,
+      current: state.current,
+      phase: state.phase,
+      vp: S.score(state, ME).total,
+      hand: { ...me.hand },
+      roadAward: state.longestRoad.player,
+      netAward: state.network.player
     };
+  }
+
+  /* Add an animation class and remove it when done so persistent elements can replay cleanly. */
+  function pulse(node, cls, ms, delay = null) {
+    if (!node) return;
+    clearTimeout(fxTimers.get(node));
+    if (delay !== null) node.style.setProperty('--d', delay + 'ms');
+    if (node.classList.contains(cls)) { node.classList.remove(cls); node.getBoundingClientRect(); }
+    node.classList.add(cls);
+    fxTimers.set(node, setTimeout(() => {
+      node.classList.remove(cls);
+      if (delay !== null) node.style.removeProperty('--d');
+    }, ms + (delay || 0)));
+  }
+
+  /* Tactile, tabletop-calm movements on the dashboard, turn pill and player plaques. */
+  function liven(events, prev) {
+    if (document.hidden) return;
+    const find = q => document.querySelector('.game-screen ' + q);
+    const sameSeat = prev && prev.seat === ME;
+    const me = state.players[ME];
+    const hasRoll = events.some(e => e.type === 'roll');
+    const wasRaidLoss = events.some(e => (e.type === 'steal' && e.victim === ME) || (e.type === 'discard' && e.player === ME));
+    const gainSeen = new Set();
+
     for (const e of events) {
-      if (e.type === 'roll') add('.dice', 'rolling');
-      const gains = e.type === 'gain' && e.player === ME ? e.gains : e.type === 'steal' && e.player === ME && e.res ? { [e.res]: 1 } : {};
-      for (const r in gains) if (gains[r]) add(`[data-res="${r}"]`, 'gained');
+      if (e.type === 'roll') {
+        pulse(find('.dice'), 'rolling', 700);
+        pulse(find('.rolled'), 'is-fresh', 720);
+      }
+      if (e.type === 'buyCard' && e.player === ME) {
+        pulse(find(`.dev-card[data-card="${e.card}"]`), 'is-new', 560);
+      }
+      if (e.type === 'gain' && e.player === ME) {
+        for (const r in e.gains) if (e.gains[r]) gainSeen.add(r);
+      }
+      if (e.type === 'steal' && e.player === ME && e.res) gainSeen.add(e.res);
+    }
+
+    if (sameSeat) {
+      for (const r of IT.RESOURCES) {
+        if (me.hand[r] > prev.hand[r]) gainSeen.add(r);
+      }
+      let spendIdx = 0;
+      for (const r of IT.RESOURCES) {
+        if (me.hand[r] < prev.hand[r]) {
+          const card = find(`[data-res="${r}"]`);
+          pulse(card, wasRaidLoss ? 'lost' : 'spent', 460, Math.min(spendIdx * 40, 140));
+          spendIdx++;
+        }
+      }
+      if (S.score(state, ME).total > prev.vp) {
+        pulse(find('.vp'), 'is-up', 520, hasRoll ? 360 : 60);
+      }
+      if (state.current !== prev.current && state.phase !== 'over') {
+        pulse(el('turn-pill'), 'is-turn-in', 420);
+        pulse(find('.plaque.is-active'), 'is-turn-in', 440);
+      }
+      if (state.longestRoad.player !== prev.roadAward && state.longestRoad.player !== null) {
+        pulse(find('.plaque-stats [data-award="road"]'), 'is-award-in', 680);
+        if (state.longestRoad.player === ME) pulse(find('.dash-stats [data-award="road"]'), 'is-award-in', 680);
+      }
+      if (state.network.player !== prev.netAward && state.network.player !== null) {
+        pulse(find('.plaque-stats [data-award="network"]'), 'is-award-in', 680);
+        if (state.network.player === ME) pulse(find('.dash-stats [data-award="network"]'), 'is-award-in', 680);
+      }
+    }
+
+    let gainIdx = 0;
+    const baseDelay = hasRoll ? 350 : 30;
+    for (const r of IT.RESOURCES) {
+      if (!gainSeen.has(r)) continue;
+      pulse(find(`[data-res="${r}"]`), 'gained', 580, baseDelay + Math.min(gainIdx * 65, 260));
+      gainIdx++;
     }
   }
 
@@ -810,6 +888,7 @@
   }
 
   function update(events, action) {
+    const prev = lastSnap;
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
@@ -817,12 +896,15 @@
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
     const places = draw();
-    if (events.length) {
-      IT.Render.animate(state, events);
-      liven(events);
-      playSounds(events);
-      tell(events);
+    if (events.length || (action && action.type === 'cancelTrade')) {
+      if (events.length) {
+        IT.Render.animate(state, events);
+        liven(events, prev);
+      }
+      const freshLog = events.length ? tell(events) : [];
+      playSounds(events, action, freshLog);
     }
+    lastSnap = snapOf();
     const offer = state.proposal;
     agreedWith = offer && offer.from !== ME && offer.replies[ME] ? offer.from : null;
     IT.Dialogs.sync(state, events, action);
@@ -836,6 +918,7 @@
     ME = game.seat || 0;
     room = IT.Room.info();
     mode = cameFrom = warned = null;
+    lastSnap = null;
     lastEntry = state.log[state.log.length - 1] || null;
     task = lastAsked = '';
     el('toasts').replaceChildren();

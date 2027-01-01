@@ -1,0 +1,49 @@
+# Changelog
+
+## 1.2.0 — Tabletop-Calm Animations
+
+### Improved
+- **Tactile Dice Motion** (`styles.css`, `src/ui.js`):
+  - Two independent weighted ivory dice tumbles with counter-rotation, soft height shadows, and double bounces timed to the roll audio clicks.
+  - Gentle roll-result arrival fade and subtle ready-state hover anticipation when hovering Roll Dice.
+- **Board Piece, Raider & Production Animations** (`src/render.js`, `styles.css`):
+  - Distinct piece placement feels: weighted outpost drop with a soft dust ring, two-beat haven upgrade settle with a warm gold double halo, and crisp plank snap-in for roads.
+  - Smooth arched raider glide with directional lean, landing squash, dust ring, and subtle bump on the raided tile token.
+  - Gently staggered token pulses, subtle paying-tile rings, and staggered floating `+1`/`+2` resource pills in isolated SVG layers so rings and pills never clear each other.
+- **Resource, Card, Turn & Award Feedback** (`src/ui.js`, `styles.css`):
+  - Staggered resource gain lifts with subtle number ticks, soft downward press dips when spending resources, and calm horizontal nudges when losing cards to raids or steals.
+  - Cardstock draw settle for newly bought development cards, warm brass score bumps, subtle turn handoff settles on the active plaque and turn pill, and soft gold rim highlights when awards change hands.
+  - Every new animation respects `prefers-reduced-motion: reduce`.
+
+## 1.1.0 — Audio System Upgrade
+
+### Added
+- **Comprehensive Web Audio tabletop sound library** (`src/audio.js`, `src/audioConfig.js`):
+  - Dice tumbling, bouncing, and wooden table landing with multiple organic variations.
+  - Distinct tactile collection and spending sounds for Timber, Grain, Clay, Ore, and Fiber.
+  - Unique construction cues for roads, outposts, and upgraded havens.
+  - Cardstock drawing, purchasing, and per-card play sounds (Scout, Builder, Resource Surge, Raider Guard, Market Day).
+  - Trade offer sent, received, accepted, rejected, canceled, market trade, and rival trade sounds.
+  - Raider roll drum/horn, raider piece movement, stealing, being robbed, and discarding sounds.
+  - Distinctive maritime bell turn-start notification, turn-end cue, award/victory-point chimes, new game cue, victory fanfare, sunset defeat cadence, and gentle invalid-action wood thud.
+  - Subtle interface sounds for clicks, menu open/close, selections, toggles, confirmations, and cancellations.
+  - Multiplayer room notifications for players joining, leaving, disconnecting, and reconnecting with reconnect deduplication.
+- **Optional Island Ambience**:
+  - Seamless synthesized ocean surf waves, coastal breeze, occasional distant seabirds, and soft harbor/wooden ship creaks with smooth fades.
+- **Dedicated Audio Settings Panel** (`src/audioDialog.js`):
+  - Accessible from **Settings → Audio Settings**.
+  - Mute all toggle synced with the top-bar Sound button and Settings switch.
+  - Independent volume sliders and category toggles for Master, Gameplay effects, Interface sounds, Island ambience, and Notifications.
+  - Category and individual sound preview buttons, plus Reset to defaults.
+  - Automatic `localStorage` persistence across sessions.
+- **Audio Quality & Reliability**:
+  - Short procedural tabletop wood room reverb and dynamics compressor/limiter to normalize peaks and prevent clipping.
+  - Cached white/pink/brown noise and impulse response buffers (zero external files or network calls).
+  - Per-sound cooldown throttling and global polyphony limits.
+  - First-gesture audio unlock and tab visibility resume for iPhone Safari, Android, and desktop browsers.
+- **Unit Tests**:
+  - Added `tests/audio.test.js` covering configuration sanitization, persistence, gain mixing, variation selection, throttling, reconnect deduplication, and event-to-sound routing.
+
+## 1.0.0
+
+- Initial release of Island Traders.

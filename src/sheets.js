@@ -128,18 +128,20 @@
   /* ---- More ------------------------------------------------------------------------------------------------------ */
 
   function more() {
-    const room = IT.Room.info(), { sound, volume } = IT.game.settings, [fresh, again, pause, ...rest] = menuItems();
+    const room = IT.Room.info(), { sound } = IT.game.settings, { master } = IT.Audio.getSettings(), [fresh, again, pause, ...rest] = menuItems();
     const way = ([command, icon, text, hint]) => button('go:' + command, `${svg(icon)}<span>${text}<small>${escape(why(command) || hint)}</small></span>`, 'quiet', off(why(command)));
     return sheet('more', 'More', `<div class="ways">${[pause, fresh, again, ...rest,
       room ? ['online', 'people', `Room ${escape(room.code)}`, 'Who is here, and the way out'] : ['online', 'people', 'Play Online', 'With friends and a room code']].map(way).join('')}</div>`,
     `<label class="field switch"><span class="field-name">Sound</span><span class="field-hint">Dice, building and trading effects</span>
       <input type="checkbox" role="switch" name="sound"${sound ? ' checked' : ''}></label>
     <div class="field slide"><label class="field-name" for="more-volume">Volume</label><div class="field-hint" id="more-volume-hint">You hear it when you let go</div>
-      <input type="range" id="more-volume" name="volume" min="1" max="10" step="1" value="${volume}" aria-describedby="more-volume-hint"${sound ? '' : ' disabled'}></div>`);
+      <input type="range" id="more-volume" name="master" min="0" max="100" step="5" value="${Math.round(master * 100)}" aria-describedby="more-volume-hint"${sound ? '' : ' disabled'}></div>
+    <div class="settings-audio-row"><div class="field-hint">Ocean ambience, single volumes and previews</div>${button('go:audio', svg('sound') + 'Audio Settings', 'quiet')}</div>`);
   }
   function change({ name, type, checked, value }) {
-    IT.game.setSetting(name, type === 'checkbox' ? checked : +value);
-    if (name === 'volume') IT.Audio.play('gain');
+    if (type !== 'checkbox') return IT.Audio.setVolume(name, value / 100), IT.Audio.play('gain');
+    IT.game.setSetting(name, checked);
+    IT.Audio.playUI(checked ? 'toggleOn' : 'toggleOff');
   }
 
   /* ---- The list ---------------------------------------------------------------------------------------------------- */

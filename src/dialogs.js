@@ -366,9 +366,8 @@
       toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
       toggle('confirm', 'Ask before placing', 'On a touch screen: one tap shows the piece, a second one places it'),
       toggle('sound', 'Sound', 'Dice, building and trading effects'),
-      `<div class="field slide"><label class="field-name" for="volume">Volume</label><div class="field-hint" id="h-volume">You hear it when you let go</div>
-        <input type="range" id="volume" name="volume" min="1" max="10" step="1" value="${now('volume')}" aria-describedby="h-volume"${now('sound') ? '' : ' disabled'}></div>`,
-      toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice')) +
+      toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice'),
+      `<div class="settings-audio-row"><div><div class="field-name">Mixer & island ambience</div><div class="field-hint">Volume sliders, category toggles, previews and ocean soundscape</div></div>${button('audio', svg('sound') + 'Audio Settings', 'quiet')}</div>`) +
       foot('<p class="progress">Saved as you change them</p>', visiting() ? '' : button('new', state.online ? 'New Game' : 'Start New Game', 'clay'), button('close', 'Done'));
   }
 
@@ -541,7 +540,7 @@
       draft: () => ({ pick: {}, give: offered('give'), get: offered('get'), side: !myOffer() && payable().length ? 'market' : 'rivals' }),
       fits: () => state.phase === 'main' && mine(state.current) && (!state.proposal || !!myOffer()),
       closed: () => { if (myOffer()) game.act({ type: 'cancelTrade', player: game.seat }); },
-      change({ name, value }) { draft.pick[name] = value; draft.news = null; paint(top()); }
+      change({ name, value }) { draft.pick[name] = value; draft.news = null; IT.Audio.playUI('select'); paint(top()); }
     },
     surge: { html: surge, live: true, draft: noCards, fits: () => !IT.Cards.playBlocker(state, { player: game.seat, card: 'surge' }) },
     discard: { html: discard, live: true, must: true, draft: noCards, fits: asked('discard') },
@@ -556,8 +555,8 @@
         const rival = +name.split('level-')[1];
         if (rival && state.online) IT.Room.setLevel(rival, value);
         else if (rival) game.setSetting('levels', [1, 2, 3].map(id => (id === rival ? value : levelOf(id))));
-        else game.setSetting(name, type === 'checkbox' ? checked : ['players', 'volume'].includes(name) ? +value : value);
-        if (name === 'volume') IT.Audio.play('gain');
+        else game.setSetting(name, type === 'checkbox' ? checked : name === 'players' ? +value : value);
+        IT.Audio.playUI(type !== 'checkbox' ? 'select' : checked ? 'toggleOn' : 'toggleOff');
       }
     },
     rules: { html: rules, look: 'book', info: true, fits: always },
@@ -619,23 +618,25 @@
   }
 
   const COMMANDS = {
-    close: () => dismiss(),
+    close() { IT.Audio.playUI('cancel'); dismiss(); },
     new: () => open('confirmNew'),
-    start: () => game.newGame(),
-    restart: () => game.restart(),
+    start() { IT.Audio.playUI('confirm'); game.newGame(); },
+    restart() { IT.Audio.playUI('confirm'); game.restart(); },
     settings: () => show('settings'),
+    audio: () => show('audio'),
     rules: () => show('rules'),
     online: () => show('online'),
     install: () => IT.Device.install(),
     menu() { drop(top()); show('menu'); },
     jump(id) {
+      IT.Audio.playUI('click');
       const chapter = document.getElementById('rules-' + id);
       chapter.scrollIntoView({ block: 'start' });
       chapter.focus({ preventScroll: true });
     },
 
     side(id) { draft.side = id; paint(top()); middle(top().box).scrollTop = 0; mark(top()); },
-    step(by, target) { const num = target.parentNode.querySelector('.step-num'); setNumber(num, +num.textContent + +by); },
+    step(by, target) { IT.Audio.playUI('select'); const num = target.parentNode.querySelector('.step-num'); setNumber(num, +num.textContent + +by); },
     discard: () => act({ type: 'discard', cards: { ...draft.cards } }),
     surge: () => act({ type: 'playCard', card: 'surge', take: RES.flatMap(r => Array(draft.cards[r]).fill(r)) }),
     rob: id => act({ type: 'steal', target: +id }),
@@ -746,17 +747,19 @@
     shown.push({ name, box, draft, opener: opener && opener.dataset.do });
     box.showModal();
     mark(top());
+    if (d.info) IT.Audio.playUI('menuOpen');
     hold();
   }
 
   /* `from`: how far a finger has pushed the sheet already. */
   function drop(entry, from = 0) {
-    const { closed } = DIALOGS[entry.name];
+    const { closed, info } = DIALOGS[entry.name];
     rest(entry);
     shown.splice(shown.indexOf(entry), 1);
     draft = shown.length ? top().draft : {};
     entry.box.close();                  // the browser gives the focus back, if its owner still exists
     slideOut(entry.box, from);
+    if (info && !shown.length) IT.Audio.playUI('menuClose');
     if (!shown.length && document.activeElement === document.body) refocus(entry.opener);
     if (closed) closed();
     hold();

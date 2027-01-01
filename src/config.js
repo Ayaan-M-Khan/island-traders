@@ -94,7 +94,6 @@
     pace: 'normal',        // relaxed | normal | fast
     offers: true,          // may rivals interrupt with trade offers?
     sound: true,
-    volume: 7,             // 1 to 10. Silence is sound: false
     confirm: true,         // on a touch screen, show the piece first and place it with a second tap
     keys: true             // single-key shortcuts such as R to roll
   };

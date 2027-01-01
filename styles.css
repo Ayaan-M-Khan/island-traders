@@ -5,6 +5,7 @@
  * Part C  The player's dashboard
  * Part D  Dialogs: menu, settings, rules, trading, results
  * Part E  Playing online: the harbour, the way in and the waiting room
+ * Part F  Audio settings
  */
 
 /* ---- 1. Tokens ---------------------------------------------------------------------- */
@@ -203,6 +204,12 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .plaque-stats .holds-award { background: var(--gold); }     /* holds the award for this figure */
 .plaque-stats .holds-award .icon { color: var(--ink); }
 .plaque.is-active { background: linear-gradient(#fffdf7, #fdecc0); box-shadow: inset 0 4px 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
+.plaque.is-turn-in { animation: plaque-settle .38s cubic-bezier(.22, 1, .36, 1) both; }
+.turn-pill.is-turn-in { animation: pill-settle .34s cubic-bezier(.22, 1, .36, 1) both; }
+.plaque-stats .holds-award.is-award-in, .dash-stats .stat.is-award-in { animation: award-glow .65s ease-out both; }
+@keyframes plaque-settle { from { transform: translateY(-2px); opacity: .88; } 55% { transform: translateY(0); opacity: 1; } }
+@keyframes pill-settle { from { transform: translateY(-4px); opacity: .72; } to { transform: none; opacity: 1; } }
+@keyframes award-glow { 0% { transform: scale(1); } 30% { transform: scale(1.08); box-shadow: 0 0 0 3px rgba(214, 158, 54, .45); } 100% { transform: scale(1); box-shadow: none; } }
 
 /* A name needs all the room there is, so the marks hang on the lower edge. */
 @container board (max-width: 559px) {
@@ -225,7 +232,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .prompt { left: 20px; right: auto; top: 59px; max-width: min(36%, 430px); }
   .prompt h2 { white-space: normal; }
   .prompt p { display: block; max-width: 23ch; }
-  .plaques { left: 18px; right: auto; top: 164px; grid-auto-flow: row; width: 178px; gap: 10px; }
+  .plaques { left: 18px; right: auto; top: 188px; grid-auto-flow: row; width: 178px; gap: 10px; }
   .plaque { padding: 11px 11px 8px 15px; box-shadow: inset 5px 0 0 var(--pc), 0 0 0 1px rgba(33, 60, 61, .25), var(--shadow-sm); }
   .plaque.is-active { box-shadow: inset 5px 0 0 var(--pc), 0 0 0 3.5px var(--gold), 0 0 0 4.5px #8a6420, var(--shadow); }
 }
@@ -405,25 +412,70 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .is-aiming .pick:not(.is-aimed) { opacity: .6; }
 [data-picks="hex"] .pick-ghost { opacity: .7; }      /* the real raider is still on the map */
 
-/* Motion for the drawings in boardArt.js. render.js lends .is-new to a piece that was just placed
- * and .is-rolled to the number of a tile that pays. Boats ride a slow swell on their own. */
+/* Motion for the drawings in boardArt.js. render.js lends .is-new to a piece that was just placed,
+ * .is-rolled to the number of a tile that pays, and spawns soft settle rings in .fx-rings. */
 .ba-pop { transform-box: fill-box; transform-origin: 50% 100%; }
-.ba-piece.is-new .ba-pop { animation: piece-drop .45s cubic-bezier(.3, 1.5, .5, 1) both; }
-.ba-road.is-new .ba-pop { animation-name: road-lay; transform-origin: center; }      /* lies at an angle, so it cannot fall */
+.ba-piece.is-new .ba-pop { animation: piece-drop .48s cubic-bezier(.26, 1.38, .42, 1) both; }
+.ba-haven.is-new .ba-pop { animation: haven-upgrade .64s cubic-bezier(.22, 1.25, .36, 1) both; }
+.ba-road.is-new .ba-pop { animation: road-lay .42s cubic-bezier(.24, 1.28, .44, 1) both; transform-origin: center; }      /* lies at an angle, so it cannot fall */
 .ba-token .ba-pop { transform-origin: center; }
-.ba-token.is-rolled .ba-pop { animation: token-hop .7s ease-in-out 2; }
-.ba-token.is-rolled .ba-pop > circle:first-of-type { stroke: #ffcf3f; stroke-width: 4; }
+.ba-token.is-rolled .ba-pop { animation: token-hop .68s var(--d, 0ms) ease-in-out 2; }
+.ba-token.is-rolled .ba-pop > circle:first-of-type { stroke: #f2be35; stroke-width: 3.6; }
+.ba-token.is-raided-hit .ba-pop { animation: token-bump .42s ease-out both; }
 .ba-boat { animation: swell 6s ease-in-out infinite; }
 .ba-boat-small { animation-duration: 4.5s; }
-.gain { --zoom: clamp(.4, var(--mark), 1.35); transform: scale(var(--zoom)); animation: gain-rise 1.5s .35s ease-out both; }     /* after the dice */
+.gain { --zoom: clamp(.4, var(--mark), 1.35); transform: scale(var(--zoom)); animation: gain-rise 1.55s var(--d, 350ms) cubic-bezier(.22, 1, .36, 1) both; }     /* staggered after the dice */
 .gain text { font: 700 15px var(--sans); text-anchor: middle; }
-@keyframes piece-drop { from { transform: translateY(-24px) scale(.8); opacity: 0; } }
-@keyframes road-lay { from { transform: scale(.2, 1); opacity: 0; } }
-@keyframes token-hop { 50% { transform: scale(1.28); } }
+
+/* Expanding tabletop rings (dust puff for outposts, warm gold halo for havens/paid tiles, muted ring for raider). */
+.fx-ring { pointer-events: none; }
+.fx-ring circle { fill: none; transform-box: fill-box; transform-origin: center; }
+.fx-dust .fx-ring-outer { stroke: #fff7e0; stroke-width: 2.6; opacity: 0; animation: fx-ring-expand .48s var(--d, 0ms) ease-out both; }
+.fx-haven .fx-ring-outer { stroke: #f2c34b; stroke-width: 3.2; opacity: 0; animation: fx-ring-expand .64s var(--d, 0ms) ease-out both; }
+.fx-haven .fx-ring-inner { stroke: #fffdf4; stroke-width: 1.8; opacity: 0; animation: fx-ring-expand .5s calc(var(--d, 0ms) + 90ms) ease-out both; }
+.fx-pay .fx-ring-outer { stroke: #ffda6b; stroke-width: 2.4; opacity: 0; animation: fx-ring-pay .66s var(--d, 0ms) ease-out both; }
+.fx-raider .fx-ring-outer { stroke: #e6dfd0; stroke-width: 2.6; opacity: 0; animation: fx-ring-expand .48s var(--d, 0ms) ease-out both; }
+
+@keyframes piece-drop {
+  0% { transform: translateY(-22px) scale(.86, .92); opacity: 0; }
+  48% { transform: translateY(0) scale(1.06, .92); opacity: 1; }
+  74% { transform: translateY(-3px) scale(.98, 1.02); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes haven-upgrade {
+  0% { transform: translateY(-18px) scale(.88, .92); opacity: .25; }
+  42% { transform: translateY(0) scale(1.08, .91); opacity: 1; }
+  66% { transform: translateY(-6px) scale(.97, 1.04); opacity: 1; }
+  84% { transform: translateY(0) scale(1.02, .98); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes road-lay {
+  0% { transform: scale(.35, .9); opacity: 0; }
+  58% { transform: scale(1.04, 1.02); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes token-hop {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+}
+@keyframes token-bump {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(.93, .91); }
+  70% { transform: scale(1.03); }
+}
+@keyframes fx-ring-expand {
+  0% { transform: scale(.55); opacity: .78; }
+  100% { transform: scale(2.05); opacity: 0; }
+}
+@keyframes fx-ring-pay {
+  0% { transform: scale(.75); opacity: .72; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
 @keyframes swell { 50% { transform: translateY(2.5px); } }
 @keyframes gain-rise {
-  0% { transform: translateY(20px) scale(.5); opacity: 0; }
-  20%, 65% { transform: scale(var(--zoom)); opacity: 1; }
+  0% { transform: translateY(16px) scale(calc(var(--zoom) * .68)); opacity: 0; }
+  18% { transform: translateY(-2px) scale(calc(var(--zoom) * 1.05)); opacity: 1; }
+  28%, 68% { transform: translateY(0) scale(var(--zoom)); opacity: 1; }
   100% { transform: translateY(-16px) scale(var(--zoom)); opacity: 0; }
 }
 
@@ -457,7 +509,11 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 
 @media (prefers-reduced-motion: reduce) {
   .spot-pulse { animation: none; transform: scale(1.3); opacity: .9; }
-  .spot-pulse-road, .ba-boat, .gain, .ba-piece.is-new .ba-pop, .ba-token.is-rolled .ba-pop, .plaque.is-thinking::after { animation: none; }
+  .spot-pulse-road, .ba-boat, .gain, .fx-ring, .fx-ring circle,
+  .ba-piece.is-new .ba-pop, .ba-haven.is-new .ba-pop, .ba-road.is-new .ba-pop,
+  .ba-token.is-rolled .ba-pop, .ba-token.is-raided-hit .ba-pop,
+  .plaque.is-thinking::after, .plaque.is-turn-in, .turn-pill.is-turn-in,
+  .plaque-stats .holds-award.is-award-in, .dash-stats .stat.is-award-in { animation: none !important; }
 }
 
 /* ---- 6. Forced colours ------------------------------------------------------------------------------------ */
@@ -656,16 +712,18 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .dash-turn { grid-area: turn; }
 .turn-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }
 .dice { display: flex; gap: 8px; }
-.die { display: block; width: var(--die); height: var(--die); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); }
+.die { display: block; width: var(--die); height: var(--die); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); transition: transform .18s cubic-bezier(.22, 1, .36, 1), filter .18s ease; }
 .dice.ready .die:first-child { transform: rotate(-9deg); }
 .dice.ready .die:last-child { transform: rotate(7deg) translateY(1px); }
+.turn-row:has([data-do="roll"]:hover:not([aria-disabled="true"])) .dice.ready .die:first-child { transform: translateY(-2px) rotate(-13deg); filter: drop-shadow(0 5px 4px rgba(33, 60, 61, .32)); }
+.turn-row:has([data-do="roll"]:hover:not([aria-disabled="true"])) .dice.ready .die:last-child { transform: translateY(-1px) rotate(11deg); filter: drop-shadow(0 5px 4px rgba(33, 60, 61, .32)); }
 .turn-row .btn { position: relative; min-height: var(--turn-h); padding: 8px; border-radius: 14px; font-size: 17px; white-space: nowrap; }
 /* The one thing to do next. */
 .btn.next { box-shadow: 0 3px 0 color-mix(in srgb, var(--b) 72%, #000), 0 0 0 3px var(--gold), 0 3px 0 4px #8a6420, 0 4px 16px 3px rgba(214, 158, 54, .6); }
 
 /* ---- 7. Stats --------------------------------------------------------------------------------- */
 .dash-stats { grid-area: stats; display: flex; justify-content: space-between; gap: 4px 12px; padding-top: 9px; border-top: 1.5px solid var(--line); }
-.stat { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.stat { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; white-space: nowrap; border-radius: 7px; }
 .stat > .icon { width: 17px; height: 17px; }
 .stat > b { font-size: 15px; }
 /* Pegs on the way to an award; the labelled ones pay out. */
@@ -677,11 +735,64 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .of { display: none; margin-left: -5px; font-weight: 600; color: var(--ink-soft); }
 
 /* ---- 8. Movement ---------------------------------------------------------------------------------- */
-@keyframes die-tumble { 0% { transform: translateY(-26px) rotate(-220deg); } 55% { transform: translateY(0) rotate(20deg); } 75% { transform: translateY(-7px) rotate(-8deg); } 100% { transform: none; } }
-@keyframes card-gain { 35% { transform: translateY(-9px) scale(1.07); } }
-.dice.rolling .die { animation: die-tumble .6s ease-out; }
-.dice.rolling .die:last-child { animation-duration: .72s; }
-.res-card.gained { animation: card-gain .55s ease-in-out .35s; }
+/* Two independent ivory dice tumbles timed to the wood-knock bounces (~205ms, ~345ms, ~435ms, ~495ms). */
+@keyframes die-tumble-a {
+  0% { transform: translate(-2px, -18px) rotate(-178deg) scale(.94); filter: drop-shadow(0 12px 6px rgba(33, 60, 61, .22)); }
+  37% { transform: translate(1px, 0) rotate(14deg) scale(1.05, .94); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .45)); }
+  54% { transform: translate(-1px, -7px) rotate(-18deg) scale(.98, 1.02); filter: drop-shadow(0 6px 4px rgba(33, 60, 61, .28)); }
+  68% { transform: translate(0, 0) rotate(6deg) scale(1.02, .97); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .42)); }
+  80% { transform: translate(0, -2px) rotate(-3deg) scale(1, 1); filter: drop-shadow(0 3px 2px rgba(33, 60, 61, .36)); }
+  100% { transform: none; filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); }
+}
+@keyframes die-tumble-b {
+  0% { transform: translate(3px, -21px) rotate(168deg) scale(.93); filter: drop-shadow(0 13px 6px rgba(33, 60, 61, .2)); }
+  36% { transform: translate(-1px, 0) rotate(-16deg) scale(1.04, .95); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .44)); }
+  53% { transform: translate(1px, -9px) rotate(14deg) scale(.97, 1.03); filter: drop-shadow(0 7px 4px rgba(33, 60, 61, .26)); }
+  69% { transform: translate(0, 0) rotate(-6deg) scale(1.03, .97); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .42)); }
+  82% { transform: translate(0, -2px) rotate(2deg) scale(1, 1); filter: drop-shadow(0 3px 2px rgba(33, 60, 61, .36)); }
+  100% { transform: none; filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); }
+}
+@keyframes rolled-in { from { transform: translateY(4px); opacity: .25; } to { transform: none; opacity: 1; } }
+@keyframes card-gain {
+  0% { transform: translateY(0) scale(1); }
+  32% { transform: translateY(-7px) scale(1.055); }
+  68% { transform: translateY(-1px) scale(1.01); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes card-spend {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  38% { transform: translateY(3px) scale(.965); opacity: .82; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes card-lost {
+  0%, 100% { transform: translateX(0); opacity: 1; }
+  22% { transform: translateX(-3px); opacity: .78; }
+  48% { transform: translateX(2.5px); opacity: .85; }
+  74% { transform: translateX(-1px); opacity: .94; }
+}
+@keyframes num-pop {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.22); }
+}
+@keyframes dev-draw {
+  0% { transform: translateY(10px) rotate(-2deg) scale(.94); opacity: .35; }
+  58% { transform: translateY(-2px) rotate(.5deg) scale(1.02); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes vp-bump {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.09); }
+}
+
+.dice.rolling .die:first-child { animation: die-tumble-a .56s cubic-bezier(.22, .61, .36, 1) both; }
+.dice.rolling .die:last-child { animation: die-tumble-b .62s .03s cubic-bezier(.22, .61, .36, 1) both; }
+.rolled.is-fresh { animation: rolled-in .28s .36s ease-out both; }
+.res-card.gained { animation: card-gain .52s var(--d, 350ms) cubic-bezier(.22, 1, .36, 1) both; }
+.res-card.gained .res-num { animation: num-pop .44s var(--d, 350ms) cubic-bezier(.22, 1, .36, 1) both; }
+.res-card.spent { animation: card-spend .4s var(--d, 0ms) ease-out both; }
+.res-card.lost { animation: card-lost .42s var(--d, 0ms) ease-out both; }
+.dev-card.is-new { animation: dev-draw .48s cubic-bezier(.22, 1, .36, 1) both; }
+.vp.is-up { animation: vp-bump .46s var(--d, 60ms) cubic-bezier(.22, 1, .36, 1) both; }
 
 /* ---- 9. Sizes and re-flow ------------------------------------------------------------------------ */
 /* Beside the board everything is in one column. If that is too tall, the turn buttons stay in sight. */
@@ -1913,4 +2024,96 @@ section > .share p { flex-basis: 100%; }
   .flag { background: Canvas; clip-path: none; border: 1px solid; }
   .room-input, .seats .seat { border-color: CanvasText; }
   .clock b { border: 2px solid; }
+}
+
+/* ============================================================================================
+ * Part F: audio settings panel
+ * ============================================================================================ */
+.audio-panel { display: grid; gap: 16px; }
+.audio-master { padding: 10px 18px 14px; }
+.audio-mute-field { padding-block: 4px 10px; }
+.audio-channels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@container dialog (min-width: 720px) {
+  .audio-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.audio-card { padding: 12px 16px 14px; display: grid; gap: 10px; }
+.audio-card.is-muted .audio-card-head > div:first-child,
+.audio-card.is-muted .audio-slider-row { opacity: .66; }
+.audio-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.audio-card-head h3 { font-size: 18px; }
+.audio-card-head p { margin-top: 2px; font-size: 13px; color: var(--ink-soft); }
+.audio-card-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.audio-preview-btn { min-height: 36px; padding: 4px 10px; font-size: 13px; gap: 5px; }
+.audio-preview-btn .icon { width: 1.15em; height: 1.15em; }
+
+.audio-mini-switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; user-select: none; }
+.audio-mini-switch input {
+  appearance: none; position: relative; width: 62px; height: 36px; margin: 0; cursor: pointer;
+  border: 3px solid transparent; border-radius: 99px; background: #d8ccb4 padding-box; transition: background-color .15s;
+}
+.audio-mini-switch input::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--panel-hi); box-shadow: var(--shadow-sm); transition: transform .15s;
+}
+.audio-mini-switch input:checked { background-color: var(--jungle); }
+.audio-mini-switch input:checked::before { transform: translateX(26px); }
+.audio-mini-switch input:disabled { cursor: not-allowed; background-color: #cfc4ae; }
+.audio-mini-switch span {
+  position: absolute; inset: 0 9px 0 auto; display: grid; place-items: center; pointer-events: none;
+  font-size: 12px; font-weight: 700; color: var(--ink);
+}
+.audio-mini-switch input:checked + span { inset: 0 auto 0 9px; color: #fff; }
+
+.audio-slider-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center; gap: 4px 12px;
+  padding-top: 8px; border-top: 1px solid rgba(33, 60, 61, .12);
+}
+.audio-slider-row.is-off { opacity: .62; }
+.audio-slider-label { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.audio-card .audio-slider-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.audio-card .audio-slider-row { grid-template-columns: minmax(0, 1fr) 44px; }
+.audio-slider-hint { grid-column: 1 / -1; font-size: 13px; color: var(--ink-soft); }
+.audio-pct { text-align: right; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+
+.audio-range {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 32px; margin: 0; background: transparent; cursor: pointer;
+}
+.audio-range:disabled { cursor: not-allowed; }
+.audio-range::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 99px; background: #d5c9b1; box-shadow: inset 0 1px 2px rgba(33, 60, 61, .28);
+}
+.audio-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border-radius: 50%;
+  border: 2px solid #fffdf7; background: var(--deep); box-shadow: 0 2px 5px rgba(33, 60, 61, .35);
+}
+.audio-range:disabled::-webkit-slider-thumb { background: #8f8d82; }
+.audio-range::-moz-range-track {
+  height: 8px; border-radius: 99px; background: #d5c9b1; box-shadow: inset 0 1px 2px rgba(33, 60, 61, .28);
+}
+.audio-range::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid #fffdf7; background: var(--deep); box-shadow: 0 2px 5px rgba(33, 60, 61, .35);
+}
+
+.audio-samples { display: grid; gap: 6px; padding-top: 4px; }
+.audio-samples h3 { font-size: 18px; }
+.audio-samples-hint { font-size: 13px; color: var(--ink-soft); }
+.audio-sample-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-top: 2px; }
+.audio-sample-btn { min-height: 36px; padding: 4px 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+.settings-audio-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.settings-audio-row .btn { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+
+@media (max-width: 520px) {
+  .audio-card-head { flex-direction: column; align-items: stretch; }
+  .audio-card-actions { justify-content: space-between; }
+  .audio-preview-btn span { display: inline; }
+}
+@media (pointer: coarse), (max-width: 999px), (max-height: 520px) {
+  .audio-preview-btn, .audio-sample-btn, .audio-range, .settings-audio-row .btn { min-height: 44px; }
+  .audio-range { height: 44px; }
+  .audio-range::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -10px; }
+  .audio-mini-switch input { width: 74px; height: 44px; }
+  .audio-mini-switch input::before { top: 5px; left: 5px; width: 28px; height: 28px; }
+  .audio-mini-switch input:checked::before { transform: translateX(30px); }
 }

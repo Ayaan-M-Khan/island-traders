@@ -561,9 +561,9 @@ describe('The game screen', { concurrency: 4 }, () => {
 
     await open('.topbar [data-do=more]', 'More');
     for (const q of ['pause', 'new', 'restart', 'rules', 'settings', 'online']) assert.ok(await g.page.isVisible(`dialog [data-do="go:${q}"]`), q);
-    await g.page.locator('dialog input[name=volume]').evaluate(n => { n.value = 3; n.dispatchEvent(new Event('change', { bubbles: true })); });
+    await g.page.locator('dialog input[name=master]').evaluate(n => { n.value = 30; n.dispatchEvent(new Event('change', { bubbles: true })); });
     await g.page.tap('dialog label:has([name=sound])');
-    assert.deepEqual(await g.page.evaluate(() => [IT.game.settings.volume, IT.game.settings.sound]), [3, true]);
+    assert.deepEqual(await g.page.evaluate(() => [IT.Audio.getSettings().master, IT.game.settings.sound]), [0.3, true]);
     await g.page.tap('dialog [data-do="go:pause"]');
     assert.deepEqual([await g.title(), await g.page.evaluate(() => IT.game.paused)], [null, true]);
     assert.equal(await g.text('.topbar [data-do=more]'), 'More');
