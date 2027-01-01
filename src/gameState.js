@@ -63,7 +63,7 @@
 
   /* ---- Queries ------------------------------------------------------------------ */
 
-  /* In the view of another player a hand is only a number. */
+  /* In a view for one player, the other hands are only numbers. */
   const handSize = p => p.handCount ?? IT.RESOURCES.reduce((n, r) => n + p.hand[r], 0);
   const canAfford = (p, cost) => Object.keys(cost).every(r => p.hand[r] >= cost[r]);
   const count = (state, id, type) =>

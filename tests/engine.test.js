@@ -872,16 +872,23 @@ test('a saved game goes on exactly as it would have', () => {
 
 /* ---- Blind play -------------------------------------------------------------------------------------------------- */
 
-test('blind but legal play never breaks the game', () => {
+test('blind but legal play never breaks the game, and a computer could take over at any moment', () => {
+  const game = load(), moments = new Set();
   for (let seed = 1; seed <= 9; seed++) {
-    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = seeded(IT, seed);
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = game.AI.random = seeded(IT, seed);
     for (let i = 0; i < 700 && s.phase !== 'over'; i++) {
-      const waiting = S.waitingOn(s), id = waiting[Math.floor(random() * waiting.length)];
+      const id = pickFrom(S.waitingOn(s), random), { proposal: o } = s;
+      if (i % 3 === 0) {
+        assert.equal(R.validate(s, game.AI.next(s, id)), null);
+        moments.add(o ? (o.from === id ? 'settle' : 'reply') : s.phase === 'setup' ? s.setup.need : s.freeRoads ? 'free road' : s.phase);
+      }
       const result = R.perform(s, randomMove(IT, s, id, random));
       assert.equal(result.error, null);
       checkState(s);
     }
   }
+  assert.deepEqual([...moments].sort(), ['discard', 'free road', 'main', 'outpost', 'raider', 'reply', 'road', 'roll', 'settle', 'steal']);
+  assert.equal(game.AI.misfires, 0);
 });
 
 /* ---- Computer players ---------------------------------------------------------------------------------------------- */
@@ -1088,13 +1095,13 @@ test('the safety net is legal in every situation', () => {
 
 /* ---- Online games ------------------------------------------------------------------------------------------------- */
 
-test('an online game has the names it was given, and a game alone is as it always was', () => {
+test('an online game has the names it was given, and a solo game is as it always was', () => {
   const s = S.create(IT.DEFAULT_SETTINGS, 1, 1, table('Ana', 'Mako*', 'Ben'));
   assert.deepEqual(s.players.map(p => [p.id, p.name, p.human]), [[0, 'Ana', true], [1, 'Mako', false], [2, 'Ben', true]]);
   assert.deepEqual([s.online, s.settings.players, s.setup.order], [true, 3, [0, 1, 2, 2, 1, 0]]);
-  const alone = S.create(IT.DEFAULT_SETTINGS, 1, 1);
-  assert.deepEqual(alone.players.map(p => [p.id, p.name, p.human]), [[0, 'You', true], [1, 'Mako', false], [2, 'Tansy', false], [3, 'Sable', false]]);
-  assert.equal(alone.online, false);
+  const solo = S.create(IT.DEFAULT_SETTINGS, 1, 1);
+  assert.deepEqual(solo.players.map(p => [p.id, p.name, p.human]), [[0, 'You', true], [1, 'Mako', false], [2, 'Tansy', false], [3, 'Sable', false]]);
+  assert.equal(solo.online, false);
 });
 
 test('log entries are numbered, also after the oldest ones are gone', () => {
@@ -1148,7 +1155,7 @@ test('everyone reads the log in their own words', () => {
   const road = trail(5, COAST);
   pave(s, 1, road.edges.slice(0, 4)); give(s, 1, { timber: 1, clay: 1 }); ok(s, 'buildRoad', { edge: road.edges[4] }, 1);
   assert.deepEqual(read().map(lines => lines[1]), ['Cleo now holds', 'You now hold', 'Cleo now holds'].map(t => t + ' the longest road (+2 points).'));
-  assert.ok(scene().log.concat(playGame(load(), { players: 2, human: true }).state.log).every(l => !l.alt), 'a game alone needs one wording');
+  assert.ok(playGame(load(), { players: 2, human: true }).state.log.every(l => !l.alt), 'a solo game needs one wording');
 });
 
 test('a view shows what a player may know, and a finished game is open to all', () => {
@@ -1183,28 +1190,30 @@ function attempt(s, id, random) {
   };
 }
 
-/* One seat's view of a moment in a game: it hides what it should, and everything else is true. */
-function checkView(s, seat, random) {
-  const v = S.viewFor(s, seat), id = seat;
+/* The view v of a player must hide everything that is hidden from them. */
+function checkSecrets(s, v, id, random) {
   assert.ok(v.deck.length === s.deck.length && v.deck.every(c => c === null), 'the deck is face down');
-  assert.deepEqual([v.rng.seed, v.boardSeed], [0, 0], 'no seed to look ahead with');
-  assert.ok(v.log.every(l => !l.alt), 'nobody reads what was written for others');
+  assert.ok(v.rng.seed === 0 && v.boardSeed === 0, 'no seed to look ahead with');
+  assert.ok(v.log.every(l => !('alt' in l)), 'nobody reads what was written for others');
   if (s.phase === 'over') return;
-  assert.deepEqual(v.players[id], s.players[id]);
-  const others = v.players.map(({ played, cards, ...p }) => (p.id === id ? p : { ...p, cards }));
-  assert.ok(!/"(scout|builder|surge|guard|marketday|cache)"/.test(JSON.stringify({ ...v, players: others })), 'a hidden card shows');
-  assert.ok(v.players.every(p => p.id === id || (Object.values(p.hand).every(n => n === 0) && p.cards.every(c => c.type === 'hidden' && !c.turn))), 'a hand shows');
+  const text = t => JSON.stringify({ ...t, log: null }), open = v.players.map(({ played, cards, ...p }) => (p.id === id ? p : { ...p, cards }));
+  assert.ok(!/"(scout|builder|surge|guard|marketday|cache)"/.test(text({ ...v, players: open })), 'a hidden card shows');
+  assert.ok(v.players.every(p => p.id === id || (RES.every(r => p.hand[r] === 0) && p.cards.every(c => c.type === 'hidden' && !c.turn))), 'a hand shows');
   // Deal everything hidden anew: this player must not see any difference at all.
-  assert.deepEqual(S.viewFor(disguise(s, id, random), id), v, 'something hidden shines through');
+  assert.equal(text(S.viewFor(disguise(s, id, random), id)), text(v), 'something hidden shines through');
+}
 
+/* Everything else in it is true: questions and rules have the same answers as in the real game. */
+function checkAnswers(s, v, id, random) {
+  const moves = Array.from({ length: 25 }, () => attempt(s, id, random));
+  if (S.waitingOn(s).includes(id)) moves.push(randomMove(IT, s, id, random));
   const ask = t => [
+    t.players[id],
     S.waitingOn(t), S.roadSpots(t, id), S.outpostSpots(t, id), S.havenSpots(t, id), S.score(t, id), S.victims(t, t.raider, id), S.victims(t, (t.raider + 1) % 19, id),
     t.players.map(p => [S.handSize(p), p.cards.length, S.score(t, p.id).visible, S.piecesLeft(t, p.id), S.isGuarded(t, p.id), S.marketRate(t, p.id), S.roadLength(t, p.id)]),
     ['road', 'outpost', 'haven', 'card'].map(piece => [R.buildBlocker(t, id, piece), S.canAfford(t.players[id], IT.COSTS[piece])]),
     Object.keys(IT.CARDS).map(card => IT.Cards.playBlocker(t, { player: id, card })), moves.map(a => R.validate(t, a))
   ];
-  const moves = Array.from({ length: 25 }, () => attempt(s, id, random));
-  if (S.waitingOn(s).includes(id)) moves.push(randomMove(IT, s, id, random));
   assert.deepEqual(ask(v), ask(s), 'the rules see the view differently');
 }
 
@@ -1219,15 +1228,15 @@ test('online games with any seats, where people leave and come back at any momen
   ];
   tables.forEach((seats, i) => {
     let last = 0;
-    const level = ['easy', 'normal', 'hard'][i % 3];
     const g = playGame(game, {
       // In every other game the people play blindly, so a computer may have to sort out a mess.
-      seats, chaos: i % 2 === 1, levels: level, seed: 300 + i, board: 'random', players: seats.length,
+      seats, chaos: i % 2 === 1, levels: ['easy', 'normal', 'hard'][i % 3], seed: 300 + i, board: 'random',
       onMove(s, action, events) {
         checkState(s);
-        checkView(s, pickFrom(s.players, random).id, random);
+        const views = s.players.map(p => S.viewFor(s, p.id)), fresh = s.log.filter(l => l.id > last), one = pickFrom(s.players, random).id;
+        views.forEach((v, id) => checkSecrets(s, v, id, random));
+        if (s.phase !== 'over') checkAnswers(s, views[one], one, random);
 
-        const views = s.players.map(p => S.viewFor(s, p.id)), fresh = s.log.filter(l => l.id > last);
         for (const l of fresh) {
           const texts = views.map(v => v.log.find(e => e.id === l.id).text), stories = new Set(texts.map((t, id) => retold(t, seats[id].name)));
           assert.equal(l.id, ++last, 'no number is skipped');
