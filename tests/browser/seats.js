@@ -38,7 +38,7 @@ function lobby() {
 
 /* All of these windows show these seats, such as "Ben Human" or "Mako Bot hard". Then the line at the bottom has to
  * fit as well. The rules are the number of seats, whether bots fill them, and the island. */
-async function shows(windows, seats, rules = '4 On Balanced') {
+async function shows(windows, seats, rules = '4 On Shuffled') {
   const count = test => seats.filter(seat => test.test(seat)).length, lost = count(/ Human lost$/), humans = count(/ Human/) - lost;
   const bots = count(/ Bot /) + (rules.includes('On') ? lost : 0);
   const start = humans < 2 ? '' : `${humans} humans${bots ? ` and ${bots} bot${bots > 1 ? 's' : ''}` : ', no bots'}`, want = { seats, rules, start };
@@ -143,7 +143,7 @@ describe('Who plays', { concurrency: 4 }, () => {
   table('two humans', ['Ben'], async (ayla, same) => {
     const seats = ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'];
     await pick(ayla, 'fill');
-    await same(seats, '4 Off Balanced');
+    await same(seats, '4 Off Shuffled');
     return seats;
   });
   table('two humans and two bots', ['Ben'], async (ayla, same) => {
@@ -155,18 +155,18 @@ describe('Who plays', { concurrency: 4 }, () => {
   table('three humans', ['Ben', 'Cleo'], async (ayla, same) => {
     const seats = ['Ayla Human', 'Ben Human', 'Cleo Human', 'Free seat'];
     await pick(ayla, 'fill');
-    await same(seats, '4 Off Balanced');
+    await same(seats, '4 Off Shuffled');
     return seats;
   });
   table('four humans', ['Ben', 'Cleo', 'Dov'], async (ayla, same, full) => full);
   table('two humans, and one bot added by hand', ['Ben'], async (ayla, same) => {
     await pick(ayla, 'fill');
-    await same(['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await same(['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Shuffled');
     await ayla.press('room-add:2');
-    await same(['Ayla Human', 'Ben Human', 'Mako Bot easy', 'Free seat'], '4 Off Balanced');
+    await same(['Ayla Human', 'Ben Human', 'Mako Bot easy', 'Free seat'], '4 Off Shuffled');
     const seats = ['Ayla Human', 'Ben Human', 'Mako Bot hard', 'Free seat'];
     await pick(ayla, 'level-Mako', 'hard');
-    await same(seats, '4 Off Balanced');
+    await same(seats, '4 Off Shuffled');
     return seats;
   });
 
@@ -185,40 +185,40 @@ describe('Who plays', { concurrency: 4 }, () => {
 
     // Without one of them the seats are no longer all filled. The others stay, and a line says what happened.
     await ayla.press('room-free:Mako');
-    await shows([ayla], ['Ayla Human', 'Tansy Bot hard', 'Sable Bot normal', 'Free seat'], '4 Off Balanced');
+    await shows([ayla], ['Ayla Human', 'Tansy Bot hard', 'Sable Bot normal', 'Free seat'], '4 Off Shuffled');
     assert.equal(await ayla.run(() => document.querySelector('.seats-note').textContent), 'You removed Mako, so “Fill empty seats with AI” is off now.');
 
     // Now a friend gets the free seat, and only the next one the place of a bot.
     await again(ben, code, 'Ben');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Sable Bot normal'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Sable Bot normal'], '4 Off Shuffled');
     const cleo = await enter(code, 'Cleo');
-    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human', 'Tansy Bot hard'], '4 Off Balanced');
+    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human', 'Tansy Bot hard'], '4 Off Shuffled');
     await cleo.press('room-leave');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Free seat'], '4 Off Shuffled');
     await ayla.press('room-add:3');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Mako Bot easy'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Mako Bot easy'], '4 Off Shuffled');
 
     // The switch moves all of them at once.
     await pick(ayla, 'fill');
     await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Tansy Bot hard', 'Mako Bot easy']);
     await pick(ayla, 'fill');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Shuffled');
     assert.equal(await ayla.run(() => document.querySelector('.seats-note').textContent), '', 'this time nobody has to be told why');
     await pick(ayla, 'fill');
     await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot easy', 'Tansy Bot hard']);
 
     // Fewer seats, but never fewer than people
     await pick(ayla, 'players', 3);
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot easy'], '3 On Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot easy'], '3 On Shuffled');
     await again(cleo, code, 'Cleo');
-    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human'], '3 On Balanced');
+    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human'], '3 On Shuffled');
     assert.equal(await ayla.run(() => document.querySelector('[name="players"][value="2"]').disabled), true);
     await ayla.run(() => { IT.Room.set('players', 2); IT.Room.addBot(); IT.Room.setLevel(1, 'hard'); IT.Room.setLevel(2, 'godlike'); IT.Room.set('fill', 'maybe'); });
-    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human'], '3 On Balanced');
+    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human'], '3 On Shuffled');
     assert.equal((await (await enter(code, 'Dov')).room()).error, 'Every seat in that room is taken.');
     await ayla.press('room-free:Cleo');
     await cleo.is('failed');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot easy'], '3 On Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot easy'], '3 On Shuffled');
   });
 
   story('no bot is called like a person, whoever came first', async ({ visit, enter }) => {
@@ -263,7 +263,7 @@ describe('Who plays', { concurrency: 4 }, () => {
     await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human', 'Mako Bot easy']);
     await pick(ayla, 'fill');
     await leave();
-    await shows([ayla, cleo], ['Ayla Human', 'Ben Human lost', 'Cleo Human', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, cleo], ['Ayla Human', 'Ben Human lost', 'Cleo Human', 'Free seat'], '4 Off Shuffled');
     assert.equal(await line(ayla), 'Starts with 2 humans, no bots. Ben has lost the connection and would be left out.');
     await ayla.press('room-start');
     await plays([ayla, cleo], ['Ayla Human', 'Cleo Human']);
@@ -275,9 +275,9 @@ describe('Who plays', { concurrency: 4 }, () => {
     await ayla.run(() => IT.game.newGame());
     await again(ben, code, 'Ben');
     await cleo.press('room-leave');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Shuffled');
     await leave();
-    await shows([ayla], ['Ayla Human', 'Ben Human lost', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await shows([ayla], ['Ayla Human', 'Ben Human lost', 'Free seat', 'Free seat'], '4 Off Shuffled');
     assert.equal(await line(ayla), 'It takes two people to start, and Ben has lost the connection.');
     assert.equal(await ayla.run(() => document.querySelector('[data-do="room-start"]').getAttribute('aria-disabled')), 'true');
     await ayla.run(() => IT.Room.start());
@@ -291,15 +291,15 @@ describe('Who plays', { concurrency: 4 }, () => {
     await shows([ayla], ['Ayla Human', 'Mako Bot easy', 'Tansy Bot easy', 'Sable Bot easy']);
     const cleo = await enter(code, 'Cleo');
     await pick(ayla, 'fill');
-    await shows([ayla, cleo], ['Ayla Human', 'Cleo Human', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, cleo], ['Ayla Human', 'Cleo Human', 'Free seat', 'Free seat'], '4 Off Shuffled');
     await cleo.page.close();
-    await shows([ayla], ['Ayla Human', 'Free seat', 'Free seat', 'Free seat'], '4 Off Balanced');
+    await shows([ayla], ['Ayla Human', 'Free seat', 'Free seat', 'Free seat'], '4 Off Shuffled');
   });
 
   story('without bots a friend who comes late has to wait, but the computer still stands in', async ({ visit, enter }) => {
     const ayla = await open(visit), { code } = await ayla.room(), ben = await enter(code, 'Ben'), cleo = await enter(code, 'Cleo');
     await pick(ayla, 'fill');
-    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human', 'Free seat'], '4 Off Shuffled');
     await ayla.press('room-start');
     await plays([ayla, ben, cleo], ['Ayla Human', 'Ben Human', 'Cleo Human']);
     const dora = await enter(code, 'Dora');
@@ -331,7 +331,7 @@ describe('Who plays', { concurrency: 4 }, () => {
     await pick(ayla, 'fill');
     await ayla.press('room-add:2');
     await pick(ayla, 'level-Mako', 'hard');
-    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot hard', 'Free seat'], '4 Off Balanced');
+    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot hard', 'Free seat'], '4 Off Shuffled');
     await ayla.press('room-start');
     await plays(both, ['Ayla Human', 'Ben Human', 'Mako Bot hard']);
 
@@ -344,7 +344,7 @@ describe('Who plays', { concurrency: 4 }, () => {
     await pick(ayla, 'level-2', 'normal');
     await ben.until(() => document.querySelector('[name="level-2"]:checked').value === 'normal');
     await plays(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal']);
-    assert.deepEqual(await ayla.run(() => IT.game.settings.levels), ['easy', 'easy', 'easy'], 'the rivals of a solo game are others');
+    assert.deepEqual(await ayla.run(() => IT.game.settings.levels), Array(6).fill('easy'), 'the rivals of a solo game are others');
     for (const p of both) await p.press('close');
 
     const { tiles } = await ben.state();
@@ -353,11 +353,11 @@ describe('Who plays', { concurrency: 4 }, () => {
     await plays(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal']);
     assert.deepEqual((await ben.state()).tiles, tiles);
     await ayla.run(() => IT.game.newGame());
-    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal', 'Free seat'], '4 Off Balanced');
+    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal', 'Free seat'], '4 Off Shuffled');
 
     // All of it comes through a reload of the host as well.
     await ayla.page.reload();
-    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal', 'Free seat'], '4 Off Balanced');
+    await shows(both, ['Ayla Human', 'Ben Human', 'Mako Bot normal', 'Free seat'], '4 Off Shuffled');
   });
 
   story('a room, a game and settings from version 1 go on', async ({ visit }) => {
@@ -384,10 +384,10 @@ describe('Who plays', { concurrency: 4 }, () => {
     // What makes no sense is left out.
     const human = { kind: 'human', name: 'Ayla' }, odd = { kind: 'computer', name: 'Juno', place: 7 };
     await out();
-    await keep(ayla, { ...waiting, version: 2, settings: { players: 99, fill: 'x', board: {} }, levels: ['godlike', 5, 'hard'], seats: [human, odd] });
+    await keep(ayla, { ...waiting, version: 3, settings: { players: 99, fill: 'x', board: {} }, levels: ['godlike', 5, 'hard'], seats: [human, odd] });
     await shows([ayla], ['Ayla Human', 'Juno Bot easy', 'Tansy Bot easy', 'Sable Bot hard']);
     await out();
-    await keep(ayla, { ...waiting, version: 2, levels: null, seats: [odd] });
+    await keep(ayla, { ...waiting, version: 3, levels: null, seats: [odd] });
     assert.equal(await ayla.room(), null);
 
     // Alone: the chosen difficulty, and the game that was on the table
@@ -397,7 +397,7 @@ describe('Who plays', { concurrency: 4 }, () => {
       localStorage.setItem('island-traders-settings', JSON.stringify(settings));
     }, [saved('version-1.json'), { ...saved('version-1.json').settings, players: 3, difficulty: 'normal' }]);
     await ayla.page.reload();
-    assert.deepEqual(await ayla.run(() => [IT.game.settings.levels, IT.game.settings.players, 'difficulty' in IT.game.settings]), [['normal', 'normal', 'normal'], 3, false]);
+    assert.deepEqual(await ayla.run(() => [IT.game.settings.levels, IT.game.settings.players, 'difficulty' in IT.game.settings]), [Array(6).fill('normal'), 3, false]);
     assert.deepEqual((await ayla.state()).players.map(p => p.level), ['hard', 'hard', 'hard', 'hard'], 'this game was begun with another one');
   });
 
@@ -414,11 +414,11 @@ describe('Who plays', { concurrency: 4 }, () => {
 
     // The row has gone, and the keyboard goes on with the seat that is free now.
     await key('Enter');
-    await shows([ayla], ['Ayla Human', 'Tansy Bot easy', 'Sable Bot easy', 'Free seat'], '4 Off Balanced');
+    await shows([ayla], ['Ayla Human', 'Tansy Bot easy', 'Sable Bot easy', 'Free seat'], '4 Off Shuffled');
     assert.equal(await page.getByRole('button', { name: 'Add bot to seat 4', exact: true }).evaluate(button => button === document.activeElement), true);
     await page.waitForTimeout(400);      // two presses in no time count as one, see ui.js
     await key('Enter');
-    await shows([ayla], ['Ayla Human', 'Tansy Bot easy', 'Sable Bot easy', 'Mako Bot hard'], '4 Off Balanced');
+    await shows([ayla], ['Ayla Human', 'Tansy Bot easy', 'Sable Bot easy', 'Mako Bot hard'], '4 Off Shuffled');
     assert.equal(await focused(ayla), 'level-Mako-hard');
     await page.getByRole('switch', { name: 'Fill empty seats with AI' }).focus();
     await key('Space');
@@ -432,7 +432,7 @@ describe('Who plays', { concurrency: 4 }, () => {
 
     // A double click removes one bot, and not also the next one, which has moved up under the pointer.
     await page.dblclick('[data-do="room-free:Tansy"]');
-    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Sable Bot easy', 'Free seat'], '4 Off Balanced');
+    await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Sable Bot easy', 'Free seat'], '4 Off Shuffled');
     assert.equal(await ben.page.locator('.room-cols :is(input, button)').count(), 0, 'a guest has nothing to press there');
   });
 });

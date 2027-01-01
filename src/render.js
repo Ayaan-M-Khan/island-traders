@@ -17,7 +17,8 @@
 (function (IT) {
   'use strict';
 
-  const Art = IT.BoardArt, { topo } = IT.Board;
+  const Art = IT.BoardArt;
+  let topo = IT.Board.topo;          // the geometry of the island on the table, see newBoard()
   const LAYERS = ['tiles', 'tips', 'tokens', 'roads', 'buildings', 'raider', 'picks', 'floats'];
   const RAIDER_Y = -14;              // the raider stands just above the number of its tile
 
@@ -100,7 +101,7 @@
 
   function drawPieces(state) {
     for (const e in state.roads) {
-      put('roads', e, state.roads[e], () => Art.road(topo.edges[e], IT.SEATS[state.roads[e]].color));
+      put('roads', e, state.roads[e], () => Art.road(topo.edges[e], IT.SEATS[state.roads[e]].color, topo));
     }
     for (const v in state.buildings) {
       const { player, type } = state.buildings[v], { x, y } = topo.vertices[v], owner = state.players[player];
@@ -130,7 +131,7 @@
 
   /* ---- 3. Picks ------------------------------------------------------------------------------- */
 
-  const SPOTS = { hex: topo.hexes, vertex: topo.vertices, edge: topo.edges };
+  const SPOTS = { hex: 'hexes', vertex: 'vertices', edge: 'edges' };      // their lists in the geometry
   const BELOW = { hex: 'tokens', edge: 'buildings', vertex: 'floats' };      // the next layer up
 
   /* A pick around its own (0, 0): the mark, the piece that would stand there, a ring for the
@@ -151,18 +152,18 @@
 
   /* One piece at (0, 0), which every pick shows when it is pointed at. */
   function drawGhost(piece, color) {
-    const art = piece === 'road' ? Art.road(topo.edges[0], color) : Art[piece](0, 0, color);
+    const art = piece === 'road' ? Art.road(topo.edges[0], color, topo) : Art[piece](0, 0, color);
     const ghost = make(art).querySelector('.ba-pop');      // leaves out the group with its position
     ghost.id = 'map-ghost';
     svg.querySelector('#map-ghosts').replaceChildren(ghost);
   }
 
   function place(kind, id) {
-    const spot = SPOTS[kind][id];
+    const spot = topo[SPOTS[kind]][id];
     if (kind !== 'edge') return { kind, id, x: spot.x, y: spot.y, transform: at(spot.x, spot.y) };
     const a = topo.vertices[spot.a], b = topo.vertices[spot.b];
     // The same place and angle as the road itself.
-    return { kind, id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, along: { x: (b.x - a.x) / topo.size, y: (b.y - a.y) / topo.size }, transform: Art.road(spot, '#000000').match(/transform="(.*?)"/)[1] };
+    return { kind, id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, along: { x: (b.x - a.x) / topo.size, y: (b.y - a.y) / topo.size }, transform: Art.road(spot, '#000000', topo).match(/transform="(.*?)"/)[1] };
   }
 
   const nearest = (to, cost) => picks.reduce((best, p) => (cost(p, to) < cost(best, to) ? p : best), picks[0]);
@@ -401,7 +402,7 @@
     svg.setAttribute('role', 'group');
     const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
     svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
-      Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + Art.island(topo) +
+      Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + '<g class="map-ground"></g>' +
       // The clouds pass over the land, but never over numbers and pieces.
       LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' && wx ? IT.Weather.renderSkyMarkup(wx) : ''}`).join('');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
@@ -422,13 +423,15 @@
     drawn.clear();
     picks = [];
     picksLook = null;
+    topo = IT.Board.topoOf(state);
+    svg.querySelector('.map-ground').innerHTML = Art.island(topo);
     layer.tiles.innerHTML = topo.hexes.map(h => Art.tile(state.tiles[h.id].terrain, h)).join('');
     // Slightly larger than the tile, so that a tooltip sits above the mark on the tile's top corner.
     layer.tips.innerHTML = topo.hexes.map(h => `<use href="#ba-hex" transform="${at(h.x, h.y)}scale(1.16)"/>`).join('');
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
     aim(null);
-    IT.Camera.reset();
+    IT.Camera.reset(topo);
   }
 
   /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.

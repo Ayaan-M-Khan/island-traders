@@ -33,12 +33,12 @@
       if (gate) return gate;
       if (!IT.RESOURCES.includes(a.give) || !IT.RESOURCES.includes(a.get)) return 'Choose what to give and what to take.';
       if (a.give === a.get) return 'Choose two different resources.';
-      const rate = S.marketRate(state, a.player);
+      const rate = S.marketRate(state, a.player, a.give);
       if (state.players[a.player].hand[a.give] < rate) return 'The market wants ' + rate + ' ' + cardName(a.give) + ' for that.';
       return state.supply[a.get] > 0 ? null : 'The market has no ' + cardName(a.get) + ' left.';
     },
     apply(state, a, emit) {
-      const rate = S.marketRate(state, a.player);
+      const rate = S.marketRate(state, a.player, a.give);
       pay(state, a.player, { [a.give]: rate });
       collect(state, a.player, a.get, 1);
       earnLink(state, 'market', [a.player]);

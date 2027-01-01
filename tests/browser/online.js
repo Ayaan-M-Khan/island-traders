@@ -567,7 +567,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
 
     // The bot gets better for everybody at once. What belongs to the start of a game stays as it is.
     const levels = async p => (await p.state()).players.map(player => player.level), HARD = ['normal', 'normal', 'normal', 'hard'];
-    await ayla.run(() => { for (const [key, value] of [['levels', ['easy', 'easy', 'easy']], ['players', 2], ['board', 'random']]) IT.game.setSetting(key, value); });
+    await ayla.run(() => { for (const [key, value] of [['levels', ['easy', 'easy', 'easy']], ['players', 2], ['board', 'charted']]) IT.game.setSetting(key, value); });
     await ayla.press('settings');
     await ayla.page.click('label:has([name="level-3"][value="hard"])');
     await ayla.press('close');

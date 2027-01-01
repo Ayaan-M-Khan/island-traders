@@ -17,7 +17,7 @@
     ore: 'Grey peak', sheep: 'Green pasture', barrens: 'The Barrens'
   };
 
-  /* How many tiles of each terrain make up the 19-tile island. */
+  /* How many tiles of each terrain make up the 19-tile island. board.js keeps these shares on other sizes. */
   IT.TERRAIN_COUNTS = { timber: 4, grain: 4, sheep: 4, clay: 3, ore: 3, barrens: 1 };
   /* One production number for each tile except the Barrens. 7 is the raider's number. */
   IT.TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
@@ -32,13 +32,33 @@
   IT.PIECES = { road: 15, outpost: 5, haven: 4 };
   IT.SUPPLY_PER_RESOURCE = 19;
   IT.HAND_LIMIT = 7;            // above this, a raider roll costs you half your hand
-  IT.WIN_POINTS = 10;
+  IT.WIN_POINTS = 10;           // the usual goal. Ask state.limits.goal about a game
+  IT.GOALS = [10, 12, 15, 20];
+  IT.TIMERS = [0, 30, 60, 90, 120];      // seconds for a turn, 0 for no limit
   IT.LONGEST_ROAD_MIN = 5;
   IT.NETWORK_MIN = 5;           // trade links needed to hold Largest Trading Network
   IT.MARKET_RATE = 4;
   IT.MARKET_RATE_LINKED = 3;    // better rate once you have enough trade links
   IT.LINKS_FOR_RATE = 3;
   IT.GUARD_ROUNDS = 2;
+
+  /* Sizes of the island. `seats` is for how many players each is meant. settings.map is one of these keys, or
+   * 'auto' for the one that suits the number of players, or 'custom' for settings.tiles. */
+  IT.MAPS = {
+    small: { name: 'Small', tiles: 19, seats: [2, 3] },
+    standard: { name: 'Standard', tiles: 19, seats: [3, 4] },
+    large: { name: 'Large', tiles: 37, seats: [4, 5] },
+    huge: { name: 'Huge', tiles: 61, seats: [5, 6] },
+    massive: { name: 'Massive', tiles: 91, seats: [6, 7] }
+  };
+  IT.TILES = { least: 19, most: 91 };
+  IT.SUITS = { 2: 'small', 3: 'standard', 4: 'standard', 5: 'large', 6: 'huge', 7: 'massive' };
+
+  /* Five named places on the Resource Abundance slider, which goes from 0 to 100. */
+  IT.ABUNDANCE = [[0, 'Scarce'], [25, 'Classic'], [50, 'Abundant'], [75, 'Frenzy'], [100, 'Crazy']];
+
+  /* A port that takes anything, and one that takes a single resource. */
+  IT.PORT_RATE = { any: 3, own: 2 };
 
   /* Development cards. `phases` lists the turn phases in which a card may be played. */
   IT.CARDS = {
@@ -83,17 +103,29 @@
     { name: 'You', color: '#cf463f', ink: '#ffffff', colorName: 'red' },
     { name: 'Mako', color: '#3561c9', ink: '#ffffff', colorName: 'blue' },
     { name: 'Tansy', color: '#fffdf7', ink: '#213c3d', colorName: 'white' },
-    { name: 'Sable', color: '#2b2d36', ink: '#ffffff', colorName: 'black' }
+    { name: 'Sable', color: '#2b2d36', ink: '#ffffff', colorName: 'black' },
+    { name: 'Briar', color: '#8b3fb5', ink: '#ffffff', colorName: 'purple' },
+    { name: 'Finch', color: '#f08a1c', ink: '#2b1a05', colorName: 'orange' },
+    { name: 'Lark', color: '#16a3a3', ink: '#ffffff', colorName: 'teal' }
   ];
 
   IT.DEFAULT_SETTINGS = {
-    players: 4,            // 2 to 4, including the human
-    levels: ['easy', 'easy', 'easy'],      // one for each rival, from IT.LEVELS. Easy is a fair first game.
-    board: 'balanced',     // balanced | random | charted
+    players: 4,            // 2 to 7, including the human
+    levels: ['easy', 'easy', 'easy', 'easy', 'easy', 'easy'],      // one for each rival, from IT.LEVELS. Easy is a fair first game.
+    map: 'auto',           // auto | custom | a key of IT.MAPS
+    tiles: 37,             // land tiles of a custom map, see IT.TILES
+    board: 'shuffled',     // shuffled | charted. The charted island is always the same, and has 19 tiles
+    abundance: 25,         // 0 to 100, see IT.ABUNDANCE
+    apart: true,           // no 6 or 8 next to another 6 or 8
+    fair: true,            // no resource gets much better numbers than the others
+    wrecks: false,         // Shipwreck Traders
+    goal: 10,              // points to win, from IT.GOALS
+    timer: 0,              // seconds for a turn, from IT.TIMERS
     opening: 'choose',     // choose | quick
     pace: 'normal',        // relaxed | normal | fast
     offers: true,          // may rivals interrupt with trade offers?
     sound: true,
+    minimap: true,         // show the small map on large islands
     confirm: true,         // on a touch screen, show the piece first and place it with a second tap
     keys: true             // single-key shortcuts such as R to roll
   };

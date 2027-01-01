@@ -9,7 +9,7 @@
 (function (IT) {
   'use strict';
 
-  const S = IT.State, { topo, nextRandom } = IT.Board;
+  const S = IT.State, { topoOf, nextRandom } = IT.Board;
   const actions = Object.create(null);   // no prototype, so that "constructor" is no action
 
   /* ---- Helpers shared with trading.js and cards.js -------------------------------- */
@@ -57,7 +57,7 @@
     if (!bundle || typeof bundle !== 'object') return NaN;
     let n = 0;
     for (const r in bundle) {
-      if (!IT.RESOURCES.includes(r) || !Number.isInteger(bundle[r]) || bundle[r] < 0 || bundle[r] > IT.SUPPLY_PER_RESOURCE) return NaN;
+      if (!IT.RESOURCES.includes(r) || !Number.isInteger(bundle[r]) || bundle[r] < 0 || bundle[r] > 400) return NaN;
       n += bundle[r];
     }
     return n;
@@ -92,7 +92,7 @@
 
   actions.setupOutpost = {
     validate(state, a) {
-      return setupGate(state, a, 'outpost') || (!Number.isInteger(a.vertex) || !topo.vertices[a.vertex] ? 'That is not a corner.' : null) ||
+      return setupGate(state, a, 'outpost') || (!Number.isInteger(a.vertex) || !topoOf(state).vertices[a.vertex] ? 'That is not a corner.' : null) ||
         (S.spacingOk(state, a.vertex) ? null : 'Outposts need at least one empty corner between them.');
     },
     apply(state, a, emit) {
@@ -104,7 +104,7 @@
       // The second outpost brings in one card from each tile around it.
       if (state.setup.index >= state.players.length) {
         const gains = S.emptyHand();
-        for (const h of topo.vertices[a.vertex].hexes) {
+        for (const h of topoOf(state).vertices[a.vertex].hexes) {
           const t = state.tiles[h].terrain;
           if (t !== 'barrens') gains[t] += collect(state, a.player, t, 1);
         }
@@ -118,7 +118,7 @@
     validate(state, a) {
       const gate = setupGate(state, a, 'road');
       if (gate) return gate;
-      const e = Number.isInteger(a.edge) && topo.edges[a.edge];
+      const e = Number.isInteger(a.edge) && topoOf(state).edges[a.edge];
       if (!e || state.roads[a.edge] !== undefined) return 'That path is not free.';
       return e.a === state.setup.vertex || e.b === state.setup.vertex ? null : 'This road must touch the outpost you just placed.';
     },
@@ -131,7 +131,7 @@
         state.current = s.order[s.index];
       } else {
         state.current = 0; state.turn = 1; state.phase = 'roll';
-        log(state, null, 'Everyone is ashore. The first to ' + IT.WIN_POINTS + ' points wins.', 'turn');
+        log(state, null, 'Everyone is ashore. The first to ' + state.limits.goal + ' points wins.', 'turn');
       }
     }
   };
@@ -146,7 +146,7 @@
       if (tile.token !== total) return;
       const raided = state.raider === h;
       let any = false;
-      for (const v of topo.hexes[h].vertices) {
+      for (const v of topoOf(state).hexes[h].vertices) {
         const b = state.buildings[v];
         if (!b || (raided && !S.isGuarded(state, b.player))) continue;
         const n = b.type === 'haven' ? 2 : 1;
@@ -254,7 +254,7 @@
   actions.moveRaider = {
     validate(state, a) {
       if (state.phase !== 'raider' || state.current !== a.player) return 'You cannot move the raider now.';
-      if (!Number.isInteger(a.hex) || !topo.hexes[a.hex]) return 'That is not a tile.';
+      if (!Number.isInteger(a.hex) || !topoOf(state).hexes[a.hex]) return 'That is not a tile.';
       return a.hex === state.raider ? 'The raider must move to a different tile.' : null;
     },
     apply(state, a, emit) {
@@ -397,7 +397,7 @@
 
   /* You can only win on your own turn, once your total (secret cards included) is enough. */
   function checkVictory(state, emit) {
-    if (state.phase === 'setup' || S.score(state, state.current).total < IT.WIN_POINTS) return;
+    if (state.phase === 'setup' || S.score(state, state.current).total < state.limits.goal) return;
     state.winner = state.current;
     state.phase = 'over';
     state.proposal = null;

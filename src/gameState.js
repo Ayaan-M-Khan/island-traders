@@ -8,28 +8,38 @@
 (function (IT) {
   'use strict';
 
-  const { topo, generate, shuffle } = IT.Board;
+  const { topoOf, generate, shuffle } = IT.Board;
   const emptyHand = () => Object.fromEntries(IT.RESOURCES.map(r => [r, 0]));
+
+  /* The goal, and how much there is of everything, for a game with these settings. It is part of the state,
+   * so a saved game keeps what it began with. */
+  function limitsFor({ players = 4, goal = IT.WIN_POINTS }) {
+    return {
+      goal, supply: IT.SUPPLY_PER_RESOURCE, pieces: { ...IT.PIECES },
+      deck: Object.fromEntries(Object.entries(IT.CARDS).map(([id, c]) => [id, Math.ceil(c.count * Math.max(1, players / 4))]))
+    };
+  }
 
   /* `seats` says who plays in an online game: [{ name, human, level }], one per player. Without it
    * you have seat 0 and computers have the others. Who is not on that list is not in the game at all. */
   function create({ levels = [], ...settings }, boardSeed, gameSeed, seats) {
     const rng = { seed: gameSeed };
-    const tiles = generate(settings.board, boardSeed);
     const people = seats || IT.SEATS.slice(0, settings.players).map(({ name }, id) => ({ name, human: id === 0, level: levels[id - 1] }));
-    const order = people.map((p, id) => id);
+    const order = people.map((p, id) => id), house = { ...settings, players: people.length };
+    const { tiles, ports, wrecks } = generate(house, boardSeed), limits = limitsFor(house);
     return {
-      version: 2,         // migrate.js opens games of earlier versions
+      version: 3,         // migrate.js opens games of earlier versions
       online: Boolean(seats),
-      settings: { ...settings, players: people.length },
+      settings: house,
+      limits,             // what this game has of everything, see limitsFor()
       boardSeed,
       rng,
-      tiles,
+      tiles, ports, wrecks,      // see board.js
       raider: tiles.findIndex(t => t.terrain === 'barrens'),
       roads: {},       // edge id -> player id
       buildings: {},   // vertex id -> { player, type: 'outpost' | 'haven' }
-      supply: Object.fromEntries(IT.RESOURCES.map(r => [r, IT.SUPPLY_PER_RESOURCE])),
-      deck: shuffle(Object.entries(IT.CARDS).flatMap(([id, c]) => Array(c.count).fill(id)), rng),
+      supply: Object.fromEntries(IT.RESOURCES.map(r => [r, limits.supply])),
+      deck: shuffle(Object.entries(IT.CARDS).flatMap(([id]) => Array(limits.deck[id]).fill(id)), rng),
       players: people.map(({ name, human, level }, id) => ({
         id, name, human,  // `human` can change during an online game, when a computer stands in
         level: level || 'normal',      // how well the computer plays this seat. For people: while they are away
@@ -73,9 +83,9 @@
 
   function piecesLeft(state, id) {
     return {
-      road: IT.PIECES.road - roadCount(state, id),
-      outpost: IT.PIECES.outpost - count(state, id, 'outpost'),
-      haven: IT.PIECES.haven - count(state, id, 'haven')
+      road: state.limits.pieces.road - roadCount(state, id),
+      outpost: state.limits.pieces.outpost - count(state, id, 'outpost'),
+      haven: state.limits.pieces.haven - count(state, id, 'haven')
     };
   }
 
@@ -96,8 +106,18 @@
     return s;
   }
 
-  function marketRate(state, id) {
+  /* The ports where this player has a building, as places in state.ports. */
+  const portsOf = (state, id) => state.ports.flatMap(({ edge }, i) => {
+    const { a, b } = topoOf(state).edges[edge];
+    return [a, b].some(v => state.buildings[v] && state.buildings[v].player === id) ? [i] : [];
+  });
+
+  /* How many cards of `res` the market wants for one other card. Without `res`, what it wants of any kind. */
+  function marketRate(state, id, res) {
     if (state.marketDay && state.current === id) return 2;
+    const kinds = portsOf(state, id).map(i => state.ports[i].kind);
+    if (res && kinds.includes(res)) return IT.PORT_RATE.own;
+    if (kinds.includes('any')) return IT.PORT_RATE.any;
     return state.players[id].links >= IT.LINKS_FOR_RATE ? IT.MARKET_RATE_LINKED : IT.MARKET_RATE;
   }
 
@@ -107,19 +127,19 @@
   function connects(state, id, v) {
     const b = state.buildings[v];
     if (b) return b.player === id;
-    return topo.vertices[v].edges.some(e => state.roads[e] === id);
+    return topoOf(state).vertices[v].edges.some(e => state.roads[e] === id);
   }
 
   const spacingOk = (state, v) =>
-    !state.buildings[v] && topo.vertices[v].adj.every(n => !state.buildings[n]);
+    !state.buildings[v] && topoOf(state).vertices[v].adj.every(n => !state.buildings[n]);
 
   function roadSpots(state, id) {
-    return topo.edges.filter(e => state.roads[e.id] === undefined &&
+    return topoOf(state).edges.filter(e => state.roads[e.id] === undefined &&
       (connects(state, id, e.a) || connects(state, id, e.b))).map(e => e.id);
   }
 
   function outpostSpots(state, id) {
-    return topo.vertices.filter(v => spacingOk(state, v.id) &&
+    return topoOf(state).vertices.filter(v => spacingOk(state, v.id) &&
       (state.phase === 'setup' || v.edges.some(e => state.roads[e] === id))).map(v => v.id);
   }
 
@@ -129,7 +149,7 @@
   /* Longest unbroken route: walk every trail from every vertex. At most 15 roads, so a
    * plain depth-first search is instant. */
   function roadLength(state, id) {
-    const used = new Set();
+    const used = new Set(), topo = topoOf(state);
     const blocked = v => state.buildings[v] && state.buildings[v].player !== id;
     function walk(v) {
       let best = 0;
@@ -148,7 +168,7 @@
   /* Rivals with cards on a tile: the people a raider arriving there can rob. */
   function victims(state, hex, thief) {
     const ids = new Set();
-    for (const v of topo.hexes[hex].vertices) {
+    for (const v of topoOf(state).hexes[hex].vertices) {
       const b = state.buildings[v];
       if (b && b.player !== thief && handSize(state.players[b.player]) > 0 &&
         !isGuarded(state, b.player)) ids.add(b.player);
@@ -170,11 +190,10 @@
   /* ---- What one seat may see --------------------------------------------------------- */
 
   /* A copy of the game to send to the browser of the player in `seat`. Out go the cards that
-   * others hold, the deck and the seeds, which would give away every card and roll to come.
+   * others hold, the deck and the seed of the dice, which would give away every card and roll to come.
    * All questions above, and the rules, still have the same answers for that player. */
   function viewFor(state, seat) {
     const { deck, log, ...table } = state, view = JSON.parse(JSON.stringify(table));
-    view.boardSeed = 0;
     view.rng.seed = 0;
     view.deck = deck.map(() => null);
     view.log = log.map(({ alt, ...e }) => ({ ...e, text: alt?.[seat] || e.text }));
@@ -199,7 +218,7 @@
   }
 
   IT.State = {
-    create, emptyHand, handSize, canAfford, count, piecesLeft, isGuarded, score, marketRate,
+    create, limitsFor, emptyHand, handSize, canAfford, count, piecesLeft, isGuarded, score, portsOf, marketRate,
     connects, spacingOk, roadSpots, outpostSpots, havenSpots, roadLength, victims, waitingOn,
     viewFor, eventsFor
   };

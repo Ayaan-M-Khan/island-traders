@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const SRC = path.join(__dirname, '..', 'src');
-const FILES = ['config', 'board', 'gameState', 'migrate', 'rules', 'trading', 'cards', 'ai'];
+const FILES = ['config', 'board', 'ports', 'gameState', 'migrate', 'rules', 'trading', 'cards', 'ai'];
 
 /* A fresh, private copy of the game every time, so that a test can replace AI.random or wrap
  * a function without disturbing the others. */
@@ -70,7 +70,7 @@ function randomMove(IT, state, id, random) {
  *   onMove     is called as onMove(state, action, events) after every action
  * An illegal action is an error, never something to step over. */
 function playGame(IT, options = {}) {
-  const { players = 4, board = 'balanced', levels = 'normal', seed = 1, maxTurns = 1000, settings, human, seats, chaos, onMove } = options;
+  const { players = 4, board = 'shuffled', levels = 'normal', seed = 1, maxTurns = 1000, settings, human, seats, chaos, onMove } = options;
   const state = IT.State.create({ ...IT.DEFAULT_SETTINGS, players, board, ...settings }, seed * 7919 + 13, seed * 104729 + 7, seats);
   const random = IT.AI.random = seeded(IT, seed * 31 + 5);
   if (!seats) state.players[0].human = Boolean(human);

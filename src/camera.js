@@ -17,7 +17,7 @@
 (function (IT) {
   'use strict';
 
-  const WIDE = 612, TALL = 564;        // the whole island with its surf, which the box shows at zoom 1
+  let WIDE = 612, TALL = 564;          // the whole island with its surf, which the box shows at zoom 1. See reset()
   const MOST = 4;                      // how close one can get
   const STEP = Math.cbrt(MOST);        // three presses of a button lead all the way in
   const SLIP = { mouse: 4, other: 10 };      // pixels a pointer may move and still be a click or a tap
@@ -76,7 +76,8 @@
   /* ---- 2. Limits ------------------------------------------------------------------------------ */
 
   /* The outermost corners of the island, in walking order. */
-  const COAST = IT.Board.topo.vertices.filter(v => v.hexes.length === 1).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+  const coastOf = topo => topo.vertices.filter(v => v.hexes.length === 1).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+  let COAST = coastOf(IT.Board.topo);
 
   /* The point itself if it is on the island, otherwise the nearest one that is. */
   function ashore(p) {
@@ -380,7 +381,10 @@
   }
 
   /* A new game: the whole island. */
-  function reset() {
+  function reset(topo) {
+    WIDE = Math.round(2 * Math.max(...topo.vertices.map(v => Math.abs(v.x)))) + 92;
+    TALL = 2 * Math.max(...topo.vertices.map(v => Math.abs(v.y))) + 84;
+    COAST = coastOf(topo);
     down.clear();
     gesture = wanted = kept = lastTap = null;
     view = WHOLE;

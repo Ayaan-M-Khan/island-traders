@@ -313,7 +313,7 @@
   /* ---- 5. Menu, settings and questions --------------------------------------------------------------- */
 
   const LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-  const ISLANDS = [['balanced', 'Balanced'], ['random', 'Random'], ['charted', 'Charted']];
+  const ISLANDS = [['shuffled', 'Shuffled'], ['charted', 'Charted']];
   const PEOPLE = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="8.500" cy="8" r="3.600"/>
       <path d="M1.800 19.500c0-4.300 2.800-6.800 6.700-6.800s6.700 2.500 6.700 6.800z"/><circle cx="16.800" cy="8.600" r="2.900"/><path d="M17 19.500c0-2.600-.8-4.700-2.300-6.200.6-.2 1.300-.3 2.100-.3 3.300 0 5.600 2.200 5.600 6.500z"/></svg>`;
 
@@ -326,7 +326,7 @@
     const against = `Against ${plural(game.settings.players - 1, 'computer rival')}`;
     return `<div class="menu"><div class="menu-scene" data-still="menu">${draft.scene}</div>
       <h1 id="menu-title">Island Traders</h1>
-      <p>Settle a small island, trade for what you lack, and be the first to reach ${IT.WIN_POINTS} points.</p>
+      <p>Settle a small island, trade for what you lack, and be the first to reach ${state.limits.goal} points.</p>
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : begun() ? way('new', svg('plus'), 'New Game', against, 'clay') : way('new', svg('play'), 'Play Solo', against, 'jungle')}${
         room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends, with or without bots', 'deep2')}</div>
@@ -358,7 +358,7 @@
       : state.online ? ['chosen in the waiting room, between games', 'changes at once, for everybody'] : ['waits until you start a new game', 'changes at once'];
     return head('settings', 'Settings') + body(
       `<h3 class="field-group">Next game <small>${next}</small></h3>`,
-      choose('players', 'Players', state.online ? 'People and bots' : 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4']]),
+      choose('players', 'Players', state.online ? 'People and bots' : 'You and up to three rivals', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']]),
       choose('board', 'Island', 'Charted is the same island every time', ISLANDS),
       choose('opening', 'First outposts', 'Two outposts and two roads', [['choose', 'I place my own'], ['quick', 'Place them for me']]),
       `<h3 class="field-group">This game <small>${at}</small></h3>`,
@@ -375,7 +375,7 @@
   const question = (name, ask, text, yes, label) => `<div class="dialog-head"><h2 id="${name}-title">${ask}</h2></div>` +
     body(`<p id="${name}-text">${text}</p>`) + foot(button('close', 'Keep This Game', 'quiet', ' autofocus'), button(yes, label, 'clay'));
 
-  const ISLAND = { balanced: 'a balanced island', random: 'a random island', charted: 'the charted island' };
+  const ISLAND = { shuffled: 'a new island', charted: 'the charted island' };
   const confirmNew = () => (state.online
     ? question('confirmNew', 'End this game?', `It ends for everybody, and you all go back to the waiting room. There you can
       change the settings and start another game.`, 'start', 'End the Game')
@@ -395,12 +395,12 @@
   const price = piece => `<div class="cost">${RES.filter(r => IT.COSTS[piece][r]).map(r =>
     `<span>${svg(r)}${IT.COSTS[piece][r]} ${low(r)}</span>`).join('')}</div>`;
 
-  const CARDS = Object.entries(IT.CARDS), deckSize = CARDS.reduce((n, [, c]) => n + c.count, 0);
+  const CARDS = Object.entries(IT.CARDS);
   const early = list.format(CARDS.filter(([, c]) => c.phases.includes('roll')).map(([, c]) => c.name));
 
-  /* The numbers come from config.js, so this page cannot disagree with the engine. */
-  const RULES = [
-    ['win', 'How to win', `<p>Be the first to have <b>${IT.WIN_POINTS} points on your own turn</b>. If you get there during a
+  /* The numbers come from config.js and the game on the table, so this page cannot disagree with the engine. */
+  const chaptersOf = ({ goal, supply, pieces, deck }) => [
+    ['win', 'How to win', `<p>Be the first to have <b>${goal} points on your own turn</b>. If you get there during a
       rival’s turn, you win as soon as yours begins.</p>`],
 
     ['land', 'Landing', items(
@@ -414,12 +414,12 @@
        The more dots under a number, the more often it is rolled. The Barrens never pay.`,
       '<b>Build, trade and play a card</b>, in any order. Build and trade as often as your cards allow.',
       '<b>End your turn.</b>') + `
-      <p>The supply holds ${IT.SUPPLY_PER_RESOURCE} cards of each resource. If it cannot pay everyone in full, nobody gets that
+      <p>The supply holds ${supply} cards of each resource. If it cannot pay everyone in full, nobody gets that
       resource. If only one player is owed some, that player takes what is left.</p>`],
 
     ['build', 'Building', table(['Build', 'Cost', 'Points', 'You have'],
-      ['Road', price('road'), 0, IT.PIECES.road], ['Outpost', price('outpost'), 1, IT.PIECES.outpost],
-      ['Haven', price('haven'), 2, IT.PIECES.haven], ['Card', price('card'), '0 or 1', deckSize + ' to share']) + items(
+      ['Road', price('road'), 0, pieces.road], ['Outpost', price('outpost'), 1, pieces.outpost],
+      ['Haven', price('haven'), 2, pieces.haven], ['Card', price('card'), '0 or 1', Object.values(deck).reduce((a, b) => a + b) + ' to share']) + items(
       'A road takes a free path and joins your own road, outpost or haven. You cannot carry on through a rival’s building.',
       'An outpost stands on a corner that one of your roads has reached.',
       'A haven replaces one of your outposts. That outpost goes back to your stock.')],
@@ -439,7 +439,7 @@
        a turn earns 1 for both of you. Links are never lost.`)],
 
     ['cards', 'Development cards', `<p>Play one card per turn, but never one you bought this turn. ${early} may also be played
-      before you roll.</p>` + table(['Card', 'What it does', 'In deck'], ...CARDS.map(([type, c]) => [card(type) + c.name, c.text, c.count]))],
+      before you roll.</p>` + table(['Card', 'What it does', 'In deck'], ...CARDS.map(([type, c]) => [card(type) + c.name, c.text, deck[type]]))],
 
     ['points', 'Points', table(['For', 'Points'], ['Each outpost', 1], ['Each haven', 2],
       [`Longest road, at least ${IT.LONGEST_ROAD_MIN} roads`, 2], [`Largest trading network, at least ${IT.NETWORK_MIN} trade links`, 2],
@@ -468,11 +468,14 @@
   ];
 
   /* The chapters stand beside the text, or in a bar above it that stays when the text scrolls. */
-  const chapters = () => `<nav class="jump" aria-label="Chapters">${RULES.map(([id, name]) => `<button type="button" data-do="jump:${id}">${name}</button>`).join('')}</nav>`;
-  const rules = () => head('rules', 'Rules') + (small.matches ? chapters() : '') + `
-    <div class="dialog-body" tabindex="0" autofocus><div class="rules">${small.matches ? '' : chapters()}
+  const chapters = RULES => `<nav class="jump" aria-label="Chapters">${RULES.map(([id, name]) => `<button type="button" data-do="jump:${id}">${name}</button>`).join('')}</nav>`;
+  const rules = () => {
+    const RULES = chaptersOf(state.limits);
+    return head('rules', 'Rules') + (small.matches ? chapters(RULES) : '') + `
+    <div class="dialog-body" tabindex="0" autofocus><div class="rules">${small.matches ? '' : chapters(RULES)}
       <div>${RULES.map(([id, name, html]) => `<section><h3 id="rules-${id}" tabindex="-1">${name}</h3>${html}</section>`).join('')}</div>
     </div></div>` + foot(button('close', 'Close'));
+  };
 
   /* ---- 7. Result --------------------------------------------------------------------------------------------- */
 

@@ -57,7 +57,7 @@ function room(role, status, people = [], { settings, ...more } = {}) {
   const here = seats.filter(s => s.kind === 'human' && s.connected).length;
   return {
     role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && here > 1,
-    settings: { players: 4, fill: false, board: 'balanced', ...settings }, ...more
+    settings: { players: 4, fill: false, board: 'shuffled', ...settings }, ...more
   };
 }
 const now = (g, info) => g.page.evaluate(info => { room = info; IT.UI.update([]); }, info);
@@ -252,7 +252,7 @@ test('a guest waits for the host, and may play alone meanwhile', {}, async g => 
   await show(g);
   assert.equal(await g.text('.dialog-foot .progress'), 'Waiting for Ayla to start with 2 humans and 1 bot.');
   assert.deepEqual(await g.texts('.seats li'), ['AylaHuman Host', 'BenHuman You', 'MakoBot Level: Hard', 'Free seatFor a friend']);
-  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Fill empty seats with AIOff', 'IslandBalanced']);
+  assert.deepEqual(await g.texts('.room-facts div'), ['Players4', 'Fill empty seats with AIOff', 'IslandShuffled']);
   assert.equal((await g.texts('.room-cols :is(input, button), [data-do="room-start"]')).length, 0, 'nothing here can be changed');
   await g.press('close');
   await now(g, room('guest', 'lobby', ['Ayla', 'Ben', 'Cleo']));

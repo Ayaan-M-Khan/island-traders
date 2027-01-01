@@ -7,13 +7,16 @@
  *   1 -> 2   the fifth resource was called fiber and came from flax meadows. Now it is sheep, from
  *            green pastures. And there was one difficulty for all computer players. Now every player has
  *            a level
+ *   2 -> 3   islands can have more than 19 tiles, and ports and wrecks on their shores. The goal and the number
+ *            of pieces and cards are part of the game. The balanced and the random island are one kind now,
+ *            with switches
  *
  * The settings and an online room are kept in places of their own, so they have steps of their own.
  */
 (function (IT) {
   'use strict';
 
-  const VERSION = 2;
+  const VERSION = 3;
 
   /* The log and the remembered offers are sentences. Names of resources have small letters there. */
   const words = text => (typeof text !== 'string' ? text
@@ -41,8 +44,22 @@
         answers: entries(s.answers, ([id, said]) => [id, entries(said, ([offer, yes]) => [words(offer), yes])]),
         log: each(s.log, e => ({ ...e, text: words(e.text), ...(e.alt && { alt: entries(e.alt, ([id, text]) => [id, words(text)]) }) }))
       };
+    },
+    2(s) {
+      return {
+        ...s, version: 3, settings: house(s.settings), ports: [], wrecks: [],
+        limits: { goal: 10, supply: 19, pieces: { road: 15, outpost: 5, haven: 4 }, deck: { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 } }
+      };
     }
   };
+
+  /* The island of version 2 was 'balanced', 'random' or 'charted'. */
+  function house(settings) {
+    const { board, ...rest } = settings || {};
+    if (!['balanced', 'random', 'charted'].includes(board)) return settings;
+    const even = board !== 'random';
+    return { ...rest, board: board === 'charted' ? 'charted' : 'shuffled', ...(board !== 'charted' && { apart: even, fair: even }) };
+  }
 
   /* A saved game in today's form. What is no game, or comes from a later version, is returned as it is. */
   function game(saved) {
@@ -53,15 +70,17 @@
 
   /* The settings carry no number, but only those of version 1 have a difficulty. */
   function settings(saved) {
-    if (!saved || !saved.difficulty) return saved;
-    const { difficulty, ...rest } = saved;
-    return { ...rest, levels: [difficulty, difficulty, difficulty] };
+    if (!saved) return saved;
+    if (!saved.difficulty) return house(saved);
+    const { difficulty, ...rest } = house(saved);
+    return { ...rest, levels: Array(6).fill(difficulty) };
   }
 
   /* What the page of a host keeps for a reload. In version 1 it had no number, and when a game began the computer
    * got every free seat. */
   function room(kept) {
-    if (!kept || kept.role !== 'host' || kept.version) return kept;
+    if (!kept || kept.role !== 'host' || kept.version === VERSION) return kept;
+    if (kept.version === 2) return { ...kept, version: VERSION, settings: house(kept.settings), state: game(kept.state) };
     const { levels, ...house } = settings(kept.settings) || {};
     let bots = 0;
     return {

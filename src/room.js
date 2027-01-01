@@ -25,7 +25,7 @@
   'use strict';
 
   const S = IT.State;
-  const VERSION = 2;                    // both sides must speak the same version
+  const VERSION = 3;                    // both sides must speak the same version
   /* All in milliseconds. The tests shorten them. */
   const times = {
     away: 20000,        // after this long without a player, the computer takes over
@@ -41,7 +41,7 @@
   /* There are three places for bots, and each has a name of its own. The others are for when a person is called like that. */
   const BOTS = IT.SEATS.slice(1).map(s => s.name), SPARE = ['Juno', 'Pell', 'Wren', 'Odo'];
   /* What can be set in the waiting room, and to what. A new room starts with the first of each. */
-  const ALLOWED = { players: [4, 3, 2], fill: [true, false], board: ['balanced', 'random', 'charted'] };
+  const ALLOWED = { players: [4, 3, 2, 5, 6, 7], fill: [true, false], board: ['shuffled', 'charted'] };
 
   let game = null;
   let room = null;                      // null while playing alone
@@ -381,10 +381,10 @@
     room.seats.forEach((s, i) => { if (lost(s) && room.settings.fill) room.seats[i] = { ...newBot(), token: s.token }; });
     room.seats = room.seats.filter(s => s.connected);
     room.started = true;
-    game.beginOnline(room.settings.board, seatList());
+    game.beginOnline(room.settings, seatList());
   }
   /* The same seats on the same island once more. */
-  function again(boardSeed) { if (isHost() && room.started) game.beginOnline(room.settings.board, seatList(), boardSeed); }
+  function again(boardSeed) { if (isHost() && room.started) game.beginOnline(room.settings, seatList(), boardSeed); }
   /* Everyone back to the waiting room, where the settings can be changed for another game. */
   function regroup() {
     if (!isHost() || !room.started) return;
@@ -489,7 +489,7 @@
   function describe({ seat, seats, settings }) {
     return {
       seat: Number.isInteger(seat) && seats[seat] ? seat : 1,
-      seats: seats.slice(0, 4).map(s => ({
+      seats: seats.slice(0, IT.SEATS.length).map(s => ({
         kind: one(s.kind, KINDS), name: textOf(s.name).slice(0, 20), level: one(s.level, IT.LEVELS), connected: !!s.connected, away: !!s.away
       })),
       settings: allowed(settings)
@@ -609,7 +609,7 @@
       room = {
         role: 'host', line: 'opening', code, id, seat: 0, error: '', started: !!state,
         settings: allowed(settings), levels: BOTS.map((name, place) => one(levels[place], IT.LEVELS)),
-        seats: seats.slice(0, 4).map(({ kind, name, token, away, place }, i) => ({
+        seats: seats.slice(0, IT.SEATS.length).map(({ kind, name, token, away, place }, i) => ({
           kind: one(kind, KINDS), name: cleanName(name), token: textOf(token), away: !!away, connected: i === 0 || kind === 'computer',
           place: kind === 'computer' ? one(place, [0, 1, 2]) : null
         }))

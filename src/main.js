@@ -16,7 +16,7 @@
   /* Milliseconds a rival "thinks" before each kind of move, at normal pace. */
   const THINK = { roll: 900, replyTrade: 350, cancelTrade: 250, endTurn: 400, setupOutpost: 650, setupRoad: 400, default: 800 };
 
-  const S = IT.State, Rules = IT.Rules, { topo } = IT.Board;
+  const S = IT.State, Rules = IT.Rules, { TILES } = IT;
 
   /* ---- Storage. Private windows may refuse it, and the game must still work. ---------- */
 
@@ -30,15 +30,18 @@
   function save() { if (!game.state.online) store(SAVE_KEY, game.state); }
 
   const ALLOWED = {
-    players: [2, 3, 4], board: ['balanced', 'random', 'charted'],
+    players: [2, 3, 4, 5, 6, 7], map: ['auto', 'custom', ...Object.keys(IT.MAPS)], board: ['shuffled', 'charted'],
+    apart: [true, false], fair: [true, false], wrecks: [true, false], goal: IT.GOALS, timer: IT.TIMERS, minimap: [true, false],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
     confirm: [true, false], keys: [true, false]
   };
-  const OWN = ['sound', 'confirm', 'keys'];      // these concern only the screen in front of you
+  const RANGE = { tiles: [TILES.least, TILES.most], abundance: [0, 100] };      // whole numbers
+  const OWN = ['sound', 'minimap', 'confirm', 'keys'];      // these concern only the screen in front of you
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
     const clean = { ...IT.DEFAULT_SETTINGS }, { levels } = raw || {};
     for (const key in ALLOWED) if (raw && ALLOWED[key].includes(raw[key])) clean[key] = raw[key];
+    for (const key in RANGE) if (raw && Number.isInteger(raw[key]) && raw[key] >= RANGE[key][0] && raw[key] <= RANGE[key][1]) clean[key] = raw[key];
     if (Array.isArray(levels)) clean.levels = clean.levels.map((usual, i) => (IT.LEVELS.includes(levels[i]) ? levels[i] : usual));
     return clean;
   }
@@ -47,15 +50,21 @@
    * browser. So also make sure that no number in it could keep the page busy for ever. */
   function looksSound(s) {
     const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most, full = (list, test) => Array.isArray(list) && list.every(x => !!x && test(x));
-    return !!s && s.version === IT.Migrate.VERSION && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && s.tiles.length === topo.hexes.length &&
-      full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], IT.SUPPLY_PER_RESOURCE)) && few(p.handCount || 0, 95) && IT.LEVELS.includes(p.level)) &&
+    return !!s && s.version === IT.Migrate.VERSION && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && few(s.tiles.length, TILES.most) && s.tiles.length >= TILES.least &&
+      !!s.limits && few(s.limits.goal, 20) && few(s.limits.supply, 400) && !!s.limits.pieces && ['road', 'outpost', 'haven'].every(k => few(s.limits.pieces[k], 60)) &&
+      full(s.ports, p => few(p.edge, 400)) && full(s.wrecks, w => few(w.edge, 400)) &&
+      full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], s.limits.supply)) && few(p.handCount || 0, 2000) && IT.LEVELS.includes(p.level)) &&
       s.players.length >= 2 && s.players.length <= IT.SEATS.length && !!s.players[s.current] &&
-      s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= IT.PIECES.road);
+      s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= s.limits.pieces.road);
   }
   const looksPlayable = s => looksSound(s) && s.phase !== 'over';
   const looksOnline = s => looksSound(s) && s.online === true;
 
   /* ---- The controller ------------------------------------------------------------------- */
+
+  /* What the host of a room, or the last game, decides about the island and the rules. */
+  const HOUSE = ['players', 'map', 'tiles', 'board', 'abundance', 'apart', 'fair', 'wrecks', 'goal', 'timer'];
+  const pickHouse = settings => Object.fromEntries(HOUSE.filter(key => settings[key] !== undefined).map(key => [key, settings[key]]));
 
   const refused = error => ({ ok: false, error, events: [] });
   const hosting = () => !!game.state.online && IT.Room.isHost();
@@ -89,7 +98,7 @@
       if (visiting()) return;
       if (hosting()) IT.Room.again(boardSeed);
       else {
-        begin({ ...game.settings, players: settings.players, board: settings.board }, boardSeed);
+        begin({ ...game.settings, ...pickHouse(settings) }, boardSeed);
         IT.Audio.play('newGame');
       }
     },
@@ -106,7 +115,7 @@
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
       if (visiting()) return OWN.includes(key);
-      return !hosting() || !['players', 'levels', 'board', 'opening'].includes(key);
+      return !hosting() || ![...HOUSE, 'levels', 'opening'].includes(key);
     },
     /* Players, board and opening wait for the next game. The rest applies at once. `levels` are those of the
      * three rivals when you play alone. In a room every bot has its own, see setLevel() in room.js. */
@@ -133,9 +142,9 @@
 
     /* ---- For room.js ---- */
 
-    beginOnline(board, seats, boardSeed = randomSeed()) {
+    beginOnline(settings, seats, boardSeed = randomSeed()) {
       if (!game.state.online) alone = game.state;
-      begin({ ...game.settings, board, players: seats.length, opening: 'choose' }, boardSeed, seats);
+      begin({ ...game.settings, ...pickHouse(settings), players: seats.length, opening: 'choose' }, boardSeed, seats);
     },
     /* A move that arrived from a guest. They can only ever move for their own seat. */
     actFor(seat, action) {

@@ -19,7 +19,7 @@
 (function (IT) {
   'use strict';
 
-  const S = IT.State, Rules = IT.Rules, { topo } = IT.Board, { svg } = IT.Icons, { card, die } = IT.CardArt;
+  const S = IT.State, Rules = IT.Rules, { topoOf } = IT.Board, { svg } = IT.Icons, { card, die } = IT.CardArt;
   const el = id => document.getElementById(id);
   const low = r => IT.RES_INFO[r].name.toLowerCase();
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
@@ -109,9 +109,9 @@
     const spots = (kind, piece, ids) => (ids.length ? { kind, piece, ids, color: IT.SEATS[ME].color } : null);
     if (state.phase === 'setup') {
       return state.setup.need === 'outpost' ? spots('vertex', 'outpost', S.outpostSpots(state, ME))
-        : spots('edge', 'road', topo.vertices[state.setup.vertex].edges.filter(e => state.roads[e] === undefined));
+        : spots('edge', 'road', topoOf(state).vertices[state.setup.vertex].edges.filter(e => state.roads[e] === undefined));
     }
-    if (state.phase === 'raider') return spots('hex', 'raider', topo.hexes.map(h => h.id).filter(h => h !== state.raider));
+    if (state.phase === 'raider') return spots('hex', 'raider', topoOf(state).hexes.map(h => h.id).filter(h => h !== state.raider));
     if (state.phase !== 'main') return null;
     if (mode === 'road') return spots('edge', 'road', S.roadSpots(state, ME));
     if (mode === 'outpost') return spots('vertex', 'outpost', S.outpostSpots(state, ME));
@@ -504,7 +504,7 @@
       <header class="dash-head">
         <span class="seat" style="--pc:${IT.SEATS[ME].color}">${svg('outpost')}</span>
         <div class="who"><h2>You</h2><p>${escape(prompt().title)}</p></div>
-        <p class="vp" data-tip="Outposts 1, havens 2, longest road 2, largest trading network 2, Hidden Cache 1"><b>${S.score(state, ME).total}</b> <span>/ ${IT.WIN_POINTS}</span> <small>points</small></p>
+        <p class="vp" data-tip="Outposts 1, havens 2, longest road 2, largest trading network 2, Hidden Cache 1"><b>${S.score(state, ME).total}</b> <span>/ ${state.limits.goal}</span> <small>points</small></p>
       </header>
       <section class="tray res-tray" aria-label="Resources">
         <div class="dash-title"><h3>Resources</h3>${handText}</div>

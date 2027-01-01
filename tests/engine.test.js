@@ -115,15 +115,15 @@ function oreTile(s, hex = 9) {
 function checkState(s) {
   for (const r of RES) {
     const inHands = s.players.reduce((n, p) => n + p.hand[r], 0);
-    assert.equal(s.supply[r] + inHands, 19, 'there are always 19 ' + r);
+    assert.equal(s.supply[r] + inHands, s.limits.supply, 'there are always as many ' + r);
     assert.ok(s.supply[r] >= 0 && s.players.every(p => p.hand[r] >= 0), 'nobody owes ' + r);
   }
-  assert.equal(s.deck.length + s.players.reduce((n, p) => n + p.cards.length + p.played.length, 0), 27, 'no card is lost');
+  assert.equal(s.deck.length + s.players.reduce((n, p) => n + p.cards.length + p.played.length, 0), Object.values(s.limits.deck).reduce((a, b) => a + b), 'no card is lost');
   for (const p of s.players) {
     const left = S.piecesLeft(s, p.id);
     assert.ok(left.road >= 0 && left.outpost >= 0 && left.haven >= 0, 'nobody has more pieces than the box holds');
   }
-  for (const v in s.buildings) assert.ok(topo.vertices[v].adj.every(n => !s.buildings[n]), 'buildings keep their distance');
+  for (const v in s.buildings) assert.ok(B.topoOf(s).vertices[v].adj.every(n => !s.buildings[n]), 'buildings keep their distance');
 
   const lengths = s.players.map(p => S.roadLength(s, p.id)), longest = Math.max(...lengths), road = s.longestRoad;
   if (road.player === null) assert.ok(longest < 5 || lengths.filter(n => n === longest).length > 1, 'a clear leader holds the longest road');
@@ -134,7 +134,7 @@ function checkState(s) {
 
   if (s.phase === 'over') {
     assert.equal(s.winner, s.current);
-    assert.ok(S.score(s, s.winner).total >= 10);
+    assert.ok(S.score(s, s.winner).total >= s.limits.goal);
     assert.deepEqual(S.waitingOn(s), []);
   } else {
     assert.ok(S.waitingOn(s).length, 'somebody can always act');
@@ -174,10 +174,13 @@ test('the island has 19 tiles, 54 intersections and 72 paths, all linked both wa
   assert.equal(topo.edges.filter(e => e.hexes.length === 1).length, 30, 'paths along the coast');
 });
 
+const WILD = { apart: false, fair: false };
+const ISLANDS = { even: IT.DEFAULT_SETTINGS, wild: { ...IT.DEFAULT_SETTINGS, ...WILD }, charted: { ...IT.DEFAULT_SETTINGS, board: 'charted' } };
+
 test('every kind of board deals the same tiles and tokens', () => {
-  for (const mode of ['balanced', 'random', 'charted']) {
+  for (const house of Object.values(ISLANDS)) {
     for (let seed = 1; seed <= 20; seed++) {
-      const tiles = B.generate(mode, seed), count = {};
+      const { tiles } = B.generate(house, seed), count = {};
       for (const t of tiles) count[t.terrain] = (count[t.terrain] || 0) + 1;
       assert.deepEqual(count, { timber: 4, grain: 4, sheep: 4, clay: 3, ore: 3, barrens: 1 });
       assert.equal(tiles.length, 19);
@@ -190,10 +193,10 @@ test('every kind of board deals the same tiles and tokens', () => {
   assert.equal(s.tiles[s.raider].terrain, 'barrens', 'the raider starts on the Barrens');
 });
 
-test('balanced boards never put a 6 or an 8 next to another', () => {
+test('with the switch on, boards never put a 6 or an 8 next to another', () => {
   const hot = t => t.token === 6 || t.token === 8;
   for (let seed = 0; seed < 150; seed++) {
-    const tiles = B.generate('balanced', seed);
+    const { tiles } = B.generate(ISLANDS.even, seed);
     for (const h of topo.hexes) {
       if (hot(tiles[h.id])) assert.ok(h.neighbors.every(n => !hot(tiles[n])), 'seed ' + seed);
     }
@@ -201,9 +204,9 @@ test('balanced boards never put a 6 or an 8 next to another', () => {
 });
 
 test('a seed repeats its board, and the charted board never changes', () => {
-  assert.deepEqual(B.generate('random', 7), B.generate('random', 7));
-  assert.notDeepEqual(B.generate('random', 7), B.generate('random', 8));
-  assert.deepEqual(B.generate('charted', 7), B.generate('charted', 8));
+  assert.deepEqual(B.generate(ISLANDS.wild, 7), B.generate(ISLANDS.wild, 7));
+  assert.notDeepEqual(B.generate(ISLANDS.wild, 7), B.generate(ISLANDS.wild, 8));
+  assert.deepEqual(B.generate(ISLANDS.charted, 7), B.generate(ISLANDS.charted, 8));
 });
 
 /* ---- The opening ------------------------------------------------------------------------------ */
@@ -860,7 +863,7 @@ test('a saved game goes on exactly as it would have', () => {
   const play = reload => {
     const game = load();
     game.AI.random = seeded(game, 3);
-    let s = game.State.create({ ...game.DEFAULT_SETTINGS, board: 'random' }, 5, 6);
+    let s = game.State.create({ ...game.DEFAULT_SETTINGS, ...WILD }, 5, 6);
     while (s.phase !== 'over') {
       if (reload) s = JSON.parse(JSON.stringify(s));
       assert.equal(game.Rules.perform(s, game.AI.next(s, game.State.waitingOn(s)[0])).error, null);
@@ -875,7 +878,7 @@ test('a saved game goes on exactly as it would have', () => {
 test('blind but legal play never breaks the game, and a computer could take over at any moment', () => {
   const game = load(), moments = new Set();
   for (let seed = 1; seed <= 11; seed++) {
-    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, board: 'random' }, seed, seed * 77), random = game.AI.random = seeded(IT, seed);
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, ...WILD }, seed, seed * 77), random = game.AI.random = seeded(IT, seed);
     for (let i = 0; i < 700 && s.phase !== 'over'; i++) {
       const id = pickFrom(S.waitingOn(s), random), { proposal: o } = s;
       if (i % 3 === 0) {
@@ -904,9 +907,9 @@ test('computer players finish every kind of game by the rules', () => {
   let seed = 0;
   for (const players of [2, 3, 4]) {
     for (const levels of ['easy', 'normal', 'hard']) {
-      for (const board of ['balanced', 'random', 'charted']) {
+      for (const [board, settings] of Object.entries(ISLANDS).map(([name, { board, apart, fair }]) => [name, { board, apart, fair }])) {
         for (let i = 0; i < 2; i++) {
-          const g = playGame(game, { players, levels, board, seed: ++seed, onMove: checkState });
+          const g = playGame(game, { players, levels, settings, seed: ++seed, onMove: checkState });
           const label = `${players} players, ${levels}, ${board}, seed ${seed}`;
           assert.notEqual(g.winner, null, 'no winner: ' + label);
           assert.ok(g.turns >= 20 && g.turns <= 300, g.turns + ' turns: ' + label);
@@ -1110,7 +1113,7 @@ test('an answer stands until the two have traded or the turn is over', () => {
 test('computer players cope with a rival who plays blindly', () => {
   const game = load();
   for (let seed = 1; seed <= 9; seed++) {
-    const g = playGame(game, { players: 2 + seed % 3, levels: ['easy', 'normal', 'hard'][seed % 3], board: 'random', seed, chaos: true, onMove: checkState });
+    const g = playGame(game, { players: 2 + seed % 3, levels: ['easy', 'normal', 'hard'][seed % 3], settings: WILD, seed, chaos: true, onMove: checkState });
     assert.notEqual(g.winner, null);
   }
   assert.equal(game.AI.misfires, 0);
@@ -1204,7 +1207,7 @@ test('a view shows what a player may know, and a finished game is open to all', 
   assert.deepEqual(v.players[0], s.players[0], 'your own things are all there');
   assert.deepEqual([v.players[1].hand, v.players[1].handCount, v.players[1].cards], [S.emptyHand(), 4, [hidden, hidden]]);
   assert.deepEqual(v.deck, Array(24).fill(null));
-  assert.deepEqual([v.supply, v.rng, v.boardSeed], [{ timber: 1, grain: 2, clay: 2, ore: 2, sheep: 2 }, { seed: 0 }, 0]);
+  assert.deepEqual([v.supply, v.rng], [{ timber: 1, grain: 2, clay: 2, ore: 2, sheep: 2 }, { seed: 0 }]);
   assert.deepEqual([v.tiles, v.buildings, v.settings], [s.tiles, s.buildings, s.settings], 'the table is open to all');
   assert.deepEqual([S.score(v, 1).total, S.score(s, 1).total], [0, 1], 'a Hidden Cache stays hidden');
   v.players[0].hand.ore = 9; v.tiles[0].token = 1;
@@ -1231,10 +1234,10 @@ function attempt(s, id, random) {
 /* The view v of a player must hide everything that is hidden from them. */
 function checkSecrets(s, v, id, random) {
   assert.ok(v.deck.length === s.deck.length && v.deck.every(c => c === null), 'the deck is face down');
-  assert.ok(v.rng.seed === 0 && v.boardSeed === 0, 'no seed to look ahead with');
+  assert.ok(v.rng.seed === 0, 'no seed to look ahead with');
   assert.ok(v.log.every(l => !('alt' in l)), 'nobody reads what was written for others');
   if (s.phase === 'over') return;
-  const text = t => JSON.stringify({ ...t, log: null }), open = v.players.map(({ played, cards, ...p }) => (p.id === id ? p : { ...p, cards }));
+  const text = t => JSON.stringify({ ...t, log: null, limits: null }), open = v.players.map(({ played, cards, ...p }) => (p.id === id ? p : { ...p, cards }));
   assert.ok(!/"(scout|builder|surge|guard|marketday|cache)"/.test(text({ ...v, players: open })), 'a hidden card shows');
   assert.ok(v.players.every(p => p.id === id || (RES.every(r => p.hand[r] === 0) && p.cards.every(c => c.type === 'hidden' && !c.turn))), 'a hand shows');
   // Deal everything hidden anew: this player must not see any difference at all.
@@ -1268,7 +1271,7 @@ test('online games with any seats, where people leave and come back at any momen
     let last = 0;
     const g = playGame(game, {
       // In every other game the people play blindly, so a computer may have to sort out a mess.
-      seats, chaos: i % 2 === 1, levels: ['easy', 'normal', 'hard'][i % 3], seed: 300 + i, board: 'random',
+      seats, chaos: i % 2 === 1, levels: ['easy', 'normal', 'hard'][i % 3], seed: 300 + i, settings: WILD,
       onMove(s, action, events) {
         checkState(s);
         const views = s.players.map(p => S.viewFor(s, p.id)), fresh = s.log.filter(l => l.id > last), one = pickFrom(s.players, random).id;
@@ -1309,7 +1312,7 @@ test('every mix of people and bots plays whole games, and only those at the tabl
     const all = seats.map((s, id) => id), landed = [], turns = [], label = seats.map(s => s.name).join(', ');
     const inside = (ids, what) => assert.ok(ids.every(id => all.includes(+id)), `${what} for somebody who is not at the table: ${ids} (${label})`);
     const { state: s, winner } = playGame(game, {
-      seats, levels: null, seed: 700 + i, board: 'random',
+      seats, levels: null, seed: 700 + i, settings: WILD,
       onMove(s, a, events) {
         checkState(s);
         assert.deepEqual(s.players.map(({ id, name, human, level }) => ({ id, name, human, level })), seats.map((seat, id) => ({ id, ...seat })));
@@ -1383,7 +1386,7 @@ test('whatever another browser sends, it is a proper move or it changes nothing'
       }
     }
   };
-  for (let seed = 1; seed <= 4; seed++) playGame(game, { seed, chaos: seed % 2 === 0, seats: table('Ana', 'Ben', 'Mako*').slice(0, 2 + seed % 2), board: 'random', onMove: attack });
+  for (let seed = 1; seed <= 4; seed++) playGame(game, { seed, chaos: seed % 2 === 0, seats: table('Ana', 'Ben', 'Mako*').slice(0, 2 + seed % 2), settings: WILD, onMove: attack });
   const s = scene();
   for (const junk of [undefined, null, 0, 7, true, '', 'roll', [], ['roll'], {}, [{ type: 'endTurn', player: 0 }], { type: 'endTurn' }, { type: 'endTurn', player: '0' }, { type: ['endTurn'], player: 0 }]) {
     assert.equal(R.perform(s, junk).ok, false, JSON.stringify(junk));
@@ -1404,7 +1407,7 @@ test('a game saved by version 1, with fiber in it, goes on with sheep', () => {
   assert.match(JSON.stringify(old), /fiber/);
   assert.match(JSON.stringify(old.log), /flax meadow/);
   assert.doesNotMatch(JSON.stringify(s), /fiber|flax/i);
-  assert.equal(s.version, 2);
+  assert.equal(s.version, IT.Migrate.VERSION);
   assert.deepEqual(s.tiles, old.tiles.map(t => ({ ...t, terrain: sheep(t.terrain) })));
   assert.deepEqual(s.players.map(p => p.hand.sheep), old.players.map(p => p.hand.fiber));
   assert.equal(s.supply.sheep, old.supply.fiber);
@@ -1420,6 +1423,43 @@ test('a game saved by version 1, with fiber in it, goes on with sheep', () => {
     assert.ok(result.ok && moves < 5000, result.error || 'it has to end some day');
   }
   assert.ok(S.score(s, s.winner).total >= 10);
+});
+
+test('a game saved by version 2 goes on with the rules it had', () => {
+  const old = saved('version-2.json'), s = IT.Migrate.game(saved('version-2.json'));
+  assert.deepEqual([s.version, s.ports, s.wrecks, s.limits], [IT.Migrate.VERSION, [], [], { goal: 10, supply: 19, pieces: { road: 15, outpost: 5, haven: 4 }, deck: Object.fromEntries(Object.entries(IT.CARDS).map(([id, c]) => [id, c.count])) }]);
+  assert.deepEqual([s.settings.board, s.settings.apart, s.settings.fair], ['shuffled', false, false], 'a random island');
+  for (const key of ['tiles', 'roads', 'buildings', 'deck', 'rng', 'raider', 'players', 'log', 'supply', 'turn', 'phase']) assert.deepEqual(s[key], old[key], key);
+  IT.AI.random = seeded(IT, 4);
+  for (let moves = 0; s.phase !== 'over'; moves++) {
+    const result = R.perform(s, IT.AI.next(s, S.waitingOn(s)[0]));
+    assert.ok(result.ok && moves < 5000, result.error || 'it has to end some day');
+  }
+  assert.ok(S.score(s, s.winner).total >= 10);
+});
+
+test('islands of every size are in one piece, and the same for everybody', () => {
+  const shore = [19, 37, 61, 91].map(n => B.topoFor(n).coast.length);
+  assert.deepEqual(shore, [30, 42, 54, 66]);
+  for (let tiles = IT.TILES.least; tiles <= IT.TILES.most; tiles++) {
+    const t = B.topoFor(tiles), seen = new Set([0]);
+    for (const h of seen) t.hexes[h].neighbors.forEach(n => seen.add(n));
+    assert.equal(seen.size, tiles);
+    assert.equal(t.vertices.length - t.edges.length + t.hexes.length, 1, 'no lake in the middle');
+    assert.deepEqual(t.coast.slice().sort((a, b) => a - b), t.edges.filter(e => e.hexes.length === 1).map(e => e.id));
+    t.coast.forEach((id, i) => {
+      const [e, next] = [t.edges[id], t.edges[t.coast[(i + 1) % t.coast.length]]];
+      assert.ok([e.a, e.b].some(v => v === next.a || v === next.b), 'the shore is one walk around');
+    });
+  }
+});
+
+test('the largest games work with every number of players', () => {
+  const game = load();
+  for (const [players, map] of [[5, 'large'], [6, 'huge'], [7, 'massive'], [7, 'large'], [2, 'massive']]) {
+    const g = playGame(game, { players, seed: players, settings: { map, goal: 10 }, onMove: checkState });
+    assert.notEqual(g.winner, null, `${players} on ${map}`);
+  }
 });
 
 test('what everyone has read in an old online game is brought up to date as well', () => {
@@ -1439,8 +1479,8 @@ test('whoever had chosen a difficulty in version 1 still has it, in a game and i
   old.players[0].human = true;
   assert.deepEqual(IT.Migrate.game(old).players.map(p => p.level), ['normal', 'hard', 'hard', 'hard']);
 
-  const { difficulty, levels, ...others } = { ...IT.DEFAULT_SETTINGS, ...old.settings }, now = { ...others, levels: ['hard', 'easy', 'normal'] };
-  assert.deepEqual(IT.Migrate.settings({ ...others, difficulty }), { ...others, levels: ['hard', 'hard', 'hard'] });
+  const { difficulty, levels, ...others } = { ...IT.DEFAULT_SETTINGS, ...old.settings, board: 'shuffled' }, now = { ...others, levels: ['hard', 'easy', 'normal'] };
+  assert.deepEqual(IT.Migrate.settings({ ...others, board: 'balanced', difficulty }), { ...others, levels: Array(6).fill('hard') });
   assert.equal(IT.Migrate.settings(now), now, 'the settings of today stay as they are');
 });
 
@@ -1448,8 +1488,8 @@ test('a room that a tab has kept since version 1 has the same people, bots and l
   const { lobby, started, guest } = OLD_ROOM(), waiting = IT.Migrate.room(lobby), playing = IT.Migrate.room(started);
   assert.deepEqual([lobby.settings, lobby.version], [{ players: 3, difficulty: 'hard', board: 'charted' }, undefined]);
   for (const room of [waiting, playing]) {
-    assert.deepEqual([room.version, room.role, room.code], [2, 'host', lobby.code]);
-    assert.deepEqual([room.settings, room.levels], [{ players: 3, board: 'charted', fill: true }, ['hard', 'hard', 'hard']], 'the computer took every free seat');
+    assert.deepEqual([room.version, room.role, room.code], [IT.Migrate.VERSION, 'host', lobby.code]);
+    assert.deepEqual([room.settings, room.levels], [{ players: 3, board: 'charted', fill: true }, Array(6).fill('hard')], 'the computer took every free seat');
   }
   assert.deepEqual([waiting.state, waiting.seats], [null, lobby.seats]);
   assert.deepEqual(playing.seats.map(s => [s.kind, s.name, s.token, s.place]), [['human', 'Ayla', undefined, undefined], ['human', 'Ben', 'the-token-of-ben', undefined], ['computer', 'Mako', undefined, 0]]);

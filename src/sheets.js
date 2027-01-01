@@ -14,7 +14,7 @@
 (function (IT) {
   'use strict';
 
-  const S = IT.State, { topo } = IT.Board, { svg } = IT.Icons, { card } = IT.CardArt, RES = IT.RESOURCES;
+  const S = IT.State, { topoOf } = IT.Board, { svg } = IT.Icons, { card } = IT.CardArt, RES = IT.RESOURCES;
   const { head, body, button, off, escape, dismiss, draft, LEVELS } = IT.Dialogs.parts;
   const { why, prompt, myMove, nameOf, seatOf, online, absence, plural, low, menuItems, rounds, piles, awards, atRisk, BUILDS } = IT.UI.parts;
   const list = new Intl.ListFormat('en-GB');      // a, b and c
@@ -81,7 +81,7 @@
   function hand() {
     const s = game(), rate = S.marketRate(s, seat()), n = S.handSize(me()), guarded = S.isGuarded(s, seat());
     const mine = Object.keys(s.buildings).filter(v => s.buildings[v].player === seat());
-    const beside = new Set(mine.flatMap(v => topo.vertices[v].hexes));      // the tiles that pay me
+    const beside = new Set(mine.flatMap(v => topoOf(s).vertices[v].hexes));      // the tiles that pay me
     const row = r => {
       const tiles = [...beside].filter(h => s.tiles[h].terrain === r), pay = tiles.filter(h => h !== s.raider || guarded);
       const numbers = list.format([...new Set(pay.map(h => s.tiles[h].token))].sort((a, b) => a - b).map(String));
@@ -110,7 +110,7 @@
     const figure = (icon, n, text, held) => `<li${held ? ' class="holds-award"' : ''}><b>${svg(icon)}${n}</b><span>${text}</span></li>`;
     const level = p => (LEVELS.find(([value]) => value === p.level) || [])[1];
     const kind = p => (p.id === seat() ? 'You' : p.human || (online() && seatOf(p.id).kind === 'human') ? 'Human' : level(p) ? level(p) + ' bot' : 'Bot');
-    return sheet('players', 'Players', `<p class="sheet-note">First to ${IT.WIN_POINTS} points wins.</p>`, `<ul class="crew">${s.players.map(p => {
+    return sheet('players', 'Players', `<p class="sheet-note">First to ${s.limits.goal} points wins.</p>`, `<ul class="crew">${s.players.map(p => {
       const you = p.id === seat(), score = S.score(s, p.id), open = you || over;
       const from = [score.outposts && plural(score.outposts, 'outpost'), score.havens && plural(score.havens / 2, 'haven'), score.road && 'the longest road',
         score.network && 'the largest trading network', open && score.cache && plural(score.cache, 'hidden cache')].filter(Boolean);

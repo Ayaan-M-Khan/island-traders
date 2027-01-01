@@ -641,8 +641,8 @@
     return { base: color, hi: shade(color, .38), lo: shade(color, -.34), plank: shade(color, .14), wall: shade(color, .3), line: '#1b2c30', soft: shade(color, -.5) };
   }
 
-  function road(edge, color) {
-    const a = IT.Board.topo.vertices[edge.a], b = IT.Board.topo.vertices[edge.b], c = tones(color);
+  function road(edge, color, topo = IT.Board.topo) {
+    const a = topo.vertices[edge.a], b = topo.vertices[edge.b], c = tones(color);
     let turn = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
     if (turn > 90) turn -= 180;
     if (turn <= -90) turn += 180;

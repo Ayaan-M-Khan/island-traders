@@ -19,7 +19,7 @@
 (function (IT) {
   'use strict';
 
-  const S = IT.State, { topo, pips } = IT.Board, RES = IT.RESOURCES;
+  const S = IT.State, { topoOf, pips } = IT.Board, RES = IT.RESOURCES;
   const NOTHING = Object.freeze(S.emptyHand());
   const NEVER = 9999; // rolls, so it means "not in this game"
 
@@ -95,7 +95,7 @@
   /* Add the cards per roll that a building on corner v brings. A raided tile counts
    * half, because the raider never stays for long. */
   function addYield(state, v, times, income) {
-    for (const h of topo.vertices[v].hexes) {
+    for (const h of topoOf(state).vertices[v].hexes) {
       const { terrain, token } = state.tiles[h];
       if (token) income[terrain] += times * pips(token) / 36 * (h === state.raider ? 0.5 : 1);
     }
@@ -132,19 +132,19 @@
 
   /* ---- Reading the board ---------------------------------------------------------------- */
 
-  const otherEnd = (e, v) => (topo.edges[e].a === v ? topo.edges[e].b : topo.edges[e].a);
+  const otherEnd = (edge, v) => (edge.a === v ? edge.b : edge.a);
 
   /* Roads a player still needs to reach each corner, and the first path on the way. */
   function reach(state, id, limit) {
     const roads = {}, first = {};
-    let front = topo.vertices.map(v => v.id).filter(v => S.connects(state, id, v));
+    let front = topoOf(state).vertices.map(v => v.id).filter(v => S.connects(state, id, v));
     for (const v of front) roads[v] = 0;
     for (let d = 1; d <= limit; d++) {
       const next = [];
       for (const v of front) {
         if (d > 1 && state.buildings[v]) continue; // a rival's building blocks the way
-        for (const e of topo.vertices[v].edges) {
-          const w = otherEnd(e, v);
+        for (const e of topoOf(state).vertices[v].edges) {
+          const w = otherEnd(topoOf(state).edges[e], v);
           if (state.roads[e] !== undefined || roads[w] !== undefined) continue;
           roads[w] = d;
           first[w] = d > 1 ? first[v] : e;
@@ -192,7 +192,7 @@
   function outlook(view, rival) {
     const { state } = view;
     if (!view.outlook[rival]) {
-      view.outlook[rival] = Math.max(1, IT.WIN_POINTS - S.score(state, rival).visible) / Math.max(0.05, strength(incomeOf(state, rival)));
+      view.outlook[rival] = Math.max(1, state.limits.goal - S.score(state, rival).visible) / Math.max(0.05, strength(incomeOf(state, rival)));
     }
     return view.outlook[rival];
   }
@@ -216,7 +216,7 @@
       level: helping ? LEVELS.hard : LEVELS[me.level] || LEVELS.normal,
       income: incomeOf(state, id),
       rate: S.marketRate({ ...state, marketDay: false }, id),
-      need: Math.max(1, IT.WIN_POINTS - S.score(state, id).total),
+      need: Math.max(1, state.limits.goal - S.score(state, id).total),
       soon: (id - state.current + players) % players, // rolls before it is my turn to buy
       outlook: [], tastes: [] // guesses about rivals, filled in when needed
     };
@@ -286,8 +286,7 @@
   /* ---- Opening placement ---------------------------------------------------------------- */
 
   /* Intersections exactly two paths away: the nearest places for a next outpost. */
-  const NEXT_DOOR = topo.vertices.map(v =>
-    [...new Set(v.adj.flatMap(a => topo.vertices[a].adj))].filter(w => w !== v.id));
+  const nextDoor = ({ vertices }, v) => [...new Set(vertices[v].adj.flatMap(a => vertices[a].adj))].filter(w => w !== v);
 
   /* How strong would this income be with one more outpost on v? */
   const strengthWith = (view, v, income) => strength(addYield(view.state, v, 1, { ...income }));
@@ -299,7 +298,7 @@
     const spots = S.outpostSpots(state, id), open = new Set(spots);
     const vertex = best(spots, v => {
       const grown = addYield(state, v, 1, { ...income });
-      const room = Math.max(0, ...NEXT_DOOR[v].filter(w => open.has(w)).map(w => strengthWith(view, w, grown)));
+      const room = Math.max(0, ...nextDoor(topoOf(state), v).filter(w => open.has(w)).map(w => strengthWith(view, w, grown)));
       return (strength(grown) + 0.25 * room) * blur(view);
     });
     return { type: 'setupOutpost', player: id, vertex };
@@ -309,11 +308,11 @@
   function openRoad(view) {
     const { state, id, income } = view, from = state.setup.vertex;
     const value = v => (S.spacingOk(state, v) ? strengthWith(view, v, income) : 0);
-    const edge = best(topo.vertices[from].edges.filter(e => state.roads[e] === undefined), e => {
+    const edge = best(topoOf(state).vertices[from].edges.filter(e => state.roads[e] === undefined), e => {
       let top = 0;
-      for (const v of topo.vertices[otherEnd(e, from)].adj) {
+      for (const v of topoOf(state).vertices[otherEnd(topoOf(state).edges[e], from)].adj) {
         if (v === from || state.buildings[v]) continue;
-        top = Math.max(top, value(v), ...topo.vertices[v].adj.map(w => 0.9 * value(w)));
+        top = Math.max(top, value(v), ...topoOf(state).vertices[v].adj.map(w => 0.9 * value(w)));
       }
       return top;
     });
@@ -325,7 +324,7 @@
   /* Hurt rivals, leaders most of all, never yourself, and preferably rob someone. */
   function sendRaider(view) {
     const { state, id, level } = view;
-    const hex = best(topo.hexes.filter(h => h.id !== state.raider), h => {
+    const hex = best(topoOf(state).hexes.filter(h => h.id !== state.raider), h => {
       let harm = S.victims(state, h.id, id).length ? 2 : 0;
       for (const v of h.vertices) {
         const b = state.buildings[v];
@@ -428,7 +427,7 @@
   function raided(view) {
     const { state, id } = view;
     return state.tiles[state.raider].token !== null &&
-      topo.hexes[state.raider].vertices.some(v => state.buildings[v] && state.buildings[v].player === id);
+      topoOf(state).hexes[state.raider].vertices.some(v => state.buildings[v] && state.buildings[v].player === id);
   }
 
   /* Before the dice: only a raider on my land, or a hand at risk, is worth a card. */
@@ -597,7 +596,7 @@
     switch (state.phase) {
       case 'setup':
         if (state.setup.need === 'outpost') return a('setupOutpost', { vertex: S.outpostSpots(state, id)[0] });
-        return a('setupRoad', { edge: topo.vertices[state.setup.vertex].edges.find(e => state.roads[e] === undefined) });
+        return a('setupRoad', { edge: topoOf(state).vertices[state.setup.vertex].edges.find(e => state.roads[e] === undefined) });
       case 'roll': return a('roll');
       case 'discard': {
         const cards = S.emptyHand();
