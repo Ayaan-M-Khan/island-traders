@@ -378,13 +378,13 @@
 
     function enter() {
       if (peer && !peer.destroyed) peer.reconnect(); else introduce();
-      listen(6);
+      listen(Date.now() + times.dial / 2);
     }
     /* A meeting point that still remembers us from a moment ago says nothing. Silence is a yes. */
-    function listen(rounds) {
+    function listen(until) {
       timer = setTimeout(() => {
         if (peer.socket._wsOpen()) timer = setTimeout(here, times.prove);
-        else if (rounds > 1) listen(rounds - 1);
+        else if (Date.now() < until) listen(until);
         else { if (!lines.size) freshStart(peer); peer.disconnect(); }
       }, times.dial / 12);
     }
