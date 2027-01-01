@@ -974,10 +974,16 @@ html:has(dialog[open]) { overflow: hidden; }
 .switch input:disabled::before { box-shadow: none; }
 .switch input:disabled::after { color: var(--ink); }
 
+/* A slider, such as the volume. The track fills up to the thumb in browsers that know accent-color. */
+.slide input { width: 236px; height: 44px; margin: 0; accent-color: var(--jungle); cursor: pointer; }
+.slide input:disabled { cursor: not-allowed; }
+
 @container dialog (max-width: 560px) {
   .field { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; }
   .field > .seg { grid-column: 1; grid-row: auto; margin-top: 6px; }
   .field.switch { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .field.slide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 16px; }
+  .slide input { width: 100%; }
   .seg span { padding-inline: 4px; }
 }
 /* Fits all of it on a laptop without scrolling. */

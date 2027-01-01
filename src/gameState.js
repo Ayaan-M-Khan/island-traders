@@ -19,7 +19,7 @@
     const people = seats || IT.SEATS.slice(0, settings.players).map(({ name }, id) => ({ name, human: id === 0 }));
     const order = people.map((p, id) => id);
     return {
-      version: 1,
+      version: 2,         // migrate.js opens games of earlier versions
       online: Boolean(seats),
       settings: { ...settings, players: people.length },
       boardSeed,

@@ -25,7 +25,7 @@
   'use strict';
 
   const S = IT.State;
-  const VERSION = 1;                    // both sides must speak the same version
+  const VERSION = 2;                    // both sides must speak the same version
   /* All in milliseconds. The tests shorten them. */
   const times = {
     away: 20000,        // after this long without a player, the computer takes over
@@ -534,7 +534,7 @@
         role: 'host', line: 'opening', code, id, seat: 0, error: '', started: !!state, settings,
         seats: seats.map((s, i) => ({ ...s, connected: i === 0 || s.kind === 'computer' }))
       };
-      if (state) game.enter(state, 0);
+      if (state) game.enter(IT.Migrate.game(state), 0);
     } catch (e) {                       // what was kept is damaged
       room = null;
       keep(null);

@@ -31,8 +31,10 @@
 
   const ALLOWED = {
     players: [2, 3, 4], difficulty: ['easy', 'normal', 'hard'], board: ['balanced', 'random', 'charted'],
-    opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false], keys: [true, false]
+    opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
+    volume: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], confirm: [true, false], keys: [true, false]
   };
+  const OWN = ['sound', 'volume', 'confirm', 'keys'];      // these concern only the screen in front of you
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
     const clean = { ...IT.DEFAULT_SETTINGS };
@@ -44,7 +46,7 @@
    * browser. So also make sure that no number in it could keep the page busy for ever. */
   function looksSound(s) {
     const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most, full = (list, test) => Array.isArray(list) && list.every(x => !!x && test(x));
-    return !!s && s.version === 1 && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && s.tiles.length === topo.hexes.length &&
+    return !!s && s.version === IT.Migrate.VERSION && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && s.tiles.length === topo.hexes.length &&
       full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], IT.SUPPLY_PER_RESOURCE)) && few(p.handCount || 0, 95)) &&
       s.players.length >= 2 && s.players.length <= IT.SEATS.length && !!s.players[s.current] &&
       s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= IT.PIECES.road);
@@ -95,7 +97,7 @@
 
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
-      if (visiting()) return ['sound', 'keys'].includes(key);
+      if (visiting()) return OWN.includes(key);
       return !hosting() || !['players', 'board', 'opening'].includes(key);
     },
     /* Players, board and opening wait for the next game. The rest applies at once. */
@@ -103,12 +105,13 @@
       if (!game.canSet(key)) return;
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
-      if (['difficulty', 'pace', 'offers', 'sound', 'keys'].includes(key) && !visiting()) {
+      if (['difficulty', 'pace', 'offers', ...OWN].includes(key) && !visiting()) {
         game.state.settings[key] = game.settings[key];
         save();
         IT.Room.share([], null);
       }
       if (key === 'sound') IT.Audio.setEnabled(game.settings.sound);
+      if (key === 'volume') IT.Audio.setVolume(game.settings.volume);
       IT.UI.update([]);
       schedule();
     },
@@ -227,6 +230,7 @@
   function start() {
     const firstVisit = !load(SAVE_KEY) && !load(SETTINGS_KEY);
     IT.Audio.setEnabled(game.settings.sound);
+    IT.Audio.setVolume(game.settings.volume);
     IT.Room.init(game);
     IT.UI.init(game);
     openSaved();
@@ -243,7 +247,7 @@
   }
 
   function openSaved() {
-    const saved = load(SAVE_KEY);
+    const saved = IT.Migrate.game(load(SAVE_KEY));
     if (looksPlayable(saved)) {
       try {
         return show(saved, 0);

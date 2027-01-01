@@ -241,7 +241,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
     // Without cards the buttons are greyed out, say what is missing, and lead nowhere.
     await g.stage(scene());
-    assert.equal(await g.why('outpost'), 'You need 1 more timber, 1 more grain, 1 more clay and 1 more fiber.');
+    assert.equal(await g.why('outpost'), 'You need 1 more timber, 1 more grain, 1 more clay and 1 more sheep.');
     await g.hover('road');
     assert.equal(await g.text('#float-tip b'), 'You need 1 more timber and 1 more clay.');
     await g.poke('road');
@@ -249,7 +249,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.deepEqual(await g.offered(), []);
 
     // My road runs from 18 over 9 to Mako's outpost on 2, where it has to stop.
-    await g.stage(s => { s.roads[path(9, 2)] = 0; deal(s, [{ timber: 2, clay: 2, grain: 1, fiber: 1 }]); });
+    await g.stage(s => { s.roads[path(9, 2)] = 0; deal(s, [{ timber: 2, clay: 2, grain: 1, sheep: 1 }]); });
     assert.equal(await g.why('outpost'), 'None of your roads reach an open corner. Extend a road first.');
     await g.press('road');
     assert.equal(await g.text('[data-do=road] .build-name'), 'Cancel');
@@ -260,7 +260,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     await g.place('edge', path(9, 8));
     let s = await g.state();
     assert.equal(s.roads[path(9, 8)], 0);
-    assert.deepEqual([hand(s, 0), s.supply.timber, s.supply.clay], [{ timber: 1, grain: 1, clay: 1, fiber: 1 }, 18, 18]);
+    assert.deepEqual([hand(s, 0), s.supply.timber, s.supply.clay], [{ timber: 1, grain: 1, clay: 1, sheep: 1 }, 18, 18]);
     assert.equal(await g.text('[data-do=road] .bay'), '11 left');
     assert.deepEqual(await g.offered(), [], 'one road for one press');
 
@@ -285,11 +285,11 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.equal(await g.text('.vp'), '3 / 10 points');
     assert.deepEqual([await g.text('[data-do=haven] .bay'), await g.text('[data-do=outpost] .bay')], ['3 left', '4 left']);
 
-    // A 4 pays the haven 2 grain and the outpost 1 fiber.
+    // A 4 pays the haven 2 grain and the outpost 1 sheep.
     await g.stage(s => { s.phase = 'roll'; });
     await g.rig(1, 3);
     await g.press('roll');
-    assert.deepEqual(hand(await g.state(), 0), { grain: 2, fiber: 1 });
+    assert.deepEqual(hand(await g.state(), 0), { grain: 2, sheep: 1 });
 
     // The other outpost, from the keyboard. Then nothing is left to upgrade.
     await g.stage(s => deal(s, [{ ore: 6, grain: 4 }]));
@@ -302,21 +302,21 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
 
   flow('6. cards change hands at the market and with rivals, whoever asks', {}, async g => {
     // The market: four of a kind for one, or three for those with three trade links.
-    await g.stage(scene([{ timber: 4, fiber: 3 }]));
+    await g.stage(scene([{ timber: 4, sheep: 3 }]));
     await g.press('trade');
     await g.pick('give', 'timber');
     await g.pick('take', 'ore');
     assert.equal(await g.text('[data-do=market]'), 'Trade 4 timber for 1 ore');
     await g.press('market');
     let s = await g.state();
-    assert.deepEqual([hand(s, 0), s.supply.timber, s.supply.ore, s.players[0].links], [{ ore: 1, fiber: 3 }, 19, 18, 1]);
+    assert.deepEqual([hand(s, 0), s.supply.timber, s.supply.ore, s.players[0].links], [{ ore: 1, sheep: 3 }, 19, 18, 1]);
     assert.equal(await g.text('.deal-note'), 'You took 1 ore and earned a trade link.');
-    assert.ok(await g.why('market'), 'three fiber are not enough');
+    assert.ok(await g.why('market'), 'three sheep are not enough');
     await g.press('close');
     await g.stage(s => { s.players[0].links = 3; });
     assert.equal(await g.text('[data-do=trade] .cost'), 'Market rate 3 for 1');
     await g.press('trade');
-    await g.pick('give', 'fiber');
+    await g.pick('give', 'sheep');
     await g.pick('take', 'clay');
     await g.press('market');
     assert.deepEqual(hand(await g.state(), 0), { clay: 1, ore: 1 });
@@ -349,24 +349,24 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     s = await g.state();
     assert.deepEqual([hand(s, 0), s.proposal], [{ timber: 1, ore: 1 }, null]);
 
-    // An offer from Mako: two grain for a fiber.
+    // An offer from Mako: two grain for a sheep.
     for (const answer of ['accept', 'decline']) {
-      await g.stage(scene([{ ore: 1, fiber: 1 }, { grain: 2 }], { players: 2, current: 1 }));
-      await g.rival({ type: 'proposeTrade', player: 1, give: { grain: 2 }, get: { fiber: 1 }, to: [0] });
+      await g.stage(scene([{ ore: 1, sheep: 1 }, { grain: 2 }], { players: 2, current: 1 }));
+      await g.rival({ type: 'proposeTrade', player: 1, give: { grain: 2 }, get: { sheep: 1 }, to: [0] });
       assert.equal(await g.title(), 'Mako offers you a trade');
       assert.deepEqual(await g.texts('.hands td.changed'), ['2 (+2)', '0 (−1)']);
       await g.press(answer);
       await g.until(myTurn);
       s = await g.state();
       assert.deepEqual([hand(s, 0), s.players[0].links, s.players[1].links],
-        answer === 'accept' ? [{ grain: 2, ore: 1 }, 1, 1] : [{ ore: 1, fiber: 1 }, 0, 0]);
+        answer === 'accept' ? [{ grain: 2, ore: 1 }, 1, 1] : [{ ore: 1, sheep: 1 }, 0, 0]);
     }
   });
 
   flow('7. each of the six cards waits a turn and then does what it says, one per turn', {}, async g => {
     /* Buy a card of this kind. It has to wait, so nothing happens until a round has gone by. */
     async function buy(card, ...hands) {
-      const s = scene([{ grain: 1, ore: 1, fiber: 1 }, ...hands]);
+      const s = scene([{ grain: 1, ore: 1, sheep: 1 }, ...hands]);
       s.deck.push(...s.deck.splice(s.deck.indexOf(card), 1));
       await g.stage(s);
       await g.press('card');
@@ -415,7 +415,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     await g.stage(s => { deal(s, []); s.phase = 'roll'; });
     await g.rig(1, 3);
     await g.press('roll');
-    assert.deepEqual(hand(await g.state(), 0), { grain: 1, fiber: 1 });
+    assert.deepEqual(hand(await g.state(), 0), { grain: 1, sheep: 1 });
 
     // Market Day: two for one, but not on my next turn any more.
     await buy('marketday');
@@ -449,7 +449,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
   });
 
   flow('8. a seven halves large hands, and the raider moves, blocks and robs', {}, async g => {
-    await g.stage(scene([{ timber: 4, grain: 3, ore: 2 }, { clay: 8 }, { fiber: 2 }, { fiber: 7 }], { phase: 'roll' }));
+    await g.stage(scene([{ timber: 4, grain: 3, ore: 2 }, { clay: 8 }, { sheep: 2 }, { sheep: 7 }], { phase: 'roll' }));
     await g.rig(3, 4);
     await g.press('roll');
     // Nine cards cost me four. There is no way round it.
@@ -470,7 +470,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.deepEqual(await g.texts('.victims b'), ['Mako', 'Tansy']);
     await g.press('rob:2');
     s = await g.state();
-    assert.deepEqual([s.raider, s.phase, hand(s, 0).fiber, sizes(s)], [13, 'main', 1, [6, 4, 1, 7]]);
+    assert.deepEqual([s.raider, s.phase, hand(s, 0).sheep, sizes(s)], [13, 'main', 1, [6, 4, 1, 7]]);
     const tip = await g.page.evaluate(() => all('.map-tips > *')[13].dataset.tip);
     assert.equal(tip, 'The raider is here: this tile pays nothing');
 
@@ -515,7 +515,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
       };
     });
     for (const [difficulty, stop, go] of [['easy', 'pause', 'pause'], ['normal', 'rules', 'close'], ['hard']]) {
-      const s = scene([{}, { timber: 2, clay: 2, grain: 2 }, { ore: 3, grain: 2, fiber: 1 }, { timber: 5, ore: 1 }]);
+      const s = scene([{}, { timber: 2, clay: 2, grain: 2 }, { ore: 3, grain: 2, sheep: 1 }, { timber: 5, ore: 1 }]);
       s.settings.difficulty = difficulty;
       await g.stage(s);
       await g.press('end');

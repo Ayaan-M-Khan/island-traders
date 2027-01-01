@@ -2,31 +2,31 @@
 (function (IT) {
   'use strict';
 
-  IT.RESOURCES = ['timber', 'grain', 'clay', 'ore', 'fiber'];
+  IT.RESOURCES = ['timber', 'grain', 'clay', 'ore', 'sheep'];
 
   IT.RES_INFO = {
     timber: { name: 'Timber', color: '#6eaa68', from: 'Palm groves' },
     grain: { name: 'Grain', color: '#e5b85f', from: 'Golden terraces' },
     clay: { name: 'Clay', color: '#c8703f', from: 'Red pits' },
     ore: { name: 'Ore', color: '#8c8b94', from: 'Grey peaks' },
-    fiber: { name: 'Fiber', color: '#a587b3', from: 'Flax meadows' }
+    sheep: { name: 'Sheep', color: '#a587b3', from: 'Green pastures' }
   };
 
   IT.TERRAIN_NAMES = {
     timber: 'Palm grove', grain: 'Golden terrace', clay: 'Red pit',
-    ore: 'Grey peak', fiber: 'Flax meadow', barrens: 'The Barrens'
+    ore: 'Grey peak', sheep: 'Green pasture', barrens: 'The Barrens'
   };
 
   /* How many tiles of each terrain make up the 19-tile island. */
-  IT.TERRAIN_COUNTS = { timber: 4, grain: 4, fiber: 4, clay: 3, ore: 3, barrens: 1 };
+  IT.TERRAIN_COUNTS = { timber: 4, grain: 4, sheep: 4, clay: 3, ore: 3, barrens: 1 };
   /* One production number for each tile except the Barrens. 7 is the raider's number. */
   IT.TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 
   IT.COSTS = {
     road: { timber: 1, clay: 1 },
-    outpost: { timber: 1, clay: 1, grain: 1, fiber: 1 },
+    outpost: { timber: 1, clay: 1, grain: 1, sheep: 1 },
     haven: { ore: 3, grain: 2 },
-    card: { ore: 1, grain: 1, fiber: 1 }
+    card: { ore: 1, grain: 1, sheep: 1 }
   };
 
   IT.PIECES = { road: 15, outpost: 5, haven: 4 };
@@ -91,6 +91,8 @@
     pace: 'normal',        // relaxed | normal | fast
     offers: true,          // may rivals interrupt with trade offers?
     sound: true,
+    volume: 7,             // 1 to 10. Silence is sound: false
+    confirm: true,         // on a touch screen, show the piece first and place it with a second tap
     keys: true             // single-key shortcuts such as R to roll
   };
 })(globalThis.IT = globalThis.IT || {});

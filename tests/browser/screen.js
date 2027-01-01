@@ -18,7 +18,7 @@ const browser = launch();
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const TABLET = { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true };
-const PLENTY = { timber: 3, grain: 3, clay: 3, ore: 3, fiber: 3 };
+const PLENTY = { timber: 3, grain: 3, clay: 3, ore: 3, sheep: 3 };
 const myTurn = s => s.current === 0 && s.phase === 'roll';
 
 /* One subject is one test, in a window of its own. The console has to stay empty. */
@@ -212,11 +212,11 @@ describe('The game screen', { concurrency: 4 }, () => {
   });
 
   check('a screen reader hears whose turn it is, every move once, and what you got', {}, async g => {
-    await g.stage(scene([{ timber: 1, grain: 1, ore: 1, fiber: 1 }, { clay: 1 }], { phase: 'roll' }));
+    await g.stage(scene([{ timber: 1, grain: 1, ore: 1, sheep: 1 }, { clay: 1 }], { phase: 'roll' }));
     assert.equal((await g.said()).pop(), 'Your turn. Roll the dice.');
     await g.rig(1, 3);
     await g.press('roll');
-    assert.deepEqual(await g.said(), ['You rolled 4. You received 1 grain and 1 fiber. Mako received 1 grain.', 'Build, trade or end your turn.']);
+    assert.deepEqual(await g.said(), ['You rolled 4. You received 1 grain and 1 sheep. Mako received 1 grain.', 'Build, trade or end your turn.']);
     await g.stage(s => { s.deck.push('cache'); });
     await g.press('card');
     assert.deepEqual(await g.said(), ['You drew Hidden Cache', 'You bought a development card.']);
@@ -231,8 +231,8 @@ describe('The game screen', { concurrency: 4 }, () => {
     assert.equal(heard[heard.length - 1], 'Your turn. Roll the dice.');
     // What lies on the map, in words.
     assert.deepEqual(await g.texts('#holdings li'), [
-      'Outpost beside red pit 6, flax meadow 4 and the Barrens', 'Outpost beside golden terrace 4, flax meadow 5 and flax meadow 11',
-      'Road between red pit 6 and flax meadow 4', 'Road between golden terrace 4 and flax meadow 11'
+      'Outpost beside red pit 6, green pasture 4 and the Barrens', 'Outpost beside golden terrace 4, green pasture 5 and green pasture 11',
+      'Road between red pit 6 and green pasture 4', 'Road between golden terrace 4 and green pasture 11'
     ]);
   });
 
@@ -286,7 +286,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.stage(scene([PLENTY, {}], { phase: 'roll' }));
     await g.rig(1, 3);
     await g.press('roll');
-    assert.deepEqual(await g.texts('#log-list .new'), ['You rolled 4.', 'You received 1 grain and 1 fiber.', 'Mako received 1 grain.']);
+    assert.deepEqual(await g.texts('#log-list .new'), ['You rolled 4.', 'You received 1 grain and 1 sheep.', 'Mako received 1 grain.']);
     await g.press('log');
     assert.equal(await g.page.isVisible('#log-full'), true);
     await g.press('road');
@@ -352,7 +352,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     ['a phone', PHONE, false]
   ]) {
     check(`${name}: nothing is cut off, and the turn buttons do not move`, options, async g => {
-      const wide = { timber: 12, grain: 11, clay: 10, ore: 12, fiber: 13 }, cards = ['scout', 'surge', 'guard', 'builder', 'cache'].map(type => ({ type, turn: 1 }));
+      const wide = { timber: 12, grain: 11, clay: 10, ore: 12, sheep: 13 }, cards = ['scout', 'surge', 'guard', 'builder', 'cache'].map(type => ({ type, turn: 1 }));
       const moments = {
         'the first roll': scene([], { phase: 'roll', dice: null }),
         'a large hand': Object.assign(scene([wide, { ore: 1 }]), { turn: 99, longestRoad: { player: 1, length: 14 }, network: { player: 2, links: 17 } }),

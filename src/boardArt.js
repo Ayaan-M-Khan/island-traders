@@ -330,7 +330,7 @@
     grain: ['#f6d98c', '#e5b85f', '#cf9a40', '#8c5f1d'],
     clay: ['#e0935f', '#c8703f', '#a5522b', '#6b3118'],
     ore: ['#b1b0ba', '#8c8b94', '#6c6b78', '#45444f'],
-    fiber: ['#c5abd1', '#a587b3', '#856696', '#553d62'],
+    sheep: ['#c5abd1', '#a587b3', '#856696', '#553d62'],
     barrens: ['#efe5c2', '#d8cda4', '#bfae7c', '#7d6c3e']
   };
 
@@ -544,7 +544,7 @@
       ];
     },
     /* Flax meadow: rows of blossom rolling down to big flowers in front. */
-    fiber(rnd) {
+    sheep(rnd) {
       const flip = rnd() > .5, s = x => (flip ? -x : x), phase = rnd(0, 6);
       const rows = [-37, -26, -13, 2].map((y, i) => roll(y, 2.2, phase + i * .3, .02));
       const bed = (f, i) => stroke(line(x => f(x) + 4), '#9bb57c', 5 + i) +

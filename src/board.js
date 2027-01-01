@@ -113,8 +113,8 @@
   }
 
   /* A fixed layout, for people who want the same island every time. */
-  const CHARTED_TERRAIN = ['ore', 'fiber', 'timber', 'grain', 'clay', 'fiber', 'clay', 'grain', 'timber', 'barrens',
-    'timber', 'ore', 'timber', 'ore', 'grain', 'fiber', 'clay', 'grain', 'fiber'];
+  const CHARTED_TERRAIN = ['ore', 'sheep', 'timber', 'grain', 'clay', 'sheep', 'clay', 'grain', 'timber', 'barrens',
+    'timber', 'ore', 'timber', 'ore', 'grain', 'sheep', 'clay', 'grain', 'sheep'];
   const CHARTED_TOKENS = [10, 2, 9, 12, 6, 4, 10, 9, 11, 3, 8, 8, 3, 4, 5, 5, 6, 11];
 
   function generate(mode, seed) {

@@ -44,7 +44,7 @@
       <path d="M12.900 11.500l8.600 1.700" stroke="#5a5c68" stroke-width=".8"/>
       <path d="M6.200 14.200l1.400-.3M8.300 17l1.600.2M16 14.800l1.700 1.600" stroke="#f0c667" stroke-width="1.500" stroke-linecap="round"/>
       <path d="M18.600 2.200l.6 1.700 1.700.6-1.700.6-.6 1.700-.6-1.700-1.700-.6 1.700-.6z" fill="#fff3c9" stroke="#a98d45" stroke-width=".4"/>`,
-    fiber: `
+    sheep: `
       <path d="M7 6.200h10v11.600H7z" fill="#a47bb6"/>
       <path d="M7 8.300l10 1.500M7 10.800l10 1.500M7 13.300l10 1.500M7 15.800l8.500 1.300" stroke="#7d5691" stroke-width="1.100"/>
       <path d="M7 7.100l10 1.400" stroke="#c9a9d6" stroke-width="1.100"/>

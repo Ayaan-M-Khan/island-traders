@@ -85,7 +85,7 @@
   /* How strong an income is, in average cards per roll. These numbers were not guessed: they
    * come from comparing the openings of 2400 simulated games with who won. Plain output counts
    * most, and every extra kind of resource is worth about one more dot on a token. */
-  const WEIGHT = { timber: 1.15, grain: 0.9, clay: 1.1, ore: 1.1, fiber: 1 };
+  const WEIGHT = { timber: 1.15, grain: 0.9, clay: 1.1, ore: 1.1, sheep: 1 };
   const VARIETY = 1.2 / 36;
   const strength = income => RES.reduce((n, r) => n + WEIGHT[r] * income[r] + (income[r] > 0 ? VARIETY : 0), 0);
 

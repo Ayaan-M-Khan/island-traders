@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const SRC = path.join(__dirname, '..', 'src');
-const FILES = ['config', 'board', 'gameState', 'rules', 'trading', 'cards', 'ai'];
+const FILES = ['config', 'board', 'gameState', 'migrate', 'rules', 'trading', 'cards', 'ai'];
 
 /* A fresh, private copy of the game every time, so that a test can replace AI.random or wrap
  * a function without disturbing the others. */

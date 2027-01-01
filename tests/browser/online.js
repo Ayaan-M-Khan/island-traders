@@ -379,7 +379,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     await ben.sees('Choose who to rob');
     await ben.press('rob:2');
 
-    await cleo.until(() => said.some(text => /^Ben took 1 (ore|fiber|clay) from you$/.test(text)));
+    await cleo.until(() => said.some(text => /^Ben took 1 (ore|sheep|clay) from you$/.test(text)));
     const [, card] = (await cleo.run(() => said.join())).match(/Ben took 1 (\w+) from you/);
     await ben.hears(`You took 1 ${card} from Cleo`);
     await ben.reads(`You took 1 ${card} from Cleo.`);

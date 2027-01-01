@@ -250,8 +250,8 @@ async function move(g, s, seat, action) {
   assert.ok(ok, error);
   await g.page.evaluate(args => IT.game.receive(...args), [S.viewFor(s, seat), S.eventsFor(events, seat), { type: action.type, player: action.player }, false]);
 }
-const offer = (player, to) => ({ type: 'proposeTrade', player, give: { fiber: 1 }, get: { ore: 1 }, to });
-const HANDS = [{ fiber: 2, ore: 1 }, { ore: 2, fiber: 1 }, { ore: 1, grain: 1 }, {}];
+const offer = (player, to) => ({ type: 'proposeTrade', player, give: { sheep: 1 }, get: { ore: 1 }, to });
+const HANDS = [{ sheep: 2, ore: 1 }, { ore: 2, sheep: 1 }, { ore: 1, grain: 1 }, {}];
 const busy = g => g.page.evaluate(() => document.querySelector('dialog').getAttribute('aria-busy'));
 
 test('an offer from somebody else: one answer, and the host has to confirm it', {}, async g => {
@@ -294,10 +294,10 @@ test('my own offer, as a guest', {}, async g => {
   await sit(g, s, 1);
   await show(g, 'trade');
   assert.match(await g.text('#rivals-title + p'), /^Ayla 3 cards, Cleo 2 cards, Mako 0 cards$/);
-  await g.count('give', { fiber: 1 });
+  await g.count('give', { sheep: 1 });
   await g.count('get', { ore: 1 });
   await g.press('ask');
-  assert.deepEqual(await notes(g), [['request', { ...offer(1, [0, 2, 3]), give: { ...S.emptyHand(), fiber: 1 }, get: { ...S.emptyHand(), ore: 1 } }]]);
+  assert.deepEqual(await notes(g), [['request', { ...offer(1, [0, 2, 3]), give: { ...S.emptyHand(), sheep: 1 }, get: { ...S.emptyHand(), ore: 1 } }]]);
   await move(g, s, 1, offer(1, [0, 2, 3]));
   assert.equal(await g.text('.deal:last-child .deal-note'), 'Waiting for Ayla, Cleo and Mako.');
   for (const [player, accept] of [[3, false], [0, true]]) await move(g, s, 1, { type: 'replyTrade', player, accept });
@@ -307,7 +307,7 @@ test('my own offer, as a guest', {}, async g => {
   const close = { type: 'closeTrade', player: 1, with: 0 };
   assert.deepEqual(await notes(g), [['request', close]]);
   await move(g, s, 1, close);
-  assert.equal(await g.text('.deal:last-child .deal-note'), 'Ayla gave you 1 ore for 1 fiber. You both earned a link.');
+  assert.equal(await g.text('.deal:last-child .deal-note'), 'Ayla gave you 1 ore for 1 sheep. You both earned a link.');
 });
 
 test('a question does not wait until the rules are closed, unless you play alone', {}, async g => {
@@ -325,7 +325,7 @@ test('a question does not wait until the rules are closed, unless you play alone
 
   const alone = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 }, 1, 1);
   while (alone.phase === 'setup') R.perform(alone, IT.AI.next(alone, alone.current));
-  alone.players[0].hand.ore = alone.players[1].hand.fiber = 1;
+  alone.players[0].hand.ore = alone.players[1].hand.sheep = 1;
   await g.page.evaluate(() => { room = null; IT.game.goSolo(); });
   await g.stage(Object.assign(alone, { phase: 'main', current: 1, turn: 8 }));
   await show(g, 'rules');
@@ -468,9 +468,11 @@ test('settings that belong to the host', {}, async g => {
   await sit(g, table(HANDS), 1);
   await show(g, 'settings');
   assert.match(await g.text('.field-group'), /Ayla chooses in the waiting room/);
-  assert.ok((await open()).every(name => ['sound', 'keys'].includes(name)), 'a guest has only these');
+  assert.ok((await open()).every(name => ['confirm', 'sound', 'volume', 'keys'].includes(name)), 'a guest has only these');
   await g.press('close');
   await sit(g, table(HANDS), 0);
   await show(g, 'settings');
-  assert.deepEqual(await open(), ['difficulty', 'pace', 'offers', 'sound', 'keys']);
+  assert.deepEqual(await open(), ['difficulty', 'pace', 'offers', 'confirm', 'sound', 'keys'], 'no volume while the sound is off');
+  await g.pick('sound');
+  assert.ok((await open()).includes('volume'));
 });

@@ -7,8 +7,8 @@
 (function (IT) {
   'use strict';
 
-  const VOLUME = 0.22;
-  let enabled = true;
+  const LOUDEST = 0.45;                 // the master gain at volume 10
+  let enabled = true, volume = 7;
   let ctx = null, master = null, noise = null;
 
   function context() {
@@ -20,7 +20,7 @@
       if (activation && !activation.hasBeenActive) return null;
       ctx = new Ctor();
       master = ctx.createGain();
-      master.gain.value = VOLUME;
+      master.gain.value = gain();
       master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') {
@@ -29,6 +29,9 @@
     }
     return ctx;
   }
+
+  /* Ears hear in proportion, so equal steps of the slider are equal factors rather than equal amounts. */
+  const gain = () => LOUDEST * (volume / 10) ** 2;
 
   /* Connect source -> envelope -> speakers: a fast attack, then an exponential fade. */
   function strike(source, input, at, length, level) {
@@ -106,6 +109,8 @@
   IT.Audio = {
     setEnabled(on) { enabled = !!on; },
     isEnabled() { return enabled; },
+    /* 1 to 10 */
+    setVolume(n) { volume = n; if (master) master.gain.value = gain(); },
     play(name) {
       if (!enabled || !Object.prototype.hasOwnProperty.call(SOUNDS, name)) return;
       try {

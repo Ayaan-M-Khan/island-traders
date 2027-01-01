@@ -314,7 +314,10 @@
       choose('difficulty', 'Difficulty', 'How well computer rivals plan', LEVELS),
       choose('pace', 'Rival pace', 'How long they pause between moves', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']]),
       toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
+      toggle('confirm', 'Ask before placing', 'On a touch screen: one tap shows the piece, a second one places it'),
       toggle('sound', 'Sound', 'Dice, building and trading effects'),
+      `<div class="field slide"><label class="field-name" for="volume">Volume</label><div class="field-hint" id="h-volume">You hear it when you let go</div>
+        <input type="range" id="volume" name="volume" min="1" max="10" step="1" value="${now('volume')}" aria-describedby="h-volume"${now('sound') ? '' : ' disabled'}></div>`,
       toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice')) +
       foot('<p class="progress">Saved as you change them</p>', visiting() ? '' : button('new', state.online ? 'New Game' : 'Start New Game', 'clay'), button('close', 'Done'));
   }
@@ -494,7 +497,10 @@
     },
     settings: {
       html: settings, info: true, live: true, fits: always,
-      change: ({ name, value, type, checked }) => game.setSetting(name, type === 'checkbox' ? checked : name === 'players' ? +value : value)
+      change({ name, value, type, checked }) {
+        game.setSetting(name, type === 'checkbox' ? checked : ['players', 'volume'].includes(name) ? +value : value);
+        if (name === 'volume') IT.Audio.play('gain');
+      }
     },
     rules: { html: rules, look: 'book', info: true, fits: always },
     menu: { html: menu, look: 'full', info: true, live: true, draft: () => ({ scene: IT.Scenes.menu() }), fits: always },

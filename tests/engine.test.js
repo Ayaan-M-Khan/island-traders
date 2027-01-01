@@ -106,7 +106,7 @@ function rig(s, total) {
 
 /* One tile that pays ore on an 8, and nothing else on the whole map. */
 function oreTile(s, hex = 9) {
-  s.tiles.forEach((t, h) => { s.tiles[h] = { terrain: h === hex ? 'ore' : 'fiber', token: h === hex ? 8 : null }; });
+  s.tiles.forEach((t, h) => { s.tiles[h] = { terrain: h === hex ? 'ore' : 'sheep', token: h === hex ? 8 : null }; });
   s.raider = hex === 0 ? 1 : 0;
   return topo.hexes[hex].vertices;
 }
@@ -179,7 +179,7 @@ test('every kind of board deals the same tiles and tokens', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const tiles = B.generate(mode, seed), count = {};
       for (const t of tiles) count[t.terrain] = (count[t.terrain] || 0) + 1;
-      assert.deepEqual(count, { timber: 4, grain: 4, fiber: 4, clay: 3, ore: 3, barrens: 1 });
+      assert.deepEqual(count, { timber: 4, grain: 4, sheep: 4, clay: 3, ore: 3, barrens: 1 });
       assert.equal(tiles.length, 19);
       assert.equal(tiles.find(t => t.terrain === 'barrens').token, null);
       assert.deepEqual(tiles.filter(t => t.token).map(t => t.token).sort((a, b) => a - b),
@@ -345,7 +345,7 @@ test('the log tells in plain words what a roll did', () => {
 
 test('a 7 costs large hands half their cards, rounded down, before the raider moves', () => {
   const s = scene({ phase: 'roll' });
-  give(s, 0, { ore: 4, grain: 4 }); give(s, 1, { timber: 7 }); give(s, 2, { clay: 9 }); give(s, 3, { fiber: 13 });
+  give(s, 0, { ore: 4, grain: 4 }); give(s, 1, { timber: 7 }); give(s, 2, { clay: 9 }); give(s, 3, { sheep: 13 });
   s.players[2].guardUntil = s.turn + 1;
   rig(s, 7);
   ok(s, 'roll');
@@ -358,7 +358,7 @@ test('a 7 costs large hands half their cards, rounded down, before the raider mo
   no(s, /cannot move the raider now/, 'moveRaider', { hex: 1 });
   ok(s, 'discard', { cards: { ore: 2, grain: 2 } });
   assert.equal(s.phase, 'discard');
-  ok(s, 'discard', { cards: { fiber: 6 } }, 3);
+  ok(s, 'discard', { cards: { sheep: 6 } }, 3);
   assert.equal(s.phase, 'raider');
   assert.deepEqual(s.players.map(S.handSize), [4, 7, 9, 7]);
   checkState(s);
@@ -429,13 +429,13 @@ test('a road costs timber and clay and must join your own network', () => {
 test('an outpost costs four cards, needs your road and keeps its distance', () => {
   const s = scene(), { vertices, edges } = trail(4);
   place(s, 0, vertices[0]);
-  give(s, 0, { timber: 2, clay: 2, grain: 2, fiber: 2 });
+  give(s, 0, { timber: 2, clay: 2, grain: 2, sheep: 2 });
   no(s, /Extend a road first/, 'buildOutpost', { vertex: vertices[2] });
   pave(s, 0, edges.slice(0, 3));
   no(s, /must sit on your road/, 'buildOutpost', { vertex: vertices[1] });
   no(s, /must sit on your road/, 'buildOutpost', { vertex: vertices[4] });
   ok(s, 'buildOutpost', { vertex: vertices[2] });
-  assert.deepEqual(hand(s, 0), { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  assert.deepEqual(hand(s, 0), { timber: 1, clay: 1, grain: 1, sheep: 1 });
   no(s, /Extend a road first/, 'buildOutpost', { vertex: vertices[3] });
   checkState(s);
 });
@@ -457,7 +457,7 @@ test('a haven replaces one of your own outposts for three ore and two grain', ()
 
 test('the box holds 15 roads, 5 outposts and 4 havens each', () => {
   const s = scene();
-  give(s, 0, { timber: 5, clay: 5, grain: 5, fiber: 5, ore: 5 });
+  give(s, 0, { timber: 5, clay: 5, grain: 5, sheep: 5, ore: 5 });
   settle(s, 0, 5, 'outpost'); settle(s, 0, 4, 'haven');
   s.phase = 'main';
   no(s, /no outpost pieces left/, 'buildOutpost', { vertex: 53 });
@@ -471,7 +471,7 @@ test('the last piece of each kind can still be used', () => {
   pave(road, 0, line.edges.slice(0, 14)); give(road, 0, { timber: 1, clay: 1 });
   ok(road, 'buildRoad', { edge: line.edges[14] });
 
-  settle(outpost, 0, 4, 'outpost'); give(outpost, 0, { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  settle(outpost, 0, 4, 'outpost'); give(outpost, 0, { timber: 1, clay: 1, grain: 1, sheep: 1 });
   const spot = topo.vertices.find(v => S.spacingOk(outpost, v.id));
   pave(outpost, 0, [spot.edges[0]]);
   ok(outpost, 'buildOutpost', { vertex: spot.id });
@@ -499,12 +499,12 @@ test('you build on your own turn, after the dice', () => {
 
 test('the market takes 4, then 3 once you have three links, and 2 on a Market Day', () => {
   const s = scene();
-  give(s, 0, { timber: 4, fiber: 3, ore: 2 });
-  no(s, /wants 4 fiber/, 'marketTrade', { give: 'fiber', get: 'ore' });
+  give(s, 0, { timber: 4, sheep: 3, ore: 2 });
+  no(s, /wants 4 sheep/, 'marketTrade', { give: 'sheep', get: 'ore' });
   ok(s, 'marketTrade', { give: 'timber', get: 'grain' });
-  assert.deepEqual(hand(s, 0), { grain: 1, ore: 2, fiber: 3 });
+  assert.deepEqual(hand(s, 0), { grain: 1, ore: 2, sheep: 3 });
   s.players[0].links = 3;
-  ok(s, 'marketTrade', { give: 'fiber', get: 'grain' });
+  ok(s, 'marketTrade', { give: 'sheep', get: 'grain' });
   no(s, /wants 3 ore/, 'marketTrade', { give: 'ore', get: 'clay' });
   hold(s, 0, 'marketday');
   ok(s, 'playCard', { card: 'marketday' });
@@ -596,8 +596,8 @@ test('the deck holds 27 cards and runs out', () => {
   for (const c of s.deck) count[c] = (count[c] || 0) + 1;
   assert.deepEqual(count, { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 });
   assert.equal(s.deck.length, 27);
-  no(s, /^You need 1 more grain, 1 more ore and 1 more fiber\.$/, 'buyCard');
-  give(s, 0, { ore: 2, grain: 2, fiber: 2 });
+  no(s, /^You need 1 more grain, 1 more ore and 1 more sheep\.$/, 'buyCard');
+  give(s, 0, { ore: 2, grain: 2, sheep: 2 });
   ok(s, 'buyCard');
   assert.deepEqual([s.deck.length, s.players[0].cards.length, S.handSize(s.players[0])], [26, 1, 3]);
   s.deck = [];
@@ -607,7 +607,7 @@ test('the deck holds 27 cards and runs out', () => {
 test('a card waits for your next turn, and you play one per turn', () => {
   const s = scene();
   s.deck.push('guard');
-  give(s, 0, { ore: 1, grain: 1, fiber: 1 });
+  give(s, 0, { ore: 1, grain: 1, sheep: 1 });
   ok(s, 'buyCard');
   no(s, /from your next turn/, 'playCard', { card: 'guard' });
   no(s, /do not hold/, 'playCard', { card: 'scout' });
@@ -696,9 +696,9 @@ test('Resource Surge takes any two cards that the supply still has', () => {
   ok(s, 'playCard', { card: 'surge', take: ['ore', 'clay'] });
   assert.deepEqual(hand(s, 0), { clay: 1, ore: 1 });
   s.cardPlayed = false;
-  ok(s, 'playCard', { card: 'surge', take: ['fiber', 'fiber'] });
-  assert.equal(s.players[0].hand.fiber, 2);
-  assert.deepEqual(s.log.slice(-2).map(l => l.text), ['You played Resource Surge.', 'You took 2 fiber from the supply.']);
+  ok(s, 'playCard', { card: 'surge', take: ['sheep', 'sheep'] });
+  assert.equal(s.players[0].hand.sheep, 2);
+  assert.deepEqual(s.log.slice(-2).map(l => l.text), ['You played Resource Surge.', 'You took 2 sheep from the supply.']);
   checkState(s);
 });
 
@@ -765,7 +765,7 @@ function cut(rivalRoads) {
   s.longestRoad = { player: 0, length: 7 };
   const middle = road.vertices[3];
   pave(s, 3, [topo.vertices[middle].edges.find(e => !road.edges.includes(e))]);
-  give(s, 3, { timber: 1, clay: 1, grain: 1, fiber: 1 });
+  give(s, 3, { timber: 1, clay: 1, grain: 1, sheep: 1 });
   s.current = 3;
   ok(s, 'buildOutpost', { vertex: middle }, 3);
   assert.equal(S.roadLength(s, 0), 4);
@@ -815,7 +815,7 @@ test('if one trade brings two players to the network award, it goes to the one w
 test('ten points win at once, a secret card included', () => {
   const s = scene();
   settle(s, 0, 4, 'haven'); settle(s, 0, 1, 'outpost');
-  give(s, 0, { ore: 1, grain: 1, fiber: 1, timber: 4 });
+  give(s, 0, { ore: 1, grain: 1, sheep: 1, timber: 4 });
   s.deck.push('cache');
   ok(s, 'marketTrade', { give: 'timber', get: 'clay' });
   assert.deepEqual([S.score(s, 0).total, s.phase], [9, 'main'], 'nine points are not enough');
@@ -1048,7 +1048,7 @@ test('a rival who is asked the same again in one turn gives the same answer', ()
 });
 
 test('an answer stands until the two have traded or the turn is over', () => {
-  const s = scene(), offer = { give: { timber: 1, ore: 0 }, get: { clay: 1 } }, same = { give: { timber: 1 }, get: { fiber: 0, clay: 1 } };
+  const s = scene(), offer = { give: { timber: 1, ore: 0 }, get: { clay: 1 } }, same = { give: { timber: 1 }, get: { sheep: 0, clay: 1 } };
   const ask = accept => { ok(s, 'proposeTrade', { ...offer, to: [1] }); ok(s, 'replyTrade', { accept }, 1); return IT.Trading.answerTo(s, 1, same); };
   give(s, 0, { timber: 2 }); give(s, 1, { clay: 2 });
   assert.equal(IT.Trading.answerTo(s, 1, same), undefined);
@@ -1142,12 +1142,12 @@ test('everyone reads the log in their own words', () => {
 
   // Seat 1 is Ben's, whoever plays for him at the moment. Later it belongs to somebody else.
   s.players[1].human = false;
-  Object.assign(s, { current: 1, phase: 'raider', raider: 0 }); give(s, 0, { ore: -2 }); give(s, 0, { fiber: 1 });
+  Object.assign(s, { current: 1, phase: 'raider', raider: 0 }); give(s, 0, { ore: -2 }); give(s, 0, { sheep: 1 });
   ok(s, 'moveRaider', { hex: 9 }, 1);
-  const raid = ['Ben took 1 fiber from you.', 'You took 1 fiber from Ana.', 'Ben took a card from Ana.'];
-  assert.deepEqual(S.eventsFor([{ type: 'steal', player: 1, victim: 0, res: 'fiber' }], 2), [{ type: 'steal', player: 1, victim: 0 }]);
+  const raid = ['Ben took 1 sheep from you.', 'You took 1 sheep from Ana.', 'Ben took a card from Ana.'];
+  assert.deepEqual(S.eventsFor([{ type: 'steal', player: 1, victim: 0, res: 'sheep' }], 2), [{ type: 'steal', player: 1, victim: 0 }]);
   Object.assign(s.players[1], { name: 'Cleo', human: true });
-  s.phase = 'main'; give(s, 1, { ore: 1, grain: 1, fiber: 1 });
+  s.phase = 'main'; give(s, 1, { ore: 1, grain: 1, sheep: 1 });
   ok(s, 'buyCard', {}, 1);
   assert.deepEqual(read().map(lines => lines.slice(1)), [[raid[0], 'Cleo bought a development card.'], [raid[1], 'You bought a development card.'], [raid[2], 'Cleo bought a development card.']]);
 
@@ -1166,7 +1166,7 @@ test('a view shows what a player may know, and a finished game is open to all', 
   assert.deepEqual(v.players[0], s.players[0], 'your own things are all there');
   assert.deepEqual([v.players[1].hand, v.players[1].handCount, v.players[1].cards], [S.emptyHand(), 4, [hidden, hidden]]);
   assert.deepEqual(v.deck, Array(24).fill(null));
-  assert.deepEqual([v.supply, v.rng, v.boardSeed], [{ timber: 1, grain: 2, clay: 2, ore: 2, fiber: 2 }, { seed: 0 }, 0]);
+  assert.deepEqual([v.supply, v.rng, v.boardSeed], [{ timber: 1, grain: 2, clay: 2, ore: 2, sheep: 2 }, { seed: 0 }, 0]);
   assert.deepEqual([v.tiles, v.buildings, v.settings], [s.tiles, s.buildings, s.settings], 'the table is open to all');
   assert.deepEqual([S.score(v, 1).total, S.score(s, 1).total], [0, 1], 'a Hidden Cache stays hidden');
   v.players[0].hand.ore = 9; v.tiles[0].token = 1;
@@ -1312,4 +1312,50 @@ test('whatever another browser sends, it is a proper move or it changes nothing'
   }
   assert.ok(tally.refused > 3000 && tally.accepted > 300, JSON.stringify(tally));
   assert.deepEqual([{}.ore, [].ore, Object.keys(Object.prototype)], [undefined, undefined, []], 'nothing leaked into every object');
+});
+
+/* ---- Old saves ------------------------------------------------------------------------------ */
+
+const OLD_GAME = () => JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, 'saves', 'version-1.json'), 'utf8'));
+
+test('a game saved by version 1, with fiber in it, goes on with sheep', () => {
+  const old = OLD_GAME(), s = IT.Migrate.game(OLD_GAME()), sheep = t => t.replace(/\bfiber\b/g, 'sheep').replace(/flax meadow/g, 'green pasture');
+  assert.match(JSON.stringify(old), /fiber/);
+  assert.match(JSON.stringify(old.log), /flax meadow/);
+  assert.doesNotMatch(JSON.stringify(s), /fiber|flax/i);
+  assert.equal(s.version, 2);
+  assert.deepEqual(s.tiles, old.tiles.map(t => ({ ...t, terrain: sheep(t.terrain) })));
+  assert.deepEqual(s.players.map(p => p.hand.sheep), old.players.map(p => p.hand.fiber));
+  assert.equal(s.supply.sheep, old.supply.fiber);
+  assert.deepEqual([s.proposal.give, s.proposal.get], [{ sheep: 1 }, { grain: 1 }]);
+  assert.equal(IT.Trading.answerTo(s, 1, { give: { sheep: 2 }, get: { grain: 1 } }), false, 'who said no to fiber has said no to sheep');
+  assert.deepEqual(s.log.map(l => l.text), old.log.map(l => sheep(l.text)));
+  for (const r of RES) assert.equal(s.supply[r] + s.players.reduce((n, p) => n + p.hand[r], 0), 19, r);
+  // Everything else is as it was, and the game can be played to its end.
+  for (const key of ['roads', 'buildings', 'deck', 'rng', 'raider', 'turn', 'phase', 'current', 'longestRoad', 'network']) assert.deepEqual(s[key], old[key], key);
+  IT.AI.random = seeded(IT, 4);
+  for (let moves = 0; s.phase !== 'over'; moves++) {
+    const result = R.perform(s, IT.AI.next(s, S.waitingOn(s)[0]));
+    assert.ok(result.ok && moves < 5000, result.error || 'it has to end some day');
+  }
+  assert.ok(S.score(s, s.winner).total >= 10);
+});
+
+test('what everyone has read in an old online game is brought up to date as well', () => {
+  const s = OLD_GAME();
+  Object.assign(s, { online: true, log: [{ id: 1, turn: 3, player: 1, kind: 'raider', text: 'Ben took 1 fiber from you.', alt: { 1: 'You took 1 fiber from Fiber.', 2: 'Ben took a card from Fiber.' } }] });
+  s.players[0].name = 'Fiber';
+  const now = IT.Migrate.game(s);
+  assert.deepEqual(now.log[0], { id: 1, turn: 3, player: 1, kind: 'raider', text: 'Ben took 1 sheep from you.', alt: { 1: 'You took 1 sheep from Fiber.', 2: 'Ben took a card from Fiber.' } });
+  assert.equal(now.players[0].name, 'Fiber', 'a name is a name');
+});
+
+test('only old games are changed, and nothing that is no game can upset it', () => {
+  const s = playGame(load(), { players: 3, maxTurns: 12 }).state, before = JSON.stringify(s);
+  assert.equal(IT.Migrate.game(s), s);
+  assert.equal(JSON.stringify(s), before);
+  assert.equal(s.version, IT.Migrate.VERSION);
+  for (const junk of [null, undefined, 7, 'fiber', [], {}, { version: 99 }, { version: '1' }, { version: 1 }, { version: 1, players: [null, {}], tiles: 'none', log: [{}], answers: { 1: null } }]) {
+    assert.doesNotThrow(() => IT.Migrate.game(junk), JSON.stringify(junk));
+  }
 });

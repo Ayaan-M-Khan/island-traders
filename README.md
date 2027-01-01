@@ -12,7 +12,7 @@ A browser strategy game about settling a small hex-tile island. Play alone again
 - 2 to 4 players: computer rivals with easy, normal and hard difficulty, and friends online
 - Online rooms with a five-character code or a link, a waiting room, hidden hands, and trades between people. No account needed
 - Opening placement you choose yourself, or a quick start
-- Five resources: timber, grain, clay, ore and fiber
+- Five resources: timber, grain, clay, ore and sheep
 - Trading with the market, offers to rivals, and offers from them
 - A raider, six kinds of development card, and awards for the longest road and the largest trading network
 - A game log, tooltips that explain costs and say why something is unavailable, and an in-game rules page
@@ -29,7 +29,7 @@ In the opening, each player places two outposts, each with an adjoining road, in
 
 ### Building costs
 
-| Build | Timber | Clay | Grain | Fiber | Ore | Pieces per player |
+| Build | Timber | Clay | Grain | Sheep | Ore | Pieces per player |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | Road | 1 | 1 | | | | 15 |
 | Outpost | 1 | 1 | 1 | 1 | | 5 |
