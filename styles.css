@@ -1117,13 +1117,12 @@ fieldset:disabled .choices { opacity: .6; }
   color: #fff;
 }
 .result .dialog-body { padding: 0; }
-.result .dialog-foot { padding: 16px 40px 22px; border-top-color: rgba(255, 255, 255, .16); }
-.result .dialog-foot .btn { min-width: 152px; }
+.result .dialog-foot { padding: 16px clamp(16px, 3.4vw, 40px) 22px; border-top-color: rgba(255, 255, 255, .16); }
+@media (min-width: 861px) { .result .dialog-foot .btn { min-width: 152px; } }
 .result .progress { color: #e6efe9; }
 @media (max-width: 600px) {
   .result { width: calc(100vw - 16px); }
   .result .dialog-foot { padding: 12px 16px 16px; }
-  .result .dialog-foot .btn { min-width: 0; }
   .result .dialog-foot .btn:first-child { flex-basis: 100%; }
 }
 .result-banner { position: relative; overflow: hidden; height: clamp(160px, min(27.5cqi, max(33vh, 225px)), 330px); background: #6b5f88; }
