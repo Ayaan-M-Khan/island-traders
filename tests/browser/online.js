@@ -53,6 +53,7 @@ after(async () => {
 
 /* Runs before the game does, and again after a reload. */
 function prepare({ speed, seed, net, fresh, broker }) {
+  if (location.protocol === 'about:') return;     // somebody has left the page, and may be back
   // Most people have been here before, so the start menu stays shut.
   if (!fresh && !localStorage.getItem('island-traders-settings')) localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
   const { setTimeout } = window;

@@ -237,7 +237,7 @@
     const from = s.name, known = s.kind === 'human' && ((token && s.token === token) || same(from, name));
     clearTimeout(s.timer);
     if (s.peer) dismiss(s.peer, 'You have joined this room again in another window, so it has closed here.');
-    if (!known) { s.name = ''; s.name = unused(name); }
+    if (!known) s.name = unused(name);
     Object.assign(s, { kind: 'human', place: null, peer, token, connected: true, away: false, done: 0, told: 0 });
     if (!room.started) arrange();
     const seat = room.seats.indexOf(s), player = room.started && game.state.players[seat], missed = player && !player.human;

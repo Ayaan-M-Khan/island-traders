@@ -186,6 +186,54 @@ test('beside Start it says who will play, or what is missing', {}, async g => {
   assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo', gone('Dov')], FILL), ['Starts with 2 humans and 2 bots. Ben and Dov have lost the connection, so bots take those seats.', null]);
 });
 
+test('a phone shares the link with its own sheet', { permissions: ['clipboard-read', 'clipboard-write'] }, async g => {
+  const can = share => g.page.evaluate(share => {
+    window.shared = [];
+    const sheet = async what => { shared.push(what); if (share) throw new DOMException('no', share); };
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share === null ? undefined : sheet });
+    IT.UI.update([]);
+  }, share);
+  const look = async () => [await g.page.evaluate(() => shared), (await g.texts('[data-do^="room-copy"]')).join(), (await g.texts('.toast, .by-hand')).length];
+  const sent = [{ title: 'Island Traders', text: `Join my room ${CODE} in Island Traders.`, url: LINK }];
+  await now(g, room('host', 'lobby', ['Ayla']));
+  await show(g);
+  await can(null);
+  assert.equal((await g.texts('[data-do="room-share"]')).length, 0, 'no button where it could do nothing');
+  for (const answer of ['', 'AbortError']) {             // sent, or closed again
+    await can(answer);
+    await g.press('room-share');
+    assert.deepEqual(await look(), [sent, 'Copy Code,Copy Link', 0]);
+  }
+  await can('NotAllowedError');
+  await g.press('room-share');
+  await g.page.waitForFunction(link => navigator.clipboard.readText().then(t => t === link), LINK);      // then at least it is copied
+});
+
+test('the waiting room fits every window, and a finger can press everything in it', {}, async g => {
+  const long = ['W'.repeat(14), 'Maximiliane-Jo'];
+  const rooms = { full: [...long, 'Mako*', 'Tansy*'], mixed: [long[0], { name: long[1], connected: false }, 'Mako*'], free: [long[0]] };
+  await g.page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: async () => {} }); });
+  for (const role of ['host', 'guest']) for (const [what, people] of Object.entries(rooms)) {
+    await now(g, room(role, 'lobby', role === 'guest' && people.length < 2 ? long : people));
+    await show(g);
+    for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1280, 720]]) {
+      await g.page.setViewportSize({ width, height });
+      const label = `${role}, ${what} at ${width}px`;
+      assert.deepEqual(await g.page.evaluate(() => {
+        const dialog = document.querySelector('dialog'), body = dialog.querySelector('.dialog-body'), { left, right } = dialog.getBoundingClientRect();
+        const boxes = [...dialog.querySelectorAll('button, .seg span, .switch input, b, small, p, dd')].filter(n => n.checkVisibility() && !n.closest('.sr-only, .harbor')).map(n => [n, n.getBoundingClientRect()]);
+        return [
+          body.scrollWidth <= body.clientWidth,
+          boxes.filter(([, box]) => box.left < left || box.right > right).map(([n]) => n.textContent),
+          boxes.filter(([n, box]) => n.matches('button, .seg span, input') && (box.height < 43.5 || box.width < 43.5)).map(([n, box]) => [n.dataset.do || n.textContent || n.name, box.width, box.height])
+        ];
+      }), [true, [], []], label);
+      assert.deepEqual(await g.clashes(), [], label);
+    }
+    await g.press('close');
+  }
+});
+
 test('without a clipboard, the code can be taken by hand', {}, async g => {
   await g.page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });

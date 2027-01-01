@@ -17,7 +17,6 @@
   const { svg } = IT.Icons;
   const CODE_LENGTH = 5;
   const COPIED_MS = 2500;               // how long a button says "Copied"
-  const TWICE_MS = 400;                 // two presses within this time are a double click
 
   const info = () => IT.Room.info();
   const own = () => entry('online');    // this dialog, while it is open. Something else may lie on top of it
@@ -266,11 +265,9 @@
         if (!['AbortError', 'InvalidStateError'].includes(e.name)) copy('link');      // a page inside of another one may not do it
       }
     },
-    /* By name, for the others move up at once. That is also why the second half of a double click would hit the next one. */
+    /* By name, for the others move up at once. */
     'room-free'(name) {
       const d = draft(), { seats, settings } = info(), seat = seats.findIndex(s => s.name === name);
-      if (Date.now() - d.freed < TWICE_MS) return;
-      d.freed = Date.now();
       d.note = isBot(seats[seat]) && settings.fill ? `You removed ${name}, so “Fill empty seats with AI” is off now.` : '';
       IT.Room.free(seat);
       toLast('[data-do^="room-add"], .seats input:checked');
@@ -362,7 +359,7 @@
     draft() {
       const room = info();
       return {
-        name: IT.Room.savedName(), invite: room ? '' : IT.Room.invite(), code: outside(room) && room ? room.code : '', error: '', said: '', note: '', freed: 0,
+        name: IT.Room.savedName(), invite: room ? '' : IT.Room.invite(), code: outside(room) && room ? room.code : '', error: '', said: '', note: '',
         scene: IT.Scenes.harbor(), typing: matchMedia('(hover: hover)').matches      // a phone would cover the page with its keyboard
       };
     },
