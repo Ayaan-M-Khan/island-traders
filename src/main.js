@@ -52,7 +52,7 @@
     const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most, full = (list, test) => Array.isArray(list) && list.every(x => !!x && test(x));
     return !!s && s.version === IT.Migrate.VERSION && full(s.tiles, t => !!IT.TERRAIN_NAMES[t.terrain]) && few(s.tiles.length, TILES.most) && s.tiles.length >= TILES.least &&
       !!s.limits && few(s.limits.goal, 20) && few(s.limits.supply, 400) && !!s.limits.pieces && ['road', 'outpost', 'haven'].every(k => few(s.limits.pieces[k], 60)) &&
-      full(s.ports, p => few(p.edge, 400)) && full(s.wrecks, w => few(w.edge, 400)) &&
+      Array.isArray(s.players) && IT.Ports.sound(s) &&
       full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], s.limits.supply)) && few(p.handCount || 0, 2000) && IT.LEVELS.includes(p.level)) &&
       s.players.length >= 2 && s.players.length <= IT.SEATS.length && !!s.players[s.current] &&
       s.players.every((p, id) => p.id === id && Object.values(s.roads || {}).filter(owner => owner === id).length <= s.limits.pieces.road);

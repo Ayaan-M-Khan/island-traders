@@ -7,11 +7,14 @@
  * Trade links measure your trading network. The first market trade of a turn earns a link,
  * and so does the first trade between two players in a turn (one link each). Limiting it
  * to the first stops anyone farming links by swapping the same card back and forth.
+ *
+ * Ports only make the market cheaper: marketRate() in gameState.js always finds the best rate. Shipwrecks
+ * have an offer of their own, which each player who reaches one may take once in every round.
  */
 (function (IT) {
   'use strict';
 
-  const S = IT.State, { actions, help } = IT.Rules;
+  const S = IT.State, { actions, help } = IT.Rules, { topoOf } = IT.Board;
   const { say, who, log, cardName, listCards, pay, collect, bundleSize, mainPhase } = help;
 
   /* An offer in words, "2 timber for 1 ore". The same cards always give the same words. */
@@ -27,6 +30,21 @@
     for (const id of ids) state.players[id].links++;
   }
 
+  /* The wrecks that this player reaches with a building or a road, as places in state.wrecks. */
+  S.wrecksOf = (state, id) => state.wrecks.flatMap(({ edge }, i) => {
+    const { vertices, edges } = topoOf(state), { a, b } = edges[edge];
+    const mine = v => (state.buildings[v] && state.buildings[v].player === id) || vertices[v].edges.some(e => state.roads[e] === id);
+    return mine(a) || mine(b) ? [i] : [];
+  });
+
+  /* The port that gives this player the market rate for `res`, or undefined if it comes from somewhere else. */
+  function portFor(state, id, res) {
+    if (state.marketDay && state.current === id) return undefined;
+    const mine = S.portsOf(state, id), of = kind => mine.find(i => state.ports[i].kind === kind);
+    return of(res) ?? of('any');
+  }
+  const portName = kind => (kind === 'any' ? 'trading' : cardName(kind)) + ' port';
+
   actions.marketTrade = {
     validate(state, a) {
       const gate = mainPhase(state, a);
@@ -38,12 +56,37 @@
       return state.supply[a.get] > 0 ? null : 'The market has no ' + cardName(a.get) + ' left.';
     },
     apply(state, a, emit) {
-      const rate = S.marketRate(state, a.player, a.give);
+      const rate = S.marketRate(state, a.player, a.give), port = portFor(state, a.player, a.give);
       pay(state, a.player, { [a.give]: rate });
       collect(state, a.player, a.get, 1);
       earnLink(state, 'market', [a.player]);
-      log(state, a.player, say(state, a.player, 'traded ') + rate + ' ' + cardName(a.give) + ' for 1 ' + cardName(a.get) + ' at the market.', 'trade');
-      emit('trade', { player: a.player });
+      log(state, a.player, say(state, a.player, 'traded ') + rate + ' ' + cardName(a.give) + ' for 1 ' + cardName(a.get) +
+        ' at the ' + (port === undefined ? 'market' : portName(state.ports[port].kind)) + '.', 'trade');
+      emit('trade', { player: a.player, ...(port === undefined ? {} : { port }) });
+    }
+  };
+
+  /* action: { wreck: place in state.wrecks }. The offer itself is in the state. */
+  actions.wreckTrade = {
+    validate(state, a) {
+      const gate = mainPhase(state, a);
+      if (gate) return gate;
+      const wreck = Number.isInteger(a.wreck) && state.wrecks[a.wreck];
+      if (!wreck) return 'There is no such shipwreck.';
+      if (!S.wrecksOf(state, a.player).includes(a.wreck)) return 'You need a road or a building at one of its two corners.';
+      if (wreck.done.includes(a.player)) return 'You have traded here in this round. The next round brings a new offer.';
+      const { give, get } = wreck, missing = help.missingText(state.players[a.player], { [give.res]: give.n });
+      if (missing) return missing;
+      return state.supply[get.res] >= get.n ? null : 'There is not enough ' + cardName(get.res) + ' left in the supply.';
+    },
+    apply(state, a, emit) {
+      const { give, get, done } = state.wrecks[a.wreck];
+      pay(state, a.player, { [give.res]: give.n });
+      collect(state, a.player, get.res, get.n);
+      done.push(a.player);
+      earnLink(state, 'market', [a.player]);
+      log(state, a.player, say(state, a.player, 'traded ') + terms({ give: { [give.res]: give.n }, get: { [get.res]: get.n } }) + ' at a shipwreck.', 'trade');
+      emit('trade', { player: a.player, wreck: a.wreck });
     }
   };
 
@@ -112,5 +155,5 @@
     apply(state) { state.proposal = null; }
   };
 
-  IT.Trading = { terms, answerTo };
+  IT.Trading = { terms, answerTo, portFor, portName };
 })(globalThis.IT = globalThis.IT || {});

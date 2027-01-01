@@ -57,7 +57,8 @@ function deal(s, hands) {
 
 /* The middle of a game on the charted island, always the same: two outposts and two roads each, the
  * turn of the first player, and only the cards that are handed out here. Places have the numbers of
- * IT.Board.topo. With `seats`, a list of { name, human }, it is an online game. */
+ * IT.Board.topo. With `seats`, a list of { name, human }, it is an online game. There are no ports, which
+ * would change the market rate of whoever lives beside one. ports.js has tests for them. */
 const HOMES = [[18, 43], [2, 32], [12, 38], [25, 36]];
 const PATHS = [[[18, 9], [43, 44]], [[2, 3], [32, 41]], [[12, 22], [38, 39]], [[25, 26], [36, 37]]];
 function scene(hands = [], { seats, players = seats ? seats.length : 4, ...more } = {}) {
@@ -67,7 +68,7 @@ function scene(hands = [], { seats, players = seats ? seats.length : 4, ...more 
     for (const ends of PATHS[player]) s.roads[path(...ends)] = player;
   }
   deal(s, hands);
-  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5] }, more);
+  return Object.assign(s, { phase: 'main', turn: 9, dice: [3, 5], ports: [] }, more);
 }
 
 /* ---- Inside the page ------------------------------------------------------------------------- */

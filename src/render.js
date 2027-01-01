@@ -19,7 +19,7 @@
 
   const Art = IT.BoardArt;
   let topo = IT.Board.topo;          // the geometry of the island on the table, see newBoard()
-  const LAYERS = ['tiles', 'tips', 'tokens', 'roads', 'buildings', 'raider', 'picks', 'floats'];
+  const LAYERS = ['tiles', 'tips', 'ports', 'tokens', 'roads', 'buildings', 'raider', 'picks', 'floats'];
   const RAIDER_Y = -14;              // the raider stands just above the number of its tile
 
   let svg = null, onPick = null;
@@ -271,8 +271,9 @@
   /* A tap becomes a click on the pick that was meant. So what ui.js knows about double clicks holds for it too. */
   function onTap(x, y, { pointerType }) {
     const here = under(x, y);
-    if (here) here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
-    return Boolean(here);
+    if (!here) return IT.PortArt.tap(IT.Camera.toMap(x, y), REACH / IT.Camera.pixels());
+    here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
+    return true;
   }
 
   const coarse = matchMedia('(pointer: coarse)');
@@ -401,16 +402,17 @@
     onPick = pick;
     svg.setAttribute('role', 'group');
     const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
-    svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
+    svg.innerHTML = Art.defs() + IT.PortArt.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs>' +
       Art.sea() + (wx ? IT.Weather.renderSeaMarkup(wx) : '') + '<g class="map-ground"></g>' +
       // The clouds pass over the land, but never over numbers and pieces.
-      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' && wx ? IT.Weather.renderSkyMarkup(wx) : ''}`).join('');
+      LAYERS.map(name => `<g class="map-${name}"${name === 'picks' || name === 'ports' ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' && wx ? IT.Weather.renderSkyMarkup(wx) : ''}`).join('');
     for (const name of LAYERS) layer[name] = svg.querySelector('.map-' + name);
     drawBar();
     IT.Camera.init(svg, onTap);
     svg.addEventListener('click', onClick);
     document.addEventListener('focusin', e => { if (e.target.closest('dialog')) aim(null); });      // a dialog has opened
     svg.addEventListener('keydown', onKey);
+    IT.PortArt.listen(svg);
     // Not on the map itself: Chromium makes an SVG that listens to the focus a tab stop of its own.
     svg.parentNode.addEventListener('focusin', onFocus);
   }
@@ -438,6 +440,7 @@
    * Returns true if that took the focus away from the keyboard. */
   function draw(state, targets, seat) {
     you = seat;
+    IT.PortArt.draw(layer.ports, state, topo, you);
     drawRaider(state);
     drawPieces(state);
     IT.Camera.label();
@@ -448,6 +451,7 @@
   function animate(state, events) {
     if (document.hidden) return;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!calm) IT.PortArt.animate(events);
     for (const e of events) {
       if (e.type === 'build' && !calm) {
         lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', e.piece === 'haven' ? 700 : 580);

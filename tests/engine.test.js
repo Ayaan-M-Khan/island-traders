@@ -16,10 +16,10 @@ const { topo } = B;
 
 /* ---- Setting a scene ---------------------------------------------------------------------- */
 
-/* A game past the opening: player 0 is in the main phase and the map is still empty. */
+/* A game past the opening: player 0 is in the main phase and the map is still empty. Ports have tests of their own. */
 function scene({ players = 4, phase = 'main', turn = 9, seats } = {}) {
   const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted' }, 1, 1, seats);
-  return Object.assign(s, { phase, turn });
+  return Object.assign(s, { phase, turn, ports: [] });
 }
 
 /* The seats of an online game. The computer plays for the names with a star. */

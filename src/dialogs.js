@@ -138,7 +138,8 @@
         <div><h3 id="${id}-title">${name}</h3><p>${hint}</p></div></header>${main}${note}${go}
     </section>`;
 
-  const payable = () => RES.filter(r => me().hand[r] >= S.marketRate(state, game.seat));
+  const rateOf = r => S.marketRate(state, game.seat, r);      // a port may make one resource cheaper than the others
+  const payable = () => RES.filter(r => me().hand[r] >= rateOf(r));
   function market() {
     const { hand } = me(), rate = S.marketRate(state, game.seat), { pick } = draft, locked = !!myOffer(), can = payable();
     // Forget a choice that no longer works. Where there is only one, it needs no choosing.
@@ -156,22 +157,22 @@
       }).join('')}</div></fieldset>`;
 
     const give = choices('give', 'You give', locked, r => {
-      const open = hand[r] >= rate;
-      return [`Give ${low(r)}, you hold ${hand[r]}`, open ? rate + ' for 1' : 'Needs ' + rate, open, hand[r]];
+      const open = hand[r] >= rateOf(r);
+      return [`Give ${low(r)}, you hold ${hand[r]}`, open ? rateOf(r) + ' for 1' : 'Needs ' + rateOf(r), open, hand[r]];
     });
     const take = choices('take', 'You take', locked || !can.length, r => {
       const small = !state.supply[r] ? 'None left' : r === pick.give ? 'Giving' : '';
       return ['Take ' + low(r), small, !small];
     });
     const next = locked ? 'Settle your offer to the rivals first.'
-      : !can.length ? `You need ${rate} cards of one kind to trade here.`
+      : !can.length ? 'You do not have enough cards of one kind to trade here.'
         : state.tradedThisTurn.market ? 'You already have this turn’s trade link from the market.'
           : 'Your first market trade this turn earns a trade link.';
-    const ready = pick.give && pick.take;
+    const ready = pick.give && pick.take, better = RES.filter(r => rateOf(r) < rate);
     return {
-      id: 'market', picture: card('marketday'), name: 'Market', hint: `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : ''}`,
-      main: `<div class="sides">${give}${take}</div>`, note: line('deal-note', next, 'market'),
-      go: button('market', ready ? `Trade ${rate} ${low(pick.give)} for 1 ${low(pick.take)}`
+      id: 'market', picture: card('marketday'), name: 'Market', hint: `${rate} of a kind for any 1 other${state.marketDay ? ', for this turn' : better.length ? `, and ${IT.PORT_RATE.own} ${list.format(better.map(low))} at your port${better.length > 1 ? 's' : ''}` : ''}`,
+      main: `<div class="sides">${give}${take}</div>${IT.PortDialog.wrecks()}`, note: line('deal-note', next, 'market'),
+      go: button('market', ready ? `Trade ${rateOf(pick.give)} ${low(pick.give)} for 1 ${low(pick.take)}`
         : pick.give ? 'Choose what to take' : 'Choose what to give', 'deep2', off(!ready || locked))
     };
   }
@@ -807,7 +808,7 @@
    * If the game wants a place on the map now, go there instead. */
   function refocus(command) {
     if (byKey === null) return;         // the page has just been opened, so nobody is anywhere yet
-    const spot = document.querySelector('#board-map [role="button"][tabindex="0"]');
+    const spot = document.querySelector('#board-map .pick[tabindex="0"]');
     const same = command && document.querySelector(`.game-screen [data-do="${command}"]`);
     // Whoever plays with the keyboard has to see where it is. For a pointer the page stays still.
     if (spot || same) (spot || same).focus({ preventScroll: !byKey }); else IT.UI.focusDashboard();
@@ -1084,7 +1085,7 @@
     Object.assign(COMMANDS, commands);
   }
   const parts = {
-    head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, dismiss, paint, morph,
+    head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, dismiss, paint, morph, act, tell, line,
     draft: () => draft, entry: name => shown.find(x => x.name === name)
   };
 

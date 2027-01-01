@@ -140,6 +140,7 @@
     svg.style.transform = '';
     // Only for those who need it: the browser would go through the whole drawing otherwise.
     for (const layer of svg.querySelectorAll('.map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
+    for (const layer of svg.querySelectorAll('.map-ports')) layer.style.setProperty('--sign', IT.PortArt.signSize(scale(view)));
     panel.classList.remove('is-moving');
     panel.classList.toggle('is-close', z > 1);
     label();
@@ -382,14 +383,16 @@
 
   /* A new game: the whole island. */
   function reset(topo) {
-    WIDE = Math.round(2 * Math.max(...topo.vertices.map(v => Math.abs(v.x)))) + 92;
-    TALL = 2 * Math.max(...topo.vertices.map(v => Math.abs(v.y))) + 84;
+    // On a large island the signs of the ports are larger than the ships, so they need more sea around it.
+    const east = Math.max(...topo.vertices.map(v => Math.abs(v.x))), south = Math.max(...topo.vertices.map(v => Math.abs(v.y)));
+    WIDE = Math.round(2 * east + 92 + Math.max(0, east - 260) * .38);
+    TALL = Math.round(2 * south + 84 + Math.max(0, south - 240) * .35);
     COAST = coastOf(topo);
     down.clear();
     gesture = wanted = kept = lastTap = null;
     view = WHOLE;
     settle();
-    measure();
+    if (measure()) settle();      // once more: the marks and signs depend on how large the new map is here
   }
 
   /* The window has another size, or other words lie over the map. What was in the middle stays there. */
