@@ -390,7 +390,15 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* Only three things on the map react to the pointer: tiles and buildings have a tooltip, and the
  * legal places ("picks") can be chosen. data-picks says what kind is on offer, because nothing may
  * get in its way: no building on top of a path or a tile, and no tile's tooltip over a path. */
-.board-map { pointer-events: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+/* camera.js moves the map, by mouse and by finger. So the browser must not, and nothing may scroll the panel. */
+.board-panel { overflow: clip; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.log-strip li, .log-full { -webkit-user-select: text; user-select: text; }
+.board-panel.is-close { cursor: grab; }
+.board-panel.is-close.is-moving { cursor: grabbing; }
+.board-map { pointer-events: none; will-change: transform; }
+/* In motion the boats and the marks hold still, or the whole drawing would be painted in every frame. */
+.is-moving :is(.ba-boat, .spot-pulse, .spot-pulse-road) { animation-play-state: paused; }
+.is-moving :is(.map-tips, .map-buildings, .pick-hit) { pointer-events: none !important; }
 .map-tips { fill: transparent; }
 .map-tips, .map-buildings, .pick-hit { pointer-events: auto; }
 [data-picks="edge"] :is(.map-tips, .map-buildings), [data-picks="hex"] .map-buildings { pointer-events: none; }
@@ -399,7 +407,11 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
  * a ghost of the piece, a ring for the keyboard and .pick-hit, the invisible shape that catches
  * the pointer. The mark moves only behind what you aim at.
  *   corner .spot-pulse .spot .spot-core          outpost to upgrade .spot-pulse .spot-ring-edge .spot-ring
- *   path .spot-pulse-road .spot-road-edge .spot-road .spot-road-core          tile .spot-tile */
+ *   path .spot-pulse-road .spot-road-edge .spot-road .spot-road-core          tile .spot-tile
+ * camera.js knows how large the map is on this screen, and says in --mark how large its marks should be. */
+.map-picks { --road: min(1.7, var(--mark)); --tile: min(1.5, var(--mark)); --ghost: clamp(1, var(--mark), 1.5); }
+.spot, .spot-core, .spot-pulse { scale: var(--mark); }
+.spot-ring, .spot-ring-edge, .spot-pulse:has(~ .spot-ring) { scale: min(1.6, var(--mark)); }
 .pick { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pick:focus { outline: none; box-shadow: none; }          /* .pick-ring does that, in the shape of the place */
 .pick-hit { fill: transparent; }
@@ -408,25 +420,30 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .spot-pulse { fill: none; stroke: #ffd65e; stroke-width: 4; animation: spot-pulse 1.6s ease-out infinite; }
 .spot-ring { fill: none; stroke: #fffdf7; stroke-width: 3.5; }
 .spot-ring-edge { fill: none; stroke: #12333a; stroke-width: 7; }
-.spot-road { stroke: #fffdf7; stroke-width: 7; stroke-linecap: round; }
-.spot-road-edge { stroke: #12333a; stroke-width: 11; stroke-linecap: round; }
-.spot-road-core { stroke: var(--pc, #cf463f); stroke-width: 3.6; stroke-linecap: round; stroke-dasharray: .1 8.5; }     /* five beads, so that it is no road yet */
-.spot-pulse-road { stroke: #ffd65e; stroke-width: 17; stroke-linecap: round; animation: spot-glow 1.6s ease-in-out infinite; }
-.spot-tile { fill: rgba(255, 230, 150, .16); stroke: #ffd65e; stroke-width: 3.5; }
+.spot-road { stroke: #fffdf7; stroke-width: calc(7px * var(--road)); stroke-linecap: round; }
+.spot-road-edge { stroke: #12333a; stroke-width: calc(11px * var(--road)); stroke-linecap: round; }
+.spot-road-core { stroke: var(--pc, #cf463f); stroke-width: calc(3.6px * var(--road)); stroke-linecap: round; stroke-dasharray: .1 8.5; }     /* five beads, so that it is no road yet */
+.spot-pulse-road { stroke: #ffd65e; stroke-width: calc(17px * var(--road)); stroke-linecap: round; animation: spot-glow 1.6s ease-in-out infinite; }
+.spot-tile { fill: rgba(255, 230, 150, .16); stroke: #ffd65e; stroke-width: calc(3.5px * var(--tile)); }
 /* The opening offers some fifty corners at once: smaller marks with a steady glow. */
 .is-crowded :is(.spot, .spot-core, .spot-pulse) { transform: scale(.8); animation: none; }
 /* Only transform and opacity move, so the browser never has to paint the island again. */
 @keyframes spot-pulse { 0%, 15% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes spot-glow { 50% { opacity: .25; } }
 
-/* Pointed at, with the mouse or with the keyboard: the mark makes room for the piece itself, in the player's colour. */
+/* Pointed at with the mouse or the keyboard, or aimed at by a finger: the mark makes room for the piece itself,
+ * in the player's colour. A finger leaves the browser's own :hover behind, hence .by-finger. */
 .pick-halo { fill: #ffe7a3; stroke: #c98f1f; stroke-width: 1.5; }
 .pick-ring { fill: none; stroke: #12333a; stroke-width: 3.5; }
-.pick-ghost, .pick-halo, .pick-ring { display: none; }
-.pick:is(:hover, :root:not(.by-pointer) :focus-visible) :is(.pick-ghost, .pick-halo), :root:not(.by-pointer) .pick:focus-visible .pick-ring { display: inline; }
-.pick:is(:hover, :root:not(.by-pointer) :focus-visible) :is(.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge) { display: none; }
-.pick:is(:hover, :root:not(.by-pointer) :focus-visible) .spot-tile { fill: rgba(255, 230, 150, .42); stroke: #fffdf7; }
+.pick-ghost, .pick-halo, .pick-ring { display: none; scale: var(--ghost); }
+[data-picks="edge"] :is(.pick-ghost, .pick-halo, .pick-ring) { scale: 1 var(--ghost); }
+.pick-ring[href] { scale: none; }
+.pick:is(:root:not(.by-pointer) :focus-visible, .board-panel:not(.by-finger) :hover, .is-aimed) :is(.pick-ghost, .pick-halo),
+.pick:is(:root:not(.by-pointer) :focus-visible, .is-aimed) .pick-ring { display: inline; }
+.pick:is(:root:not(.by-pointer) :focus-visible, .board-panel:not(.by-finger) :hover, .is-aimed) :is(.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge) { display: none; }
+.pick:is(:root:not(.by-pointer) :focus-visible, .board-panel:not(.by-finger) :hover, .is-aimed) .spot-tile { fill: rgba(255, 230, 150, .42); stroke: #fffdf7; }
 .pick-ring[href] { stroke-width: 9; }                /* a tile's ring lies under its outline */
+.is-aiming .pick:not(.is-aimed) { opacity: .6; }
 [data-picks="hex"] .pick-ghost { opacity: .7; }      /* the real raider is still on the map */
 
 /* Motion for the drawings in boardArt.js. render.js lends .is-new to a piece that was just placed
@@ -439,8 +456,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .ba-token.is-rolled .ba-pop > circle:first-of-type { stroke: #ffcf3f; stroke-width: 4; }
 .ba-boat { animation: swell 6s ease-in-out infinite; }
 .ba-boat-small { animation-duration: 4.5s; }
-.gain { --zoom: 1; transform: scale(var(--zoom)); animation: gain-rise 1.5s .35s ease-out both; }     /* after the dice */
-@container board (max-width: 559px) { .gain { --zoom: 1.35; } }
+.gain { --zoom: clamp(.4, var(--mark), 1.35); transform: scale(var(--zoom)); animation: gain-rise 1.5s .35s ease-out both; }     /* after the dice */
 .gain text { font: 700 15px var(--sans); text-anchor: middle; }
 @keyframes piece-drop { from { transform: translateY(-24px) scale(.8); opacity: 0; } }
 @keyframes road-lay { from { transform: scale(.2, 1); opacity: 0; } }
@@ -451,6 +467,34 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   20%, 65% { transform: scale(var(--zoom)); opacity: 1; }
   100% { transform: translateY(-16px) scale(var(--zoom)); opacity: 0; }
 }
+
+/* Closer, further away and the whole island, in the lower right corner. --foot is what the log takes of the lower
+ * edge, and --west what the players take of the left one. */
+.zoom {
+  position: absolute; z-index: 2; right: 12px; bottom: calc(var(--foot, 0px) + 8px); overflow: hidden;
+  border-radius: 14px; background: rgba(255, 253, 247, .88); box-shadow: 0 0 0 1px rgba(33, 60, 61, .22), var(--shadow-sm);
+}
+@container board (min-width: 700px) { .zoom { right: 18px; } }
+.zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.zoom button[hidden] { display: none; }
+.zoom button + button { box-shadow: inset 0 1px 0 rgba(33, 60, 61, .16); }
+.zoom button:not([aria-disabled]):hover { background: #fff; }
+.zoom button[aria-disabled] { color: #8d9894; cursor: default; }
+.zoom button:focus-visible { outline-offset: -4px; }
+/* A small map has no sea to spare for a button that does nothing. */
+@container board (max-width: 480px) or (max-height: 360px) { .board-panel:not(.is-close) .zoom [data-do="zoom:out"] { display: none; } }
+
+/* "Place it here?", beside those buttons. */
+.aim {
+  position: absolute; z-index: 3; left: calc(var(--west, 0px) + 8px); right: 64px; bottom: calc(var(--foot, 0px) + 8px);
+  display: flex; gap: 6px; width: fit-content; margin-inline: auto; padding: 5px; border-radius: 17px;
+  background: rgba(255, 253, 247, .96); box-shadow: 0 0 0 1px rgba(33, 60, 61, .22), var(--shadow);
+}
+.aim[hidden] { display: none; }
+.game-screen:has(.aim:not([hidden])) .toasts { translate: 0 -64px; }      /* news makes room for the question */
+.aim .btn { min-width: 44px; padding: 6px 14px; line-height: 1.15; }
+.aim .btn.quiet { padding: 0; }
+@container board (max-width: 299px) { .aim .btn.jungle { padding: 4px 9px; font-size: 14px; } .aim .jungle .icon { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .spot-pulse { animation: none; transform: scale(1.3); opacity: .9; }

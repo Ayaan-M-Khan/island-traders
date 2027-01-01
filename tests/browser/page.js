@@ -240,7 +240,16 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
 
   const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
-  const place = async (kind, id) => point(...await page.evaluate(onMap, [kind, id]));
+  /* On a touch screen the first tap only shows the piece, and the bar asks. */
+  const tap = async (kind, id) => point(...await page.evaluate(onMap, [kind, id]));
+  async function place(kind, id) {
+    const [x, y] = await page.evaluate(onMap, [kind, id]);
+    await point(x, y);
+    if (!more.hasTouch || !await page.isVisible('.aim')) return;
+    const button = await page.evaluate(onControl, ['[data-do="aim:yes"]']);
+    if (Math.hypot(button[0] - x, button[1] - y) < 24) await page.waitForTimeout(360);      // or it would be a double tap
+    await point(...button);
+  }
   async function count(side, bundle) {
     for (const r in bundle) for (let n = bundle[r]; n > 0; n--) await click(`.stepper:has([data-key="${side}.${r}"]) .more`);
   }
@@ -283,7 +292,7 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     press: command => click(`[data-do="${command}"]`),
     poke: command => click(`[data-do="${command}"]`, true),        // the same, although it is greyed out
     hover: async command => page.mouse.move(...await page.evaluate(onControl, [`[data-do="${command}"]`, true])),
-    place, where: (kind, id) => page.evaluate(onMap, [kind, id]),
+    place, tap, where: (kind, id) => page.evaluate(onMap, [kind, id]),
     pick: (name, value) => click(`label:has(input[name="${name}"]${value === undefined ? '' : `[value="${value}"]`})`),
     count,
     key: key => page.keyboard.press(key),

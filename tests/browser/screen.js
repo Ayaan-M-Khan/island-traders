@@ -318,6 +318,9 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.until(s => IT.State.waitingOn(s).includes(0));
     const [corner] = await g.offered();
     await g.double(await g.where('vertex', corner));
+    assert.equal((await g.state()).buildings[corner], undefined, 'it shows the piece and asks');
+    await g.page.waitForTimeout(400);
+    await g.press('aim:yes');
     const { buildings, setup } = await g.state();
     assert.deepEqual([buildings[corner].player, setup.vertex, setup.need], [0, corner, 'road']);
 
