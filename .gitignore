@@ -1,5 +1,6 @@
-# Dependencies
+# Dependencies, and what `npm run build` makes
 node_modules/
+dist/
 
 # Local environment and secrets
 .env

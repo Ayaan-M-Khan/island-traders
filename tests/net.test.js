@@ -42,6 +42,10 @@ async function serve(server) {
   servers.push(server);
   return server;
 }
+/* A port that nobody has. */
+const freePort = () => new Promise(done => {
+  const server = http.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)); });
+});
 after(() => {
   for (const server of servers) { server.close(); server.closeAllConnections(); }
   setImmediate(() => process.exit());                         // a PeerServer cannot be closed
@@ -281,17 +285,17 @@ describe('the server', { concurrency: true }, () => {
       for (const out of [child.stdout, child.stderr]) out.on('data', part => { text += part; setTimeout(stop, 100); });
       child.on('close', code => { clearTimeout(timer); done({ text, code }); });
     });
-    const other = await serve(http.createServer()), { port } = other.address();
+    const { port } = (await serve(http.createServer())).address(), other = await freePort();
     const [taken, moved, free] = await Promise.all([
       run(['--port', port], {}),
       run([], { PORT: port }),                                // a host's proxy is there already, so it goes to 3000
-      run(['--port', port + 1], { PORT: port })
+      run(['--port', other], { PORT: port })
     ]);
     assert.deepEqual(taken, { text: `Port ${port} is taken. Try another one: npm start -- --port ${port + 1}\n`, code: 1 });
     assert.match(moved.text, /http:\/\/localhost:3000\n|^Port 3000 is taken/);
-    assert.match(free.text, new RegExp(`^Island Traders is ready: http://localhost:${port + 1}\n`));
+    assert.match(free.text, new RegExp(`^Island Traders is ready: http://localhost:${other}\n`));
     for (const { family, internal, address } of Object.values(os.networkInterfaces()).flat()) {
-      if (family === 'IPv4') assert.equal(free.text.includes(`http://${address}:${port + 1}\n`), !internal, 'the address for the same Wi-Fi');
+      if (family === 'IPv4') assert.equal(free.text.includes(`http://${address}:${other}\n`), !internal, 'the address for the same Wi-Fi');
     }
   });
 });
@@ -357,7 +361,7 @@ describe('net.js', { concurrency: 4 }, () => {
     relay = await serve(bare(create({ ...SHORT, joins: 5000 })));
     folder = await serve(bareFolder());
     if (!peer) return;
-    const port = await new Promise(done => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+    const port = await freePort();
     await new Promise(done => peer.PeerServer({ host: '127.0.0.1', port, path: '/', expire_timeout: 600, cleanup_out_msgs: 200 }, done));
     broker = { host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } };
   });
