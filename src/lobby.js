@@ -90,13 +90,15 @@
     `<p>${room.role === 'host' ? 'One moment. Then you can share the code above.' : 'One moment. Looking for the room.'}</p>
       <p class="slow">This takes longer than usual. Is your internet connection working?</p>`, button('room-leave', 'Cancel', 'quiet'));
 
+  const underway = () => !!IT.game.state.online;      // a game is on the table, and not only a room
   const lost = room => pause(room, 'Connection lost',
-    `<p>Trying to get back into the room. Your seat stays yours, and after 20 seconds the computer plays for you until you are back.</p>
+    `<p>Trying to get back into the room. ${underway() ? 'Your seat stays yours, and after 20 seconds the computer plays for you until you are back.'
+      : 'Your seat is kept for a moment.'}</p>
       ${room.error ? `<p>${escape(room.error)}</p>` : ''}`, button('room-leave', 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
 
   const failed = room => pause(room, room.role === 'host' ? 'The room is not open' : 'Connection lost',
     `<p>${escape(room.error || 'There is no connection.')}</p>
-      ${room.role === 'guest' ? `<p>The game goes on without you, and the computer plays in your seat. You can come back at any time.</p>` : ''}`,
+      ${room.role === 'guest' && underway() ? '<p>The game goes on without you, and the computer plays in your seat. You can come back at any time.</p>' : ''}`,
     button('room-leave', room.role === 'host' ? 'Back' : 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
 
   /* ---- The room ------------------------------------------------------------------------------------------ */
@@ -291,10 +293,8 @@
       return;
     }
     told.forEach(text => IT.UI.toast(text));
-    // Two things cannot wait: there is no way back into the room, or the computer has taken my seat.
-    const shut = now && now.status === 'failed' && !(was && was.status === 'failed');
-    const replaced = now && now.status === 'playing' && mine(now).away && !(was && mine(was).away);
-    if (shut || replaced) IT.Dialogs.open('online');
+    // This cannot wait: there is no way back into the room without a decision.
+    if (now && now.status === 'failed' && !(was && was.status === 'failed')) IT.Dialogs.open('online');
   }
 
   IT.Dialogs.add('online', {

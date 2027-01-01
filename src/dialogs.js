@@ -26,6 +26,7 @@
   let game = null, state = null, root = null;
   const shown = [];                     // open dialogs, the topmost last: { name, box, opener, draft, busy }
   let draft = {};                       // what has been picked in the topmost, and `news` to show with it
+  let acting = false;                   // is a button here making a move at this moment?
   let announced = null, timer = null;   // the game whose result has been shown, and the wait for it
 
   /* ---- 1. Words and markup ---------------------------------------------------------------- */
@@ -216,7 +217,7 @@
   /* Online, several people can have to answer at once. Nobody likes to wait without knowing for whom. */
   function company() {
     const others = S.waitingOn(state).filter(id => !mine(id));
-    return !state.online ? '' : `<p class="company">${others.length ? `Everyone is waiting for you and ${names(others)}.` : 'Everyone is waiting for you.'}</p>`;
+    return !state.online ? '' : `<p class="company">Everyone is waiting for ${list.format(['you', ...others.map(nameOf)])}.</p>`;
   }
 
   /* An offer that nobody answers counts as turned down after a while. The seconds tick on by
@@ -514,7 +515,9 @@
     const entry = top();
     if (entry.busy) return;
     draft.news = null;
+    acting = true;
     const { ok, pending, error } = game.act({ player: game.seat, ...action });
+    acting = false;
     if (pending) {
       entry.busy = { type: action.type, where, done, timer: setTimeout(() => refused('The host has not answered. Try again.'), PATIENCE) };
       paint(entry);
@@ -739,7 +742,10 @@
     const other = next !== state, had = shown.length;
     state = next;
     watchOffer();
+    // An answer of mine that I did not give: the half minute is over.
+    const late = action && action.type === 'replyTrade' && mine(action.player) && !acting && shown.some(x => x.name === 'offer' && !x.busy);
     for (const entry of [...shown].reverse()) if (other || !DIALOGS[entry.name].fits()) drop(entry);
+    if (late) IT.UI.toast('Time is up, so the offer counts as turned down', '', 'trade');
     if (other) {
       clearTimeout(timer);
       timer = null;
