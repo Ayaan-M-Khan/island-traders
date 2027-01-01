@@ -336,6 +336,21 @@ test('a question does not wait until the rules are closed, unless you play alone
   assert.equal((await g.texts('.company, .clock')).length, 0, 'no hurry');
 });
 
+/* Dialogs that open without a click in between are a bundle for the browser, and one Escape closes all of them. */
+test('Escape may close more than one dialog, but it answers only once', {}, async g => {
+  const s = table(HANDS), action = offer(0, [1]);
+  await sit(g, s, 1);
+  const { events } = R.perform(s, action);
+  await g.page.evaluate(args => {
+    for (const name of ['settings', 'rules']) IT.Dialogs.open(name);
+    IT.game.receive(...args);
+  }, [S.viewFor(s, 1), S.eventsFor(events, 1), { type: action.type, player: 0 }, false]);
+  await g.key('Escape');                                // at once: a look at the page would count as a click
+  assert.deepEqual(await notes(g), [['request', { type: 'replyTrade', player: 1, accept: false }]]);
+  await move(g, s, 1, { type: 'replyTrade', player: 1, accept: false });
+  assert.equal(await g.title(), 'Settings');
+});
+
 test('several people hand in cards at once, and a computer can take the seat of one', {}, async g => {
   const s = table([{ ore: 8 }, { clay: 9 }, { grain: 10 }, {}], { phase: 'discard', discards: { 0: 4, 1: 4, 2: 5 }, resumePhase: 'main' });
   await sit(g, s, 1);

@@ -53,7 +53,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .icon { width: 1.5em; height: 1.5em; flex: none; display: inline-block; vertical-align: middle; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* After a click or a tap (.by-pointer, from ui.js) the page moves the focus by itself. That needs no ring
- * until a key is pressed, except where one can type. */
+ * until a key is pressed, except where one can type. Safari would draw one of its own. */
+:where(.by-pointer) :focus-visible { outline: none; }
 :where(:root:not(.by-pointer)) :focus-visible, input:focus-visible { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
 
 /* ---- 3. Panels and buttons ------------------------------------------------------------- */
@@ -943,7 +944,7 @@ html:has(dialog[open]) { overflow: hidden; }
   background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 55%) var(--deep);
   color: #fff; box-shadow: var(--shadow-sm);
 }
-.seg input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
+:root:not(.by-pointer) .seg input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf7; }
 
 /* Not now, or not for a guest. What is chosen stays readable. */
 .seg input:disabled { cursor: not-allowed; }
@@ -1032,7 +1033,7 @@ legend, .step-heads, .swap > div > b { padding: 0; font-size: 14px; line-height:
 .choices.take .res-card { column-gap: 0; }
 .choice input:hover:not(:disabled, :checked) + .res-card { transform: translateY(-2px); }
 .choice input:checked + .res-card { box-shadow: 0 0 0 3.5px var(--gold), 0 0 0 5px #8a6420, var(--shadow); }
-.choice input:focus-visible + .res-card { outline: 3px solid #12333a; outline-offset: 5px; }
+:root:not(.by-pointer) .choice input:focus-visible + .res-card { outline: 3px solid #12333a; outline-offset: 5px; }
 /* The tick hangs on the lower corner, clear of the number and of the words around the card. */
 .choice .tick { display: none; position: absolute; z-index: 1; top: calc(var(--res-h) - 11px); right: -8px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--deep); color: #fff; box-shadow: 0 0 0 2px #fffdf7; }
 .choice input:checked ~ .tick { display: block; }

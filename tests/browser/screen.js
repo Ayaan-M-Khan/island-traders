@@ -236,6 +236,26 @@ describe('The game screen', { concurrency: 4 }, () => {
     ]);
   });
 
+  check('the focus has a ring for the keyboard, and none after a click', {}, async g => {
+    const ring = () => g.page.evaluate(() => {
+      const a = document.activeElement;
+      return getComputedStyle(a.matches('input') ? a.nextElementSibling : a).outlineStyle;
+    });
+    for (const [command, hand] of [['settings', {}], ['rules', {}], ['trade', { timber: 4 }], ['trade', { timber: 3 }]]) {
+      await g.stage(scene([hand]));
+      await g.press(command);
+      assert.equal(await ring(), 'none', command + ', by mouse');
+      await g.keys('Escape');
+      await g.focusOn(`[data-do=${command}]`);
+      await g.keys('Enter');
+      assert.equal(await ring(), 'solid', command + ', by key');
+      // For Safari the focus stays visible wherever a click moves it. Other browsers only think so after a key.
+      await g.page.evaluate(() => dispatchEvent(new PointerEvent('pointerdown')));
+      assert.equal(await ring(), 'none', command + ', by key and then by mouse');
+      await g.keys('Escape');
+    }
+  });
+
   check('tooltips come and go with the pointer, the keyboard and the finger', {}, async g => {
     await g.stage(scene([PLENTY]));
     await g.hover('card');

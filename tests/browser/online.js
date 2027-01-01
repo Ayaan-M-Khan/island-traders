@@ -390,6 +390,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     await stage(ayla, middle(1, { phase: 'steal', stealFrom: [3], resumePhase: 'main' }));
     await ben.press('rob:3');
     await cleo.reads('Ben took a card from Mako.');
+    await ben.until(() => said.some(text => /^You took 1 \w+ from Mako$/.test(text)));
     const robbed = async p => (await wire(p)).flatMap(m => m.events || []).filter(e => e.type === 'steal').map(e => 'res' in e);
     assert.deepEqual([await robbed(ben), await robbed(cleo)], [[true, true], [true, false]]);
   });
@@ -520,7 +521,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     await host.run(() => IT.Room.set('players', 2));
     assert.equal((await host.room()).settings.players, 4, 'there are three people');
     await host.run(() => IT.Room.set('players', 3));
-    await sam2.until(() => IT.Room.info().seat === 2);
+    for (const [p, seat] of [[sam, 1], [sam2, 2]]) await p.until(seat => IT.Room.info().seat === seat, seat);
     assert.deepEqual([(await sam.room()).seat, await names(sam2)], [1, ['Host', 'Sam', 'sam 2', '']]);
     await sam2.page.reload();
     await sam2.is('lobby');

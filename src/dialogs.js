@@ -789,8 +789,9 @@
     root.addEventListener('change', onControl);
     root.addEventListener('input', onControl);
     root.addEventListener('keydown', onKey);
-    // These two do not bubble. A browser may close a dialog without asking, hence the second.
-    root.addEventListener('cancel', e => { e.preventDefault(); dismiss(); }, true);
+    // These two do not bubble. A browser may close a dialog without asking, or several with one Escape,
+    // hence the second. By then the answer to the first may have put a new one on top.
+    root.addEventListener('cancel', e => { e.preventDefault(); if (shown.length && top().box === e.target) dismiss(); }, true);
     root.addEventListener('close', e => {
       const entry = shown.find(x => x.box === e.target);
       if (!entry) return;
