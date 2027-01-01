@@ -1,0 +1,252 @@
+/* page.js: the eyes and hands of a player, for flows.js.
+ *
+ * launch() starts a browser, or says why there is none. open() opens the real page, straight from
+ * the folder, in a window with its own storage. What it returns has three kinds of tools:
+ *
+ *   look    state() reads the game and insists that the screen shows the same. The others read more.
+ *   act     press() a button, place() something on the map, pick() and count() in a dialog, hit a key().
+ *   set up  stage() a situation and rig() the dice, but never the move that is being tested.
+ *
+ * The page answers every click at once, so nothing here has to wait, except for the rivals.
+ */
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execSync } = require('node:child_process');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const IT = require('../load.js').load();
+
+const PAGE = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
+
+/* ---- The browser ---------------------------------------------------------------------------- */
+
+/* Playwright is not part of the game. It may be installed here, on NODE_PATH, or globally. */
+function findPlaywright() {
+  const globally = () => path.join(execSync('npm root -g', { stdio: 'pipe' }).toString().trim(), 'playwright');
+  for (const where of [() => 'playwright', globally]) {
+    try { return require(where()); } catch (e) { /* look in the next place */ }
+  }
+  return null;
+}
+
+/* A browser, or a sentence that says why there is none. */
+async function launch() {
+  const playwright = findPlaywright();
+  if (!playwright) return 'Playwright is not installed. Get it with: npm install -g playwright';
+  try {
+    return await playwright.chromium.launch();
+  } catch (e) {
+    if (!/Executable doesn't exist/.test(e.message)) throw e;
+    return 'Playwright has no browser yet. Get one with: npx playwright install chromium';
+  }
+}
+
+/* ---- Inside the page ------------------------------------------------------------------------- */
+
+/* Runs before the game does, and again after a reload. */
+function prepare({ speed, seed }) {
+  // Short waits get shorter, so that rivals think fast. What is there to be read stays as long as ever.
+  const { setTimeout } = window;
+  window.speed = speed;
+  window.setTimeout = (run, ms, ...rest) => setTimeout(run, ms < 1600 ? ms * window.speed : ms, ...rest);
+  // The same chances every time, so that a test plays the same game every time.
+  Math.random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+
+  /* Tools for the functions below. Buttons and words are looked up in the topmost dialog, if there is one. */
+  window.all = (q, box = document.querySelector('dialog:last-of-type') || document) => [...box.querySelectorAll(q)];
+  window.words = node => node.textContent.replace(/\s+/g, ' ').trim();
+  /* Everything one can point at on the map, where a thing is drawn, and how far apart two things are. */
+  window.places = () => {
+    const { vertices, hexes, edges } = IT.Board.topo;
+    const half = (a, b, axis) => (vertices[a][axis] + vertices[b][axis]) / 2;
+    return { vertex: vertices, hex: hexes, edge: edges.map(({ id, a, b }) => ({ id, x: half(a, b, 'x'), y: half(a, b, 'y') })) };
+  };
+  window.spot = node => { const [x, y] = node.getAttribute('transform').match(/-?[\d.]+/g); return { x: +x, y: +y }; };
+  window.apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+}
+
+/* The state, and next to it what a player sees, in the same words: numbers in the panels, and on
+ * the map every piece with its place and the seat whose colour it has. */
+function look() {
+  const see = (q, box = document) => all(q, box), number = node => +node.textContent.match(/\d+/)[0];
+  const at = (kind, node) => places()[kind].find(p => apart(p, spot(node)) < 20).id;   // tokens stand off centre
+  const player = node => IT.SEATS.findIndex(seat => node.innerHTML.includes(seat.color));
+  const word = (node, prefix) => node.classList[1].slice(prefix.length);
+  const tokens = Object.fromEntries(see('.ba-token').map(t => [at('hex', t), number(t)]));
+  return {
+    state: IT.game.state,
+    offered: see('.pick').map(p => at(document.querySelector('#board-map').dataset.picks, p)).sort((a, b) => a - b),
+    shown: {
+      points: number(document.querySelector('.vp')),
+      hand: Object.fromEntries(see('.res-card[data-res]').map(c => [c.dataset.res, number(c)])),
+      dice: see('.dice .die').map(d => see('circle', d).length / 2),                   // a pip is two circles
+      plaques: see('.plaque').map(p => see('.plaque-points, .plaque-stats li', p).map(number).slice(0, 4)),
+      tiles: see('.ba-tile').map((t, h) => ({ terrain: word(t, 'ba-tile-'), token: tokens[h] || null })),
+      roads: Object.fromEntries(see('.map-roads > *').map(r => [at('edge', r), player(r)])),
+      buildings: Object.fromEntries(see('.map-buildings > *')
+        .map(b => [at('vertex', b), { player: player(b), type: word(b, 'ba-') }])),
+      raider: at('hex', document.querySelector('.ba-raider'))
+    }
+  };
+}
+
+/* Everything there is to read: words, tooltips and labels, but not the news, which come and go. */
+function read() {
+  return [...document.querySelectorAll('.game-screen *, dialog *')]
+    .filter(node => !node.closest('#toasts, #live, #float-tip, .map-floats'))
+    .flatMap(node => [node.dataset.tip, node.getAttribute('aria-label'), node.children.length ? null : words(node)])
+    .filter(Boolean).sort();
+}
+
+/* What everyone should get for a roll, read off the map as a person would. Each tile and each building
+ * says in its tooltip what it is, and a building touches the tiles whose middle is one side, 60, away. */
+function owed(total) {
+  const hands = IT.game.state.players.map(() => Object.fromEntries(IT.RESOURCES.map(r => [r, 0])));
+  for (const tile of all('.map-tips > *')) {
+    const [, res, token] = tile.dataset.tip.match(/pays (\w+) on an? (\d+)/) || [];
+    if (+token !== total) continue;
+    for (const building of all('.map-buildings > *').filter(b => apart(spot(tile), spot(b)) < 61)) {
+      const { tip } = building.dataset, owner = IT.SEATS.findIndex(seat => tip.startsWith(seat.name));
+      hands[owner][res] += tip.endsWith('haven') ? 2 : 1;
+    }
+  }
+  return hands;
+}
+
+/* Where to click for a place on the map. */
+function onMap([kind, id]) {
+  const { x, y } = places()[kind][id], m = document.querySelector('#board-map').getScreenCTM();
+  return [m.a * x + m.e, m.d * y + m.f];
+}
+
+/* Where to click for a button or another control: in the middle, and nothing may lie on top of it there. */
+function onControl([q, grey]) {
+  const target = all(q).filter(node => node.checkVisibility()).pop();
+  if (!target) throw new Error('There is no ' + q);
+  if (!grey && target.getAttribute('aria-disabled')) throw new Error(q + ' is greyed out');
+  target.scrollIntoView({ block: 'nearest' });
+  const { x, y, width, height } = target.getBoundingClientRect(), middle = [x + width / 2, y + height / 2];
+  if (!target.contains(document.elementFromPoint(...middle))) throw new Error(q + ' is covered');
+  return middle;
+}
+
+/* Why is a button greyed out? null if it is not. On the dashboard its tooltip has to know. */
+function greyed(command) {
+  const [button] = all(`[data-do="${command}"]`);
+  return button.getAttribute('aria-disabled') ? (button.dataset.tip || 'greyed out').split('|')[0] : null;
+}
+
+/* ---- A window with the game ---------------------------------------------------------------------- */
+
+const sum = list => list.reduce((n, m) => n + m, 0);
+
+/* What a player has: 1 point for an outpost, 2 for a haven, 2 for each award, and 1 for each Hidden
+ * Cache, unless those are still a secret. */
+function points(s, id, secret) {
+  const built = Object.values(s.buildings).filter(b => b.player === id).map(b => (b.type === 'haven' ? 2 : 1));
+  const awards = [s.longestRoad, s.network].filter(award => award.player === id).map(() => 2);
+  const caches = s.players[id].cards.filter(c => c.type === 'cache' && !secret).map(() => 1);
+  return sum([...built, ...awards, ...caches]);
+}
+
+/* settings: what differs from the usual ones, or null for a first visit that changes nothing.
+ * speed: how much of a short wait is left. 1 is real time.
+ * The rest describes the device: a small laptop, unless something else is asked for. */
+async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce', ...more });
+  const page = await context.newPage(), problems = [];
+  page.setDefaultTimeout(20000);
+  page.on('console', m => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });
+  page.on('pageerror', e => problems.push(e.stack));
+  await page.addInitScript(prepare, { speed, seed });
+  await page.goto(PAGE);
+  // Not by writing into localStorage in prepare(): on a page from disk, Chromium now and then loses
+  // what is stored if that happens before the page itself is there.
+  if (settings) {
+    await page.evaluate(settings => {
+      for (const key in settings) IT.game.setSetting(key, settings[key]);
+      IT.game.newGame();
+    }, { offers: false, sound: false, ...settings });
+  }
+
+  /* The state of the game. The screen has to show the same, whatever a test is about. */
+  async function state() {
+    const { state: s, shown } = await page.evaluate(look), over = s.phase === 'over';
+    assert.deepEqual(shown, {
+      points: points(s, 0),
+      hand: s.players[0].hand,
+      dice: s.dice || [5, 2],
+      plaques: s.players.map(p => [points(s, p.id, !p.human && !over), sum(Object.values(p.hand)), p.cards.length, p.links]),
+      tiles: s.tiles, roads: s.roads, buildings: s.buildings, raider: s.raider
+    });
+    return s;
+  }
+
+  const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
+  async function place(kind, id) {
+    // At this speed, two taps on one tile can be a double tap, which the map ignores. So touch the empty corner first.
+    if (more.hasTouch) await point(3, 3);
+    await point(...await page.evaluate(onMap, [kind, id]));
+  }
+  async function count(side, bundle) {
+    for (const r in bundle) for (let n = bundle[r]; n > 0; n--) await click(`.stepper:has([data-key="${side}.${r}"]) .more`);
+  }
+
+  /* Put a situation on the table: a whole state, or a change to the one that lies there. Rivals who
+   * were about to move forget about it. They wait for go(), or for my next move. */
+  async function stage(what) {
+    let s = what;
+    if (typeof what === 'function') what(s = await state());
+    await page.evaluate(([s, fresh]) => {
+      IT.game.hold(true);
+      IT.game.held = false;
+      IT.game.state = s;
+      if (fresh) IT.UI.newBoard(); else IT.UI.update([]);
+    }, [s, s === what]);
+  }
+
+  /* Load the dice: the next roll shows these two numbers. */
+  async function rig(a, b) {
+    for (let seed = 1; ; seed++) {
+      const rng = { seed }, die = () => 1 + Math.floor(IT.Board.nextRandom(rng) * 6);
+      if (die() === a && die() === b) return page.evaluate(seed => { IT.game.state.rng.seed = seed; }, seed);
+    }
+  }
+
+  return {
+    page, problems,
+    // look
+    state,
+    offered: async () => (await page.evaluate(look)).offered,
+    text: q => page.evaluate(q => words(all(q)[0] || document.querySelector(q)), q),
+    texts: q => page.evaluate(q => all(q).map(words), q),
+    title: () => page.evaluate(() => (document.querySelector('dialog') ? words(all('h1, h2')[0]) : null)),
+    why: command => page.evaluate(greyed, command),
+    read: () => page.evaluate(read),
+    owed: total => page.evaluate(owed, total),
+    until: test => page.waitForFunction(`(${test})(IT.game.state)`),
+    // act
+    press: command => click(`[data-do="${command}"]`),
+    poke: command => click(`[data-do="${command}"]`, true),        // the same, although it is greyed out
+    hover: async command => page.mouse.move(...await page.evaluate(onControl, [`[data-do="${command}"]`, true])),
+    place,
+    pick: (name, value) => click(`label:has(input[name="${name}"]${value === undefined ? '' : `[value="${value}"]`})`),
+    count,
+    key: key => page.keyboard.press(key),
+    // set up
+    stage, rig,
+    go: () => page.evaluate(() => IT.game.hold(false)),
+    rival: move => page.evaluate(move => { IT.game.act(move); }, move),
+    /* These rivals say yes to an offer, and the others no. Apart from that they all think for themselves. */
+    agree: (...yes) => page.evaluate(yes => {
+      const { next } = IT.AI;
+      IT.AI.next = (s, id) => (!s.proposal || s.proposal.from === id ? next(s, id)
+        : { type: 'replyTrade', player: id, accept: yes.includes(id) });
+    }, yes),
+    close: () => context.close()
+  };
+}
+
+module.exports = { IT, launch, open, points };
