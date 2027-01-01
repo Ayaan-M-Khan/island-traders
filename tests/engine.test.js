@@ -1359,3 +1359,79 @@ test('only old games are changed, and nothing that is no game can upset it', () 
     assert.doesNotThrow(() => IT.Migrate.game(junk), JSON.stringify(junk));
   }
 });
+
+/* ---- Pictures and colours -------------------------------------------------------------------- */
+
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const ROOT = path.join(__dirname, '..');
+const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
+
+/* The files that draw need no page for it, only the names and the map of the game. */
+function pictures() {
+  const outer = globalThis.IT;
+  globalThis.IT = load();
+  for (const name of ['icons', 'boardArt', 'scenes']) vm.runInThisContext(read(`src/${name}.js`), { filename: name + '.js' });
+  const drawn = globalThis.IT;
+  globalThis.IT = outer;
+  return drawn;
+}
+
+/* A colour in OKLab, where distance is how different two colours look, as seen with each kind of
+ * colour vision (Machado, Oliveira and Fernandes, 2009). */
+const VISION = {
+  usual: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  protanopia: [.152286, 1.052583, -.204868, .114503, .786281, .099216, -.003882, -.048116, 1.051998],
+  deuteranopia: [.367322, .860646, -.227968, .280085, .672501, .047413, -.01182, .04294, .968881],
+  tritanopia: [1.255528, -.076749, -.178779, -.078411, .930809, .147602, .004733, .691367, .3039]
+};
+const times = (m, v) => [0, 3, 6].map(i => m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2]);
+const light = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+function seen(color, vision) {
+  const cones = times([.41222, .53633, .05145, .2119, .6807, .1074, .0883, .28172, .62998], times(VISION[vision], light(color)).map(v => Math.min(1, Math.max(0, v))));
+  return times([.21045, .79362, -.00407, 1.978, -2.42859, .45059, .0259, .78277, -.80868], cones.map(Math.cbrt));
+}
+const apart = (a, b, vision) => Math.hypot(...seen(a, vision).map((v, i) => v - seen(b, vision)[i]));
+
+test('fiber and flax are gone from everything a player gets', () => {
+  const files = ['index.html', 'styles.css', ...fs.readdirSync(path.join(ROOT, 'src')).filter(f => f !== 'migrate.js').map(f => 'src/' + f)];
+  for (const name of files) assert.doesNotMatch(read(name), /fib(er|re)|flax/i, name);
+});
+
+test('every resource has an icon, and every terrain a picture without gaps', () => {
+  const { Icons, BoardArt, Scenes } = pictures(), defs = BoardArt.defs();
+  for (const r of RES) assert.ok(Icons.names.includes(r), r);
+  for (const terrain of Object.keys(IT.TERRAIN_NAMES)) {
+    for (const hex of topo.hexes) {
+      const tile = BoardArt.tile(terrain, hex);
+      assert.doesNotMatch(tile, /undefined|NaN/, terrain);
+      for (const [, id] of tile.matchAll(/(?:href="#|url\(#)([\w-]+)/g)) assert.ok(defs.includes(`id="${id}"`), `${terrain} needs ${id}`);
+    }
+  }
+  for (const scene of ['menu', 'harbor', 'victory']) {
+    const svg = Scenes[scene]();
+    assert.doesNotMatch(svg, /undefined|NaN/, scene);
+    for (const [, id] of svg.matchAll(/(?:href="#|url\(#)([\w-]+)/g)) assert.ok(svg.includes(`id="${id}"`), `${scene} needs ${id}`);
+  }
+});
+
+test('the colours of the cards can be read and told apart, also with a colour vision deficiency', () => {
+  const colors = RES.map(r => IT.RES_INFO[r].color), lum = c => light(c).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], .05);
+  assert.ok(lum(IT.RES_INFO.sheep.color) / lum('#213c3d') > 4.5, 'dark words on a sheep card');
+  for (const vision in VISION) {
+    for (const [i, a] of colors.entries()) for (const b of colors.slice(i + 1)) {
+      // The sheep come last, so b is theirs. The closest of the others are timber and clay, at .054.
+      const least = b === IT.RES_INFO.sheep.color ? .1 : .05;
+      assert.ok(apart(a, b, vision) > least, `${a} and ${b}, ${vision}: ${apart(a, b, vision).toFixed(3)}`);
+    }
+  }
+});
+
+test('the app icon is there in every size, without transparency', () => {
+  assert.match(read('icons/icon.svg'), /viewBox="0 0 512 512"/);
+  for (const [name, size] of [['icon-192', 192], ['icon-512', 512], ['maskable-512', 512], ['apple-touch-icon', 180]]) {
+    const png = fs.readFileSync(path.join(ROOT, 'icons', name + '.png'));
+    assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', size, size], name);
+    assert.ok([2, 3].includes(png[25]) && !png.includes('tRNS'), name + ' is opaque');
+    assert.ok(png.length < 60000, name + ' is small');
+  }
+});
