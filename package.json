@@ -13,6 +13,6 @@
     "start": "node server.js",
     "build": "node server.js --build",
     "lint": "node --check server.js && node --check sw.js && for file in src/*.js; do node --check $file || exit 1; done",
-    "test": "node --test tests/engine.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/net.test.js"
+    "test": "node --test tests/engine.test.js tests/maps.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/net.test.js"
   }
 }
