@@ -410,7 +410,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
  *   path .spot-pulse-road .spot-road-edge .spot-road .spot-road-core          tile .spot-tile
  * camera.js knows how large the map is on this screen, and says in --mark how large its marks should be. */
 .map-picks { --road: min(1.7, var(--mark)); --tile: min(1.5, var(--mark)); --ghost: clamp(1, var(--mark), 1.5); }
-.spot, .spot-core, .spot-pulse, .spot-ring, .spot-ring-edge { scale: var(--mark); }
+.spot, .spot-core, .spot-pulse { scale: var(--mark); }
+.spot-ring, .spot-ring-edge, .spot-pulse:has(~ .spot-ring) { scale: min(1.6, var(--mark)); }
 .pick { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pick:focus { outline: none; box-shadow: none; }          /* .pick-ring does that, in the shape of the place */
 .pick-hit { fill: transparent; }
