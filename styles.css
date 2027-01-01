@@ -176,6 +176,10 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .turn-pill .turn-clock { flex: none; margin: -2px -9px -2px 10px; }
 .dialog-head .turn-clock { box-shadow: inset 0 0 0 1.5px var(--line); font-size: 15px; line-height: 30px; }
 #prompt-clock { display: none; }
+@container board (min-width: 560px) and (max-width: 699px) {
+  .turn-pill:has(.turn-clock) { max-width: 250px; }
+  .board-panel:has(.turn-pill .turn-clock) .prompt { right: 264px; }
+}
 
 /* ---- 3. Player plaques ---------------------------------------------------------------------------- */
 .plaques {
@@ -256,7 +260,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 @container board (max-width: 699px) {
   .plaques.many { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .board-panel:has(.many) .board-map { top: 158px; height: calc(100% - 224px); }
+  .board-panel:has(.many) .board-map { top: 184px; height: calc(100% - 250px); }
 }
 /* Where that column hides the sea west of the island, the boat sails below it and nothing peeks out. Nor
  * does anything at the edges of a board with little sea. */

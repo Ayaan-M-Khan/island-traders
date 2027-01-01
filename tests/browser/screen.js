@@ -495,6 +495,11 @@ describe('The game screen', { concurrency: 4 }, () => {
         assert.deepEqual(all, Array(7).fill(true), moment);
         const clock = await g.page.evaluate(() => [...document.querySelectorAll('.game-screen .turn-clock')].filter(n => n.getBoundingClientRect().width > 20 && !n.closest('.turn-pill') === (innerWidth < 1000 || innerHeight <= 520)).map(words));
         assert.deepEqual(clock, ['0:09'], moment);
+        assert.deepEqual(await g.page.evaluate(() => {
+          const at = q => [...document.querySelectorAll(q)].map(n => n.getBoundingClientRect()), pill = at('.turn-pill')[0], inside = at('.turn-pill .turn-clock')[0];
+          const over = at('.plaque').some(p => at('.ba-tile').some(t => Math.min(p.right, t.right) - Math.max(p.left, t.left) > 12 && Math.min(p.bottom, t.bottom) - Math.max(p.top, t.top) > 12));
+          return [pill.width > 20 && inside.right > pill.right, over];
+        }), [false, false], `${moment}: the clock is whole, and no player lies on the island`);
       }
     });
   }
