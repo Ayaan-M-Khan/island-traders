@@ -415,7 +415,7 @@
   /* A guest's move. What is plainly wrong is refused at once, and the host decides the rest. */
   function request(action) {
     const no = error => ({ ok: false, error, events: [] });
-    if (room.status !== 'playing') return no('The connection is gone. Trying to get it back.');
+    if (room.status !== 'playing') return no(room.status === 'failed' ? room.error : 'The connection is gone. Trying to get it back.');
     if (room.waiting) return no('');    // the last move is still on its way. Nothing to say
     const error = IT.Rules.validate(game.state, { ...action, player: room.seat });
     if (error) return no(error);

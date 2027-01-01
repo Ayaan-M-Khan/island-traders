@@ -572,6 +572,12 @@ describe('Playing together', { concurrency: 4 }, () => {
     const [ayla, ben] = await table('Ayla', 'Ben'), plenty = [3, 3, 3, 3].map(all);
     const cards = async () => (await ayla.state()).players[1].cards.length, free = () => ben.until(() => !IT.Room.info().pending);
     const buy = { type: 'buyCard', player: 1 };
+    /* From now on nothing that Ben sends gets out, until letGo(). */
+    const hold = () => ben.run(() => {
+      const { fetch } = window, open = new Promise(go => { window.letGo = () => { window.fetch = fetch; go(); }; });
+      window.fetch = async (...what) => { if (/send$/.test(what[0])) await open; return fetch(...what); };
+      wire.length = 0;
+    });
     await stage(ayla, middle(1, {}, plenty));
     await ben.prompt('Build, trade or end your turn');
 
@@ -582,11 +588,7 @@ describe('Playing together', { concurrency: 4 }, () => {
     assert.equal(await cards(), 1);
 
     // A move on its way is not over because somebody else has done something.
-    await ben.run(() => {
-      const { fetch } = window, open = new Promise(go => { window.letGo = () => { window.fetch = fetch; go(); }; });
-      window.fetch = async (...what) => { if (/send$/.test(what[0])) await open; return fetch(...what); };
-      wire.length = 0;
-    });
+    await hold();
     await ben.move(buy);
     await ayla.run(() => IT.game.setSetting('difficulty', 'hard'));
     await ben.until(() => wire.length > 0);
@@ -595,9 +597,11 @@ describe('Playing together', { concurrency: 4 }, () => {
     await free();
     assert.equal(await cards(), 2);
 
-    // The turn has ended in the meantime.
+    // The turn has ended before the move arrives.
+    await hold();
     await ben.move(buy);
     await ayla.run(() => IT.game.act({ type: 'endTurn', player: 1 }));
+    await ben.run(() => letGo());
     await ben.hears('It is not your turn.');
     await free();
     assert.equal(await cards(), 2);
