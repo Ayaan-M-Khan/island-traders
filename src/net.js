@@ -24,8 +24,10 @@
     open: 20000,      // a host gives up if no way has opened by then
     search: 60000     // a guest looks for a lost host for this long
   };
-  const PAUSES = [300, 700, 1500, 3000, 5000, 8000];    // between attempts. The last one repeats
-  const pauseAfter = n => PAUSES[Math.min(n, PAUSES.length - 1)];
+  /* Between attempts: short at first, then longer and longer. A guest is in a hurry to find the host.
+   * A host without a meeting point can play on, so there is no need to knock every few seconds. */
+  const pauseAfter = (tries, longest = 8000) => Math.min(300 * 2 ** tries, longest);
+  const PATIENT = 60000;
 
   /* What went wrong, in words that say what to do about it. */
   const SAY = {
@@ -77,13 +79,6 @@
     for (const [who, what] of on) who.addEventListener(what, stop);
   });
 
-  /* For fetch: give up after a while. */
-  function within(ms) {
-    const cut = new AbortController();
-    setTimeout(() => cut.abort(), ms);
-    return cut.signal;
-  }
-
   /* Greets the other side every now and then, and calls dead() once it has been silent for too long.
    * A tick that comes late means that this tab was asleep. That says nothing about the other side,
    * so it gets one more round to answer. */
@@ -107,7 +102,7 @@
     // A page from a folder has no server at all, and GitHub Pages has nothing but files.
     if (relay || !/^http/.test(location.protocol) || /\.github\.io$/.test(location.hostname)) return relay;
     try {
-      const answer = await fetch('rooms/health', { cache: 'no-store', signal: within(3000) });
+      const answer = await fetch('rooms/health', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
       relay = answer.ok && (await answer.json()).relay === 'island-traders';
     } catch (e) { /* some other server */ }
     return relay;
@@ -117,7 +112,8 @@
 
   /* One line to the relay. What comes in is a single answer that never ends. What goes out is posted,
    * one post at a time so that nothing overtakes. Both directions are numbered, so when the answer
-   * breaks off, asking again brings what was missed, and a post that got lost is simply repeated. */
+   * breaks off, asking again brings what was missed, and a post that got lost is simply repeated.
+   * (Proxies cut long answers as a matter of course. Google Cloud Run does it every five minutes.) */
   function session(code, hello, on) {
     const line = secret(), queue = [];
     let got = 0, sent = 0, open = false, closed = false, posting = false, owing = false, cut = null;
@@ -134,16 +130,13 @@
       try {
         const answer = await post('listen', { ...hello, resume: open }, cut.signal);
         status = answer.status;
-        if (answer.ok) {
-          if (!open) { open = true; on.open(); }
-          await read(answer.body.getReader());
-        }
+        if (answer.ok) await read(answer.body.getReader());
       } catch (e) { /* it broke off, or there is no network */ }
       if (closed) return;
       // A refusal is final. Anything else may be a hiccup, as long as it does not last.
       if (REFUSED[status]) return end(REFUSED[status]);
       if (!open || watch.silence() >= times.quiet) return end('net');
-      await pause(PAUSES[0]);
+      await pause(pauseAfter(0));
       if (!closed) listen();
     }
 
@@ -153,6 +146,8 @@
         const { done, value } = await reader.read();
         if (done || closed) return;
         watch.heard();
+        // Only now is it sure that answers get through bit by bit. Some proxies hold them back.
+        if (!open) { open = true; on.open(); }
         const events = (text + decoder.decode(value, { stream: true })).split('\n\n');
         text = events.pop();
         for (const e of events) if (e.startsWith('data: ') && !closed) take(JSON.parse(e.slice(6)));
@@ -170,6 +165,7 @@
     async function flush() {
       if (posting || !open) return;
       posting = true;
+      await null;                       // whatever else is sent in this moment goes into the same post
       while (!closed && (queue.length || owing)) {
         owing = false;
         const body = { n: ++sent, out: parcel() };
@@ -185,7 +181,7 @@
     }
     async function delivered(body) {
       try {
-        const { status } = await post('send', body, within(times.dial));
+        const { status } = await post('send', body, AbortSignal.timeout(times.dial));
         if (status === 404) cut.abort();          // the relay has forgotten us. listen() sorts it out
         return status < 500;
       } catch (e) { return false; }
@@ -203,7 +199,7 @@
         if (closed) return;
         stop();
         const bye = body => navigator.sendBeacon(address('leave'), new Blob([JSON.stringify({ line, got, ...body })], { type: 'application/json' }));
-        if (open) bye({ n: sent + 1, out: queue }) || bye({});
+        bye({ n: sent + 1, out: queue }) || bye({});
       }
     };
   }
@@ -234,12 +230,11 @@
     }
 
     (async () => {
-      for (let n = 0; !closed; n++) {
+      for (let tries = 0; !closed; tries++) {
         const why = await knock();
         [...guests.keys()].forEach(leave);
-        if (on.down('relay', why)) n = 0;
-        if (why === 'moved') return;
-        await pause(pauseAfter(n));
+        if (on.down('relay', why)) tries = 0;
+        await pause(pauseAfter(tries, PATIENT));
       }
     })();
     return { close() { closed = true; now.close(); } };
@@ -316,7 +311,7 @@
       if (closed) return;
       clearTimeout(timer);
       on.down('direct', why);
-      timer = setTimeout(enter, pauseAfter(tries++));
+      timer = setTimeout(enter, pauseAfter(tries++, PATIENT));
     }
 
     enter();
@@ -368,20 +363,22 @@
    * `peer` in the other calls is the line to one guest, and can be used as a key. */
   function host({ code, onStatus, onMessage, onLeave, onBeat }) {
     const up = new Set(), ways = [];
-    let closed = false, been = false, problem = 'net';
+    let closed = false, problem = 'net';
 
     const on = {
       up(way) {
+        const first = !up.size;
         up.add(way);
         clearTimeout(timer);
-        if (up.size === 1 && !closed) onStatus('open', '');
-        been = true;
+        if (first && !closed) onStatus('open', '');
       },
       /* Returns true if this way was open until now. */
       down(way, why) {
-        problem = why;
         const had = up.delete(way);
-        if (why === 'moved') fail(); else if (had && !up.size && !closed) onStatus('lost', words('lost'));
+        problem = why;
+        // The code belongs to somebody else, or to our own other tab. No waiting will change that.
+        if (why === 'moved' || why === 'taken') fail();
+        else if (had && !up.size && !closed) onStatus('lost', words('lost'));
         return had;
       },
       message(line, data) { if (!closed) onMessage(line, data); },
