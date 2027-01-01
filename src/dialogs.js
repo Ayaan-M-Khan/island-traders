@@ -39,7 +39,6 @@
   let acting = false;                   // is a button here making a move at this moment?
   let announced = null, timer = null;   // the game whose result has been shown, and the wait for it
   let celebrateTimer = null;            // removes transient confetti DOM after the burst finishes
-  const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   /* ---- 1. Words and markup ---------------------------------------------------------------- */
 
