@@ -119,11 +119,12 @@ test('an invitation asks for nothing but a name', {}, async g => {
   await g.page.fill('#room-name', 'Ben');
   await g.key('Enter');
   assert.deepEqual(await notes(g), [['join', CODE, 'Ben']]);
-  await g.press('room-other');
-  assert.equal(await g.title(), 'Play online');
   await g.page.evaluate(() => { invited = 'CDFGH'; });  // another link, while the dialog is open
   await show(g);
   assert.equal(await g.title(), 'You are invited to room CDFGH');
+  assert.equal(await g.page.inputValue('#room-name'), 'Ben');
+  await g.press('room-other');
+  assert.equal(await g.title(), 'Play online');
 });
 
 /* ---- The waiting room --------------------------------------------------------------------------------- */
@@ -206,7 +207,17 @@ test('when the line is down, it says so and offers a way', {}, async g => {
   await now(g, room('host', 'failed', ['Ayla'], { error: 'The meeting point does not answer.' }));
   assert.equal(await g.title(), 'The room is not open');
   await g.press('room-retry');
-  assert.deepEqual(await notes(g), [['retry'], ['leave'], ['retry']]);
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['retry'], ['leave'], ['retry'], ['leave']]);
+  // The host is cut off while the others wait.
+  await now(g, room('host', 'opening', ['Ayla', 'Ben'], { error: 'You seem to be offline.' }));
+  assert.equal(await g.title(), 'Connection lost');
+  assert.match((await g.texts('.room-wait p')).join(' '), /^You seem to be offline\. .* opens again by itself/);
+  await g.press('room-leave');
+  assert.equal(await g.text('.sure'), 'If you leave, the room closes for everybody.');
+  assert.equal(await focused(g), 'room-stay');
+  await g.press('room-leave');
+  assert.deepEqual(await notes(g), [['leave']]);
 });
 
 /* ---- In the game ------------------------------------------------------------------------------------------ */

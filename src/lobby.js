@@ -28,6 +28,7 @@
   /* A code is read out letter by letter. */
   const spelled = code => [...code].join(' ');
   const KEEP_OPEN = 'Keep this tab open, because the game runs here, in your browser.';
+  const CLOSES = 'If you leave, the room closes for everybody.';
 
   /* ---- The harbour: the code on a line of flags, and a boat for everyone who is there ---------- */
 
@@ -82,13 +83,16 @@
 
   /* A picture, a sentence and the buttons. The title takes the keyboard, so that a second press
    * of Enter cannot hit "Cancel". */
-  const pause = (room, title, text, ...buttons) => head('online', title).replace('<h2 ', '<h2 tabindex="-1" data-home ') +
+  const pause = (room, title, text, ...buttons) => head('online', title).replace('<h2 ', `<h2 tabindex="-1"${draft().sure ? '' : ' data-home'} `) +
     body(harbor(room.role === 'host' && room.status === 'failed' ? '' : room.code, room.seats.length ? inUse(room) : berths(true)),
-      `<div class="room-wait">${text}</div>`) + foot(...buttons);
+      `<div class="room-wait">${text}</div>`) + (draft().sure ? sure(CLOSES, 'Close the Room') : foot(...buttons));
 
-  const opening = room => pause(room, room.role !== 'host' ? `Joining room ${escape(room.code)}` : room.error ? 'Connection lost' : 'Opening your room',
-    `<p>${room.role !== 'host' ? 'One moment. Looking for the room.' : escape(room.error) || 'One moment. Then you can share the code above.'}</p>
-      <p class="slow">This takes longer than usual. Is your internet connection working?</p>`, button('room-leave', 'Cancel', 'quiet'));
+  const opening = room => (room.role === 'host' && room.error
+    ? pause(room, 'Connection lost', `<p>${escape(room.error)}</p><p>As soon as there is a connection, your room opens again by itself, with the same code.</p>`,
+      button('room-leave', 'Close the Room', 'quiet'))
+    : pause(room, room.role === 'host' ? 'Opening your room' : `Joining room ${escape(room.code)}`,
+      `<p>One moment. ${room.role === 'host' ? 'Then you can share the code above.' : 'Looking for the room.'}</p>
+      <p class="slow">This takes longer than usual. Is your internet connection working?</p>`, button('room-leave', 'Cancel', 'quiet')));
 
   const underway = () => !!IT.game.state.online;      // a game is on the table, and not only a room
   const lost = room => pause(room, 'Connection lost',
@@ -145,7 +149,7 @@
       harbor(room.code, inUse(room)), share(room),
       `<div class="room-cols">${people('Who is in', inUse(room).map(s => seat(s, about(s), remove(s))))}
         <section><h3>The game</h3>${options}</section></div>`) +
-      (draft().sure ? sure('If you leave, the room closes for everybody.', 'Close the Room')
+      (draft().sure ? sure(CLOSES, 'Close the Room')
         : foot(`<p class="progress">${!hosting ? `Waiting for ${escape(hostOf(room))} to start`
           : room.canStart ? 'Start when everybody is here.' : 'Share the code. You can start as soon as somebody joins.'}</p>`,
         button('room-leave', hosting ? 'Close the Room' : 'Leave the Room', 'quiet'),
@@ -188,7 +192,7 @@
 
   async function copy(what) {
     const d = draft(), text = info()[what], done = await write(text);
-    Object.assign(d, done ? { copied: what, byHand: '', said: what === 'code' ? 'Code copied.' : 'Link copied.' } : { byHand: text });
+    Object.assign(d, done ? { copied: what, byHand: '', said: what === 'code' ? 'Code copied.' : 'Link copied.' } : { copied: '', byHand: text });
     repaint();
     if (!done) return focus('room-by-hand');
     setTimeout(() => { if (d.copied === what) { d.copied = ''; repaint(); } }, COPIED_MS);
@@ -210,7 +214,7 @@
   }
 
   const commands = {
-    'room-open': () => IT.Room.open(draft().name),
+    'room-open'() { const d = draft(); d.sure = false; IT.Room.open(d.name); },
     'room-join'() {
       const d = draft(), code = d.invite || typed(d.code);
       if (code) { d.error = ''; return IT.Room.join(code, d.name); }
