@@ -1079,7 +1079,6 @@ fieldset:disabled .choices { opacity: .6; }
   .choice .res-card { --res-pic: 22px; --res-num: 19px; column-gap: 1px; }
   .choice small { font-size: 12px; letter-spacing: -.02em; }
   .bundle .res-card { width: 70px; }
-  .hands thead :is(td, th) { padding-inline: 0; font-size: 12px; }
 }
 
 /* ---- 5. What the game asks ------------------------------------------------------------------- */
@@ -1100,6 +1099,7 @@ fieldset:disabled .choices { opacity: .6; }
 .hands td small { font-size: 14px; }
 .hands .changed { background: #f6d88f; font-weight: 700; }
 .hands .lacking { background: #fde8e1; color: #94291c; font-weight: 700; }
+@container dialog (max-width: 300px) { .hands thead td { width: 16%; } .hands thead th { padding-inline: 0; font-size: 12px; letter-spacing: -.02em; } }
 
 /* Online: who else has to answer, and how long an offer still stands. */
 .company { margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
