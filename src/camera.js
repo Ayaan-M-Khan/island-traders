@@ -409,6 +409,8 @@
     svg.after(buttons);
     panel.addEventListener('pointerover', e => { panel.classList.toggle('by-finger', e.pointerType === 'touch'); });
     panel.addEventListener('pointerdown', onDown);
+    // The browser takes a movement for a flick of its own, even where it may not scroll, and Chrome then swallows a tap that follows soon.
+    panel.addEventListener('touchmove', e => { if (gesture && e.cancelable) e.preventDefault(); }, { passive: false });
     addEventListener('pointerdown', () => { used = false; }, true);
     addEventListener('pointermove', onMove);
     addEventListener('pointerup', onUp, true);      // before the tooltips hear of it
