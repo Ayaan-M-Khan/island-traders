@@ -29,7 +29,7 @@
     return a;
   }
 
-  /* Build hexes, vertices (intersections) and edges (paths) with cross references. */
+  /* Build hexes, vertices (corners) and edges (paths) with cross references. */
   function buildTopology() {
     const hexes = [], vertices = [], edges = [];
     const vertexByKey = new Map(), edgeByKey = new Map();

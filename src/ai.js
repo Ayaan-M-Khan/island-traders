@@ -92,7 +92,7 @@
   const CARDS_PER_POINT = 6; // what a victory point costs, roads and detours included
   const CARD_WORTH = 0.7;    // points that an unseen development card is worth on average
 
-  /* Add the cards per roll that a building on intersection v brings. A raided tile counts
+  /* Add the cards per roll that a building on corner v brings. A raided tile counts
    * half, because the raider never stays for long. */
   function addYield(state, v, times, income) {
     for (const h of topo.vertices[v].hexes) {
@@ -134,7 +134,7 @@
 
   const otherEnd = (e, v) => (topo.edges[e].a === v ? topo.edges[e].b : topo.edges[e].a);
 
-  /* Roads a player still needs to reach each intersection, and the first path on the way. */
+  /* Roads a player still needs to reach each corner, and the first path on the way. */
   function reach(state, id, limit) {
     const roads = {}, first = {};
     let front = topo.vertices.map(v => v.id).filter(v => S.connects(state, id, v));
