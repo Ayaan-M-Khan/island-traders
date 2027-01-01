@@ -75,9 +75,10 @@ function scene(hands = [], { seats, players = seats ? seats.length : 4, ...more 
 /* Runs before the game does, and again after a reload. */
 function prepare({ speed, seed }) {
   // Short waits get shorter, so that rivals think fast. What is there to be read stays as long as ever.
+  // And so does the half second after which a finger holds a button, or every slow tap would be one.
   const { setTimeout } = window;
   window.speed = speed;
-  window.setTimeout = (run, ms, ...rest) => setTimeout(run, ms < 1600 ? ms * window.speed : ms, ...rest);
+  window.setTimeout = (run, ms, ...rest) => setTimeout(run, ms < 1600 && ms !== 500 ? ms * window.speed : ms, ...rest);
   // The same chances every time, so that a test plays the same game every time.
   Math.random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
 
@@ -107,7 +108,7 @@ function look() {
     seat: IT.game.seat,
     offered: see('.pick').map(p => at(document.querySelector('#board-map').dataset.picks, p)).sort((a, b) => a - b),
     shown: {
-      points: number(document.querySelector('.vp')),
+      points: number(document.querySelector('.vp') || document.querySelectorAll('.plaque-points')[IT.game.seat]),      // a small screen has only the players
       hand: Object.fromEntries(see('.res-card[data-res]').map(c => [c.dataset.res, number(c)])),
       dice: see('.dice .die').map(d => see('circle', d).length / 2),                   // a pip is two circles
       plaques: see('.plaque').map(p => see('.plaque-points, .plaque-stats li', p).map(number).slice(0, 4)),
@@ -160,6 +161,20 @@ function onControl([q, grey]) {
   return middle;
 }
 
+/* On a small screen many buttons are in a sheet. What to press to get to one of them, and then the button
+ * itself. A sheet that is open and does not have it is closed first. */
+function wayTo(command) {
+  const SHEETS = ['build', 'cards', 'hand', 'log', 'players', 'more'], box = document.querySelector('dialog:last-of-type');
+  const shows = (name, where) => all(`[data-do="${name}"]`, where).some(node => node.getClientRects().length);
+  if (!document.querySelector('.dock') || shows(command)) return [command];
+  if (shows('go:' + command)) return ['go:' + command];
+  if (box && !SHEETS.includes(box.getAttribute('aria-labelledby').replace('-title', ''))) return [command];
+  const away = box ? ['close'] : [];
+  if (shows(command, document.querySelector('.game-screen'))) return [...away, command];
+  if (['road', 'outpost', 'haven', 'card'].includes(command)) return [...away, 'build', command];
+  return command.startsWith('play:') ? [...away, 'cards', command] : [...away, 'more', 'go:' + command];
+}
+
 /* Why is a button greyed out? null if it is not. On the dashboard its tooltip has to know. */
 function greyed(command) {
   const [button] = all(`[data-do="${command}"]`);
@@ -167,8 +182,7 @@ function greyed(command) {
 }
 
 /* Words that run into other words, in the topmost dialog or on the whole page. Only the part that shows
- * counts, and of each line the middle half, where the letters are. The bar at the bottom of a small
- * window lies over the page, so what is under it does not count either. */
+ * counts, and of each line the middle half, where the letters are. */
 function clashes() {
   const box = document.querySelector('dialog:last-of-type') || document.querySelector('.game-screen'), found = [];
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -184,10 +198,10 @@ function clashes() {
         const edge = a.getBoundingClientRect();
         [left, right, top, bottom] = [Math.max(left, edge.left), Math.min(right, edge.right), Math.max(top, edge.top), Math.min(bottom, edge.bottom)];
       }
-      if (right > left && bottom > top) found.push({ node, left, right, top, bottom, bar: !!parent.closest('.turn-bar'), text: node.data.trim().slice(0, 30) });
+      if (right > left && bottom > top) found.push({ node, left, right, top, bottom, text: node.data.trim().slice(0, 30) });
     }
   }
-  const clash = (a, b) => a.node !== b.node && a.bar === b.bar && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const clash = (a, b) => a.node !== b.node && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   return found.flatMap((a, i) => found.slice(i + 1).filter(b => clash(a, b)).map(b => `${a.text} | ${b.text}`));
 }
 
@@ -240,6 +254,11 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
 
   const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
+  async function press(command, grey) {
+    const way = await page.evaluate(wayTo, command), last = way.pop();
+    for (const step of way) await click(`[data-do="${step}"]`);
+    await click(`[data-do="${last}"]`, grey);
+  }
   /* On a touch screen the first tap only shows the piece, and the bar asks. */
   const tap = async (kind, id) => point(...await page.evaluate(onMap, [kind, id]));
   async function place(kind, id) {
@@ -295,8 +314,8 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     owed: total => page.evaluate(owed, total),
     until: test => page.waitForFunction(`(${test})(IT.game.state)`),
     // act
-    press: command => click(`[data-do="${command}"]`),
-    poke: command => click(`[data-do="${command}"]`, true),        // the same, although it is greyed out
+    press,
+    poke: command => press(command, true),        // the same, although it is greyed out
     hover: async command => page.mouse.move(...await page.evaluate(onControl, [`[data-do="${command}"]`, true])),
     place, tap, where: (kind, id) => page.evaluate(onMap, [kind, id]),
     async pick(name, value) {

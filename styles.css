@@ -103,18 +103,18 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
  * Part B: the game screen
  * ============================================================================================ */
 
-/* A player's colour is passed in as --pc and a resource's colour as --rc. .has-bar on the screen
- * means that the turn buttons lie in a bar along the lower edge: see `small` in ui.js.
+/* A player's colour is passed in as --pc and a resource's colour as --rc. Parts B and C describe the screen
+ * of a desktop. What is different on a phone or a tablet held upright comes at the end of Part C.
  * 1 screen and top bar, 2 ocean board, 3 player plaques, 4 log, toasts, pause and tooltip,
  * 5 map highlights, 6 forced colours */
 
 /* ---- 1. Screen and top bar ---------------------------------------------------------------- */
-/* Beside each other on desktop, filling the window. Below 1000px the dashboard moves under
- * the board and the page scrolls. */
+/* The board and the dashboard beside each other, filling the window. The home bar of an iPad lies over the page. */
 .game-screen {
   display: grid; gap: 12px 16px;
   grid-template: "top top" auto "board dash" minmax(0, 1fr) / minmax(0, 1fr) clamp(380px, 32vw, 530px);
-  height: 100vh; height: 100dvh; min-height: 620px; padding: 12px 20px 16px;
+  height: 100vh; height: 100dvh; min-height: 620px;
+  padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 .topbar { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-width: 0; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -134,11 +134,10 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 
 /* ---- 2. Ocean board --------------------------------------------------------------------------- */
 /* The panel is a container and measures itself. Nothing may cover the island, its beach included.
- *   phone         headline, players in a row, map, log
+ *   narrow        headline, players in a row, map, log
  *   from 560px    the same, with the turn pill and the players' figures
  *   from 700px    a column over the sea holds pill, headline and players, and the map takes the rest
- *   from 1000px   there is room again for the pill in the corner
- * A low panel, such as a phone on its side, has that column from 480px on. */
+ *   from 1000px   there is room again for the pill in the corner */
 .board-panel {
   grid-area: board; container: board / size;
   position: relative; overflow: hidden; isolation: isolate; min-width: 0; min-height: 0;
@@ -210,12 +209,6 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque .marks { position: absolute; right: 7px; bottom: -11px; padding: 1px 4px; border-radius: 99px; background: #fffdf7; box-shadow: 0 0 0 1.5px var(--ink); }
   .plaque .marks:empty { display: none; }
 }
-@container board (max-width: 429px) {
-  .plaques { gap: 7px; }
-  .plaque { padding-inline: 7px; }
-  .plaque-name { font-size: clamp(12px, 3.7cqw, 14px); }
-  .plaque-points .icon { display: none; }
-}
 @container board (min-width: 560px) {
   .turn-pill, .plaque-stats { display: flex; }
   .prompt { right: 200px; }
@@ -226,7 +219,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .plaque-stats li { gap: 2px; padding: 1px 2px 1px 0; font-size: 12.5px; letter-spacing: -.03em; }
   .plaque-stats .icon { width: 14px; height: 14px; }
 }
-@container board (min-width: 700px) or ((min-width: 480px) and (max-height: 400px)) {
+@container board (min-width: 700px) {
   .board-map { inset: 6px 6px 66px 192px; width: calc(100% - 198px); height: calc(100% - 72px); }
   .turn-pill { left: 18px; right: auto; top: 14px; max-width: min(36%, 300px); }
   .prompt { left: 20px; right: auto; top: 59px; max-width: min(36%, 430px); }
@@ -244,19 +237,6 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 }
 @container board (max-width: 699px) { .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"]) { display: none; } }
 @container board (min-width: 700px) and (max-width: 999px) and (max-height: 600px) { .ba-boat-small { display: none; } }
-/* A low window: names and points only. */
-@container board (min-width: 480px) and (max-height: 520px) {
-  .prompt p, .plaque-stats { display: none; }
-  .plaques { top: 116px; gap: 7px; }
-  .plaque { padding-block: 7px; }
-}
-/* A phone on its side, or a page at twice its size: the bar below says what to do, so the map need not. */
-@container board (min-width: 480px) and (max-height: 400px) {
-  .prompt { clip-path: inset(50%); }
-  .turn-pill { display: flex; }
-  .plaques { top: 63px; }
-  .board-map { inset: 4px 6px 56px 200px; width: calc(100% - 206px); height: calc(100% - 60px); }
-}
 @container board (min-width: 1000px) {
   .board-map { inset: 6px 6px 66px 236px; width: calc(100% - 242px); }
   .turn-pill { left: auto; right: 18px; top: 16px; min-height: 44px; font-size: 15px; }
@@ -306,13 +286,11 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .log-more { min-height: 44px; padding: 4px 14px; font-size: 14px; box-shadow: inset 0 0 0 1.5px var(--line); }
 @container board (max-width: 699px) { .log-strip:has(li) h3 { display: none; } }      /* on a small board the news needs the room */
 @container board (min-width: 700px) { .log-strip { left: 18px; right: 18px; bottom: 14px; } }
-@container board (max-height: 400px) { .log-strip { bottom: 7px; height: 46px; } .log-strip .log-more { min-height: 40px; } }
 .log-full {
   position: absolute; z-index: 4; right: 12px; bottom: 70px; width: min(430px, 100% - 24px); max-height: calc(100% - 140px);
   padding: 6px 18px 14px; overflow-y: auto; overscroll-behavior: contain;
   background: var(--panel-hi); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line), var(--shadow);
 }
-@container board (max-height: 400px) { .log-full { bottom: 59px; max-height: calc(100% - 67px); } }
 .log-full h3 { position: sticky; top: -6px; padding: 10px 0 4px; background: var(--panel-hi); font-size: 16px; }
 .log-full ol { margin: 0; padding: 0 2px; list-style: none; }
 .log-full li { padding: 3px 0; color: var(--ink); }
@@ -354,40 +332,16 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .float-tip::after { content: ""; position: absolute; top: 100%; left: calc(var(--x) - 6px); border: 6px solid transparent; border-bottom-width: 0; border-top-color: var(--ink); }
 .float-tip.below::after { top: auto; bottom: 100%; border-width: 0 6px 6px; border-bottom-color: var(--ink); }
 
-@media (min-width: 1000px) and (max-height: 760px) { .game-screen { padding: 9px 18px 11px; gap: 9px 14px; } }
+@media (min-width: 1000px) and (max-height: 760px) {
+  .game-screen { padding: max(9px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(11px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); gap: 9px 14px; }
+}
 @media (max-width: 1400px) { .brand p { display: none; } }
 @media (max-width: 1240px) { .tools { gap: 6px; } .tools .btn { padding-inline: 10px; gap: 6px; } }
-@media (max-width: 999px) {
-  .game-screen { grid-template: "top" auto "board" auto "dash" auto / minmax(0, 1fr); height: auto; min-height: 0; padding: 10px 12px 14px; }
-  .board-panel { height: clamp(470px, 58vh, 780px); }
-  .dashboard { overflow: visible; }
-}
 @media (max-width: 1060px) {
   .tools .btn { width: 44px; padding: 0; }
   .tools .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tools .in-room { width: auto; padding: 0 10px; }
 }
-/* The whole island, and below it the bar with the dice. Upright, the panel is as tall as the island needs. */
-.has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 12px), 58vh, 780px); }
-@media (max-width: 639px) { .has-bar .board-panel { height: clamp(min(470px, 100vh - var(--bar) - 8px), min(92vw + 140px, 100vh - 196px), 780px); } }
-.has-bar .toasts { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar) + 10px); justify-self: stretch; justify-items: center; max-width: none; margin: 0; }
-.has-bar .toast:nth-last-child(n + 3) { display: none; }
-@media (min-width: 640px) { .has-bar .toasts { left: 30px; justify-items: start; } }      /* below the plaques, beside the island */
-@media (max-width: 720px) {
-  .brand h1 { font-size: 21px; }
-  .brand button { gap: 8px; }
-  .brand-mark { width: 29px; height: 31px; }
-}
-/* A phone: the name and Play Online share the first line, and the other buttons have the second. */
-@media (max-width: 520px) {
-  .topbar { flex-wrap: wrap; gap: 7px; }
-  .brand { flex: 1 1 calc(100% - 150px); }
-  .tools { display: contents; }
-  .tools .btn { flex: 1 1 14%; width: auto; min-height: 42px; }
-  .tools .btn:first-child { flex: none; padding: 0 12px; }
-  .tools .btn:first-child span { position: static; width: auto; height: auto; clip-path: none; }
-}
-@media (max-width: 359px) { .brand h1 { font-size: 18px; } .brand button { gap: 6px; } }
 
 #live { top: 0; left: 0; }          /* or it would lie below the page and make it longer */
 
@@ -510,8 +464,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* Windows' contrast themes drop colours and shadows, so edges have to say what those said. The map and
  * the player colours are pictures, and keep theirs. */
 @media (forced-colors: active) {
-  body, .game-screen :is(.panel, .board-panel, .plaque, .turn-bar) { background: Canvas !important; }
-  .panel, .board-panel, .plaque, .pill, .log-strip, .log-full, .toast, .float-tip, .tray, .turn-bar { border: 1px solid CanvasText; }
+  body, .game-screen :is(.panel, .board-panel, .plaque) { background: Canvas !important; }
+  .panel, .board-panel, .plaque, .pill, .log-strip, .log-full, .toast, .float-tip, .tray { border: 1px solid CanvasText; }
   .btn, .dev-card { border: 1px solid ButtonText; }
   .game-screen [aria-disabled="true"] { border: 1px dashed GrayText; color: GrayText !important; }
   .btn.next, .btn[aria-pressed="true"], .plaque.is-active, .holds-award { outline: 3px solid Highlight; outline-offset: 1px; }
@@ -531,10 +485,10 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
  *
  * Everything on it is an object from the table: resource cards in a tray, pieces waiting in
  * their bays, development cards, dice, and peg tracks. The panel measures itself (container
- * queries), so one set of markup works beside the board, below it, and on a phone.
+ * queries). On a small screen its parts make up a dock, and the rest is in sheets.
  *
  * 1 mat, 2 header, 3 resources, 4 build and trade, 5 development cards, 6 turn, 7 stats,
- * 8 movement, 9 sizes and re-flow, 10 the bar on small screens */
+ * 8 movement, 9 sizes and re-flow, 10 the small screen, 11 what is in its sheets */
 
 /* ---- 1. Mat -------------------------------------------------------------------------- */
 :root {
@@ -700,7 +654,6 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 
 /* ---- 6. Turn ------------------------------------------------------------------------------- */
 .dash-turn { grid-area: turn; }
-.dash-now { display: none; }
 .turn-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }
 .dice { display: flex; gap: 8px; }
 .die { display: block; width: var(--die); height: var(--die); filter: drop-shadow(0 2px 2px rgba(33, 60, 61, .4)); }
@@ -763,13 +716,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dash-turn { margin: 0 -6px; padding: 0 6px 4px; border-radius: 12px; background: var(--panel-lo); box-shadow: 0 -5px 7px -3px var(--panel-lo); }
   .dash-stats { padding-top: 6px; }
 }
-/* Below the board on a phone or small tablet: the turn buttons come first, within thumb reach. */
-@media (max-width: 999px) {
-  .dash-body { grid-template: "head" "turn" "res" "build" "dev" "stats" / minmax(0, 1fr); }
-}
-
-/* Compact parts, for a slim side panel, a phone, or one column of a tablet. */
-@container dash (max-width: 459px) or (min-width: 730px) {
+/* Compact parts for a slim panel. */
+@container dash (max-width: 459px) {
   .dash-body { --dash-pad: 12px; --res-pic: 27px; --res-num: 23px; --bay-w: 32px; --build-h: 44px; --die: 40px; }
   .build { gap: 2px 7px; padding: 3px 5px 3px 4px; }
   .build-name { font-size: 14px; letter-spacing: -.015em; }
@@ -785,90 +733,293 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .turn-row .icon { width: 20px; height: 20px; }
   .dice { gap: 6px; }
   .who p { font-size: 14px; letter-spacing: -.015em; }
-}
-@container dash (max-width: 459px) {
   .of { display: inline; }
   .track { margin-left: 0; }
   .track i:not(:last-child), .at { display: none; }
 }
-/* The smallest phones: costs get the full width of their button. */
-@container dash (max-width: 369px) {
-  .build:not(.wide) { grid-template: "bay name" 24px "cost cost" auto / auto minmax(0, 1fr); }
-  .build:not(.wide) .bay { grid-template-columns: auto auto; align-items: center; gap: 2px; padding: 0 5px 0 3px; }
-  .bay .icon { width: 20px; height: 20px; }
-  .opt, .hand-size.over .icon { display: none; }
-  .hand-size.over { padding: 0 9px; }
-}
-@container dash (max-width: 309px) {
-  .bay > span { display: none; }
-  .build:not(.wide) { column-gap: 5px; padding-right: 2px; }
-  .build-name, .hand-size.over { font-size: 13px; letter-spacing: -.03em; }
-  .hand-size.over { padding: 0 6px; }
-}
+/* ---- 10. The small screen ----------------------------------------------------------------------------- */
+/* Phones, tablets held upright, and windows that are small or zoomed. The game is one screen like an app, and
+ * outside of the sheets nothing ever scrolls. ui.js has the same query as `small` and takes the players, the
+ * prompt and the log line off the map. Where they lie:
+ *
+ *   upright   header, players, map, dock. The prompt and the news lie on the sea above the island
+ *   lying     header and players in a rail on the left, the map in full height, the rest in a rail on the right
+ *   roomy     a tablet, upright or lying: the dock has full cards and the build buttons
+ *
+ * --sky is the height of the words above the island. Nothing may lie under a notch or a home bar. */
+.cover { position: absolute; z-index: 1; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
 
-/* Below the board on a tablet held upright: two columns. */
-@container dash (min-width: 730px) {
-  .dash-body { column-gap: 16px; grid-template: "head turn" auto "res build" auto "stats build" 1fr "dev dev" auto / minmax(0, 1fr) minmax(0, 1fr); }
-  .dash-turn .dash-title { display: none; }
-  .dash-stats { align-self: center; flex-direction: column; padding-top: 0; border-top: 0; }
-}
-/* Below the board on a wide tablet: three columns, about 230px tall. */
-@container dash (min-width: 965px) {
-  .dash-body {
-    --dash-gap: 8px; --dev-art: 34px; column-gap: 14px;
-    grid-template: "head build turn" auto "res build dev" 1fr "stats stats dev" auto / minmax(0, 300fr) 346px minmax(0, 280fr);
+@media (max-width: 999px), (max-height: 520px) {
+  html { touch-action: pan-x pan-y; }      /* no zoom, neither with two fingers nor by a double tap */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  .game-screen {
+    --left: max(8px, env(safe-area-inset-left)); --right: max(8px, env(safe-area-inset-right));
+    --gap: 6px; --sky: 56px; --tab-h: 44px; --turn-h: 48px; --die: 32px;
+    position: fixed; inset: 0; gap: 0; min-height: 0; padding: 0;
+    grid-template: "top" auto "crew" auto "board" minmax(0, 1fr) "dash" auto / minmax(0, 1fr);
+    touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
   }
-  /* Tall, slim cards: the count goes under the picture. */
-  .res-card, .res-card.many { --res-pic: 28px; --res-num: 22px; grid-template: "pic" auto "num" 1fr "name" 17px / auto; place-content: stretch center; justify-items: center; padding-top: 2px; }
-  .res-num { line-height: 20px; }
-  .dash-stats { flex-direction: row; justify-content: flex-start; column-gap: 32px; }
-  .turn-row .icon, .hand-size.over .icon { display: none; }
+  .game-screen .btn:hover { filter: none; }                    /* a finger leaves no hover behind */
+
+  /* The header is flat. Only the room stands out. */
+  .topbar { gap: 4px; height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--right) 0 var(--left); }
+  .brand h1 { font-size: 19px; }
+  .brand button { gap: 7px; min-width: 44px; height: 44px; padding: 0 4px; }
+  .brand-mark { width: 30px; height: 32px; margin: 0 3px; }
+  .tools { gap: 0; }
+  .tools .btn { width: 44px; height: 44px; padding: 0; background: none; box-shadow: none; }
+  .tools .btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tools .icon { width: 24px; height: 24px; }
+  .tools [data-do="online"] { width: auto; margin-right: 4px; padding: 0 13px 0 11px; border: solid transparent; border-width: 4px 0; border-radius: 22px; background: #d5e8e0 padding-box; }
+  .tools [data-do="online"] > span { position: static; width: auto; height: auto; clip-path: none; }
+  .tools [data-do="online"] .icon { width: 20px; height: 20px; }
+
+  /* The players, a row of chips. A wide one has room for all figures. */
+  .plaques { grid-area: crew; position: static; gap: var(--gap); padding: 4px var(--right) 5px var(--left); }
+  .plaque { container: chip / inline-size; align-content: center; height: 44px; padding: 7px 7px 2px; }
+  .plaque-name { font-size: 13.5px; line-height: 17px; }
+  .plaque-name.long { font-size: 12.5px; }
+  .plaque-points { font-size: 18px; }
+  .plaque-points .icon, .plaque-stats li:nth-child(n + 2) { display: none; }
+  .plaque-stats { display: flex; margin: 0; }
+  .plaque-stats li { padding: 0 3px 0 0; }
+  .plaque .marks { position: absolute; right: 6px; bottom: 4px; }
+  .turn-pill { display: block !important; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }      /* the gold ring says it */
+
+  /* The map goes from edge to edge. */
+  .board-panel { border-radius: 0; box-shadow: none; }
+  .board-panel::after { border-radius: 0; box-shadow: inset 0 0 44px rgba(16, 66, 92, .26); }
+  .board-map { inset: var(--sky) 4px 6px; width: calc(100% - 8px); height: calc(100% - var(--sky) - 6px); }
+  .prompt { grid-area: board; align-self: start; position: relative; inset: auto; max-width: none; padding: 6px 12px 0; }
+  .prompt::before { inset: 0 0 -38px; border-radius: 0; background: linear-gradient(#82cbe1 70%, rgba(130, 203, 225, 0)); filter: none; }
+  .prompt h2 { font-size: 17px; line-height: 22px; text-align: center; }
+  .prompt p { display: none; }
+  .log-strip {
+    grid-area: board; align-self: start; justify-self: center; position: relative; inset: auto; max-width: calc(100% - 16px); height: 24px; margin-top: 30px; padding: 0 12px;
+    border-radius: 12px; font-size: 13px; box-shadow: none;
+  }
+  .log-strip h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .log-strip ol { padding: 0 2px; }
+  .log-strip li:not(.new), .log-strip:not(:has(li)) { display: none; }
+  .log-strip .icon { width: 16px; height: 16px; }
+  .log-strip .log-more { position: absolute; inset: -20px 0 0; width: 100%; min-height: 0; padding: 0; background: none; box-shadow: none; font-size: 0; }
+  .veil .btn { min-width: 0; }
+  .game-screen:has(.veil:not([hidden])) > :is(.prompt, .log-strip) { visibility: hidden; }      /* the veil says it */
+  .toasts { place-self: start center; max-width: calc(100% - 24px); margin: calc(var(--sky) + 4px) 0 0; justify-items: center; }
+  .toast:nth-last-child(n + 3) { display: none; }
+
+  /* The dock: a small version of the mat. */
+  .dashboard { z-index: 3; overflow: visible; border-radius: 18px 18px 0 0; box-shadow: 0 -3px 12px rgba(16, 66, 92, .3), inset 0 1px 0 #fff; }
+  .dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: 7px var(--right) calc(6px + env(safe-area-inset-bottom)) var(--left); }
+  .dock > * { grid-area: auto; min-width: 0; }
+  .dock .build-grid { display: none; }
+  .dock .res-tray { position: relative; grid-template: "cards size" auto / minmax(0, 1fr) auto; gap: 6px; padding: 0; border-radius: 10px; background: none; box-shadow: none; }
+  .dock .dash-title { display: contents; }
+  .dock .dash-title h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dock .res-cards { grid-area: cards; gap: 5px; }
+  .dock .res-card { --res-pic: 25px; --res-num: 20px; min-height: 44px; grid-template: "pic num" minmax(0, 1fr) / auto auto; column-gap: 4px; border-width: 2px; background: linear-gradient(color-mix(in srgb, var(--rc) 74%, #fff), var(--rc) 62%); box-shadow: 0 0 0 1px var(--card-edge), 0 2px 3px rgba(33, 60, 61, .22); }
+  .dock .res-card.empty { background: none; box-shadow: none; }
+  .dock .res-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dock .hand-size { grid-area: size; display: grid; align-content: center; justify-items: center; width: 34px; gap: 0; border-radius: 10px; font-size: 15px; line-height: 17px; }
+  .dock .hand-size span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dock .hand-size .icon { width: 21px; height: 21px; }
+  .dock .hand-size.over { padding: 0; }
+
+  .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
+  .tab {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tab-h); padding: 2px;
+    border: 0; border-radius: 12px; background: var(--panel-hi); font-size: 14.5px; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--line), var(--shadow-sm);
+  }
+  .tab:active { transform: translateY(1px); background: #f3ead9; }
+  .tab .icon { width: 21px; height: 21px; color: var(--deep-2); }
+  .tab[aria-disabled="true"] { background: var(--slab); color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--slab-edge); }
+  .tab[aria-disabled="true"] .icon { color: inherit; }
+  .badge { position: absolute; top: -5px; right: -3px; min-width: 21px; padding: 0 5px; border-radius: 99px; background: #cfc4ae; color: var(--ink); font: 700 13px/21px var(--sans); text-align: center; box-shadow: 0 0 0 1.5px #fffdf7; }
+  .badge.now { background: var(--gold); box-shadow: 0 0 0 1.5px #8a6420; }
+  /* In the place of the tabs, while the map waits for a finger. */
+  .placing { display: flex; align-items: center; gap: 9px; min-height: var(--tab-h); padding: 0 0 0 10px; border-radius: 12px; background: #fbe9bd; box-shadow: inset 0 0 0 2px var(--gold); }
+  .placing .icon { width: 27px; height: 27px; }
+  .placing p { flex: 1; font-size: 13.5px; line-height: 16px; font-weight: 600; text-wrap: balance; }
+  .placing .btn { min-height: var(--tab-h); padding: 0 16px; border: 4px solid transparent; background: var(--deep) padding-box; box-shadow: none; color: #fff; }
+
+  .dock .dash-turn { position: static; display: grid; grid-template: "dice roll end" auto "said roll end" auto / 86px minmax(0, 1fr) minmax(0, 1fr); align-content: center; gap: 2px 8px; margin: 0; padding: 0; background: none; box-shadow: none; }
+  .dock .turn-row { display: contents; }
+  .dock .dice { grid-area: dice; justify-self: center; gap: 6px; }
+  .dock .dash-turn .rolled { grid-area: said; justify-content: center; height: 14px; max-width: 100%; font-size: 11.5px; line-height: 14px; white-space: pre; }
+  .dock .turn-row .btn { grid-row: 1 / 3; padding: 4px; font-size: 16px; gap: 6px; }
+  .dock .turn-row .icon { width: 21px; height: 21px; }
 }
-@container dash (min-width: 1040px) {
-  .dash-body { grid-template-columns: minmax(0, 315fr) 350px minmax(0, 325fr); }
-  .turn-row .icon { display: block; }
+@media (max-width: 399px) and (min-height: 521px) { .brand-name { display: none; } }
+@media (max-width: 359px) { .dock .dash-turn { grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; } .dock .dash-turn .rolled { font-size: 11px; } .plaque .marks .icon { width: 13px; height: 13px; } .plaque .marks { gap: 0; right: 3px; } .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
+/* Where a phone is tall, everything gets a little larger. */
+@media (max-width: 999px) and (min-height: 740px) {
+  .game-screen { --tab-h: 50px; --turn-h: 52px; --die: 34px; --gap: 8px; }
+  .dock .res-card { min-height: 50px; }
+}
+/* A tablet held upright has room for the names and the build buttons, and none of it costs the map anything. */
+@media (min-width: 700px) and (max-width: 999px) and (min-height: 820px) and (max-aspect-ratio: 6 / 5) {
+  .game-screen { --left: max(14px, env(safe-area-inset-left)); --right: max(14px, env(safe-area-inset-right)); --gap: 10px; --sky: 68px; }
+  .topbar { height: calc(56px + env(safe-area-inset-top)); }
+  .brand h1 { font-size: 25px; }
+  .brand-mark { width: 38px; height: 40px; }
+  .plaques { padding-bottom: 9px; }
+  .plaque { height: 58px; padding: 8px 10px 4px; }
+  .plaque-name { font-size: 15px; }
+  .prompt { padding-top: 8px; }
+  .prompt h2 { font-size: 21px; line-height: 26px; }
+  .log-strip { height: 28px; margin-top: 38px; font-size: 14px; }
+  .dock { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .dock { grid-template-columns: 272px minmax(0, 1fr); column-gap: 14px; }
+  .dock :is(.res-tray, .build-grid) { grid-column: 1 / -1; }
+  .dock .res-cards { gap: 10px; }
+  .dock .res-card { --res-pic: 31px; --res-num: 25px; min-height: 64px; padding: 2px; grid-template: "pic num" minmax(0, 1fr) "name name" auto / auto auto; column-gap: 8px; }
+  .dock .res-name { position: static; width: auto; height: auto; clip-path: none; font-size: 14px; }
+  .dock .hand-size { width: 58px; font-size: 20px; line-height: 23px; }
+  .dock .hand-size .icon { width: 28px; height: 28px; }
+  .dock .build-grid { --bay-w: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dock .build { min-height: 54px; gap: 3px 6px; padding: 4px 6px 4px 5px; }
+  .dock .bay { font-size: 11.5px; letter-spacing: -.02em; }
+  .dock .build-name { font-size: 14px; letter-spacing: -.02em; }
+  .dock .build .cost { gap: 3px; }
+  .dock .build .cost > span { padding: 0 3px 0 1px; }
+  .dock .build .cost .icon { width: 16px; height: 16px; margin-right: 0; }
+  .dock .build.wide, .tab[data-do="build"] { display: none; }
+  .dock .turn-row .btn { font-size: 17px; }
+}
+@container chip (min-width: 84px) { .plaque .plaque-points .icon { display: block; width: 14px; height: 14px; } }
+@container chip (min-width: 132px) { .plaque .plaque-stats li { display: flex; } .plaque:has(.marks > *) .plaque-stats { padding-right: 38px; } .plaque:has(.marks > *) .plaque-stats li:last-child { display: none; } }
+
+/* Lying on its side. Turned in the hand, the same things only find other places. */
+@media (max-width: 999px) and (min-aspect-ratio: 6 / 5), (max-height: 520px) and (min-aspect-ratio: 6 / 5) {
+  .game-screen {
+    --desk: clamp(196px, 27vw, 270px); --sky: 4px; --turn-h: 46px;
+    grid-template: "left board say" auto "left board news" auto "left board dash" minmax(0, 1fr) / calc(92px + var(--left) + 8px) minmax(0, 1fr) calc(var(--desk) + var(--right));
+  }
+  .topbar { grid-area: left; align-self: start; display: grid; grid-template-columns: 44px 44px; justify-content: space-between; gap: 0; width: auto; height: auto; padding: 4px 8px 0 var(--left); }
+  .brand-name { display: none; }
+  .tools { display: contents; }
+  .tools [data-do="online"] { width: 44px; margin: 0; padding: 0; border: 0; background: none; }
+  .tools [data-do="online"] > :is(span, b) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tools [data-do="online"] .icon { width: 24px; height: 24px; }
+  .tools .in-room { position: relative; }
+  .tools .in-room i { position: absolute; top: 2px; right: 0; }
+  .plaques { grid-area: left; margin-top: 94px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) var(--left); grid-auto-flow: row; grid-auto-rows: minmax(44px, 58px); align-content: start; }
+  .plaque { height: auto; }
+  /* The sea goes on under the home bar, and nothing else does. */
+  .board-panel { border-bottom: env(safe-area-inset-bottom) solid transparent; background-origin: border-box; }
+  .board-panel::after { bottom: calc(-1 * env(safe-area-inset-bottom)); }
+  .board-map { inset: 4px 2px; width: calc(100% - 4px); height: calc(100% - 8px); }
+  .prompt { grid-area: say; align-self: center; padding: 4px var(--right) 0 8px; }
+  .prompt::before { display: none; }
+  .prompt h2 { display: grid; align-content: center; min-height: 38px; font-size: 16px; line-height: 19px; white-space: normal; text-shadow: none; }
+  .log-strip { display: none; }
+  .dashboard { align-self: end; border-radius: 0; background: none; box-shadow: none; }
+  .dock { padding: 0 var(--right) calc(6px + env(safe-area-inset-bottom)) 8px; }
+  .dock .res-cards { gap: 3px; }
+  .dock .res-card { --res-pic: 22px; --res-num: 15px; grid-template: "pic" auto "num" auto / auto; align-content: center; justify-items: center; row-gap: 1px; }
+  .dock .res-tray { gap: 3px; }
+  .dock .hand-size { width: 28px; font-size: 14px; }
+  .tabs { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .badge { top: -4px; min-width: 18px; font-size: 12px; line-height: 18px; }
+  .placing { flex-wrap: wrap; align-content: center; min-height: calc(2 * var(--tab-h) + var(--gap)); gap: 5px 8px; padding: 5px 6px; }
+  .placing p { font-size: 13px; }
+  .placing .btn { flex: 1 0 100%; min-height: 40px; }
+  .dock .dash-turn { grid-template: "dice roll" auto "said roll" auto "end end" auto / 80px minmax(0, 1fr); row-gap: 0; }
+  .dock .turn-row .btn:last-child { grid-area: end; margin-top: var(--gap); }
+}
+@media (max-width: 649px) and (min-aspect-ratio: 6 / 5) { .dock .turn-row .btn:first-of-type .icon { display: none; } }
+@media (max-height: 520px) and (min-aspect-ratio: 6 / 5) and (min-height: 350px) {
+  .log-strip { grid-area: news; display: flex; align-self: center; justify-self: stretch; height: 44px; max-width: none; margin: 0 var(--right) 0 8px; }
+  .log-strip .log-more { inset: 0; }
 }
 
-/* ---- 10. The bar on small screens ---------------------------------------------------------------------- */
-/* The page is longer than the screen there, so the instruction, the dice and the turn buttons lie in a
- * bar along the lower edge, always in sight and within reach of a thumb. ui.js puts them there. */
-.has-bar { --bar: 92px; padding-bottom: calc(var(--bar) + 12px); }
-.has-bar :is(button, [role="button"]) { scroll-margin: 12px 0 calc(var(--bar) + 12px); }
-.turn-bar { display: none; }
-.has-bar .turn-bar {
-  --die: 40px; --turn-h: 46px;
-  display: block; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; min-height: var(--bar);
-  padding: 7px 14px calc(9px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
-  background: var(--grain), linear-gradient(var(--panel-hi), var(--panel-lo));
-  box-shadow: 0 -5px 16px rgba(33, 60, 61, .3), 0 0 0 1px rgba(33, 60, 61, .12);
+/* The bars of a browser leave even less. All chips lead to the same sheet, so they may be a little lower. */
+@media (max-height: 319px) and (min-aspect-ratio: 6 / 5) {
+  .plaques { margin-top: 92px; padding-top: 5px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); gap: 4px; grid-auto-rows: minmax(40px, 58px); }
+  .plaque { padding-top: 5px; padding-bottom: 0; }
+  .prompt { padding: 1px var(--right) 2px 0; }
+  .prompt h2 { min-height: 30px; font-size: 14px; line-height: 15px; }
+  .dock { --gap: 4px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
 }
-.turn-bar .dash-title h3, .has-bar .who p { display: none; }
-.turn-bar .dash-now { display: block; overflow: hidden; font: 700 16px/20px var(--serif); text-overflow: ellipsis; white-space: nowrap; }
-.turn-bar .rolled { flex: none; max-width: 45%; }
-.turn-bar .turn-row { gap: 9px; }
-.turn-bar .dice { gap: 6px; }
-.turn-bar .turn-row .btn { padding: 4px; font-size: 16px; gap: 6px; }
-.turn-bar .turn-row .icon { width: 21px; height: 21px; }
-@media (max-width: 359px) { .turn-bar .turn-row .icon { display: none; } }
-/* Wide but low, such as a phone on its side: all in one line. */
-@media (min-width: 640px) {
-  .has-bar { --bar: 62px; }
-  .turn-bar .dash-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 46%); align-items: center; gap: 16px; }
-  .turn-bar .dash-title { display: block; margin: 0; }
+
+@media (forced-colors: active) {
+  .tab { border: 1px solid ButtonText; }
+  .placing, .badge { outline: 2px solid Highlight; }
+  .tools .btn { border: 0; }
 }
-/* The places the turn buttons had on the mat go to others. */
-.has-bar .dash-body { grid-template: "head" "res" "build" "dev" "stats" / minmax(0, 1fr); }
-.has-bar .dash-stats { flex-wrap: wrap; }
-@container dash (min-width: 730px) {
-  .has-bar .dash-body { grid-template: "head build" auto "res build" auto "stats build" 1fr "dev dev" auto / minmax(0, 1fr) minmax(0, 1fr); }
-}
-@container dash (min-width: 965px) {
-  .has-bar .dash-body { grid-template: "head build dev" auto "res build dev" 1fr "stats stats dev" auto / minmax(0, 300fr) 346px minmax(0, 280fr); }
-}
+
+/* ---- 11. What is in the sheets of a small screen --------------------------------------------------------------- */
+.sheet-note { color: var(--ink-soft); font-size: 14px; }
+.reason { color: #94291c; font-size: 14px; font-weight: 700; }
+.drawn { display: flex; align-items: center; gap: 7px; color: #285f56; font-size: 14px; font-weight: 700; }
+.drawn .icon { width: 20px; height: 20px; }
+.offers, .price, .stock, .crew, .figures { margin: 0; padding: 0; list-style: none; }
+.offer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 11px; padding: 10px 0; }
+.offer + .offer, .stock li + li { border-top: 1px solid var(--line); }
+.offer .bay { grid-area: auto; align-self: center; width: 46px; height: 46px; background: var(--mint); box-shadow: none; }
+.offer .bay .icon { width: 32px; height: 32px; }
+.offer .card-art { width: 78px; height: 42px; box-shadow: 0 0 0 1px var(--card-edge); }
+.offer h3 { font: 700 17px/22px var(--sans); }
+.offer h3 small { white-space: nowrap; margin-left: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+.offer .btn { min-width: 84px; }
+.offer > p { grid-column: 1 / -1; }
+.offer-text { color: var(--ink-soft); font-size: 14px; }
+.price { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.price li { display: flex; align-items: center; gap: 2px; padding: 1px 7px 1px 3px; border-radius: 7px; background: var(--mint); font-size: 14px; font-weight: 700; line-height: 20px; }
+.price .icon { width: 19px; height: 19px; }
+.price i { color: var(--ink-soft); font-style: normal; font-weight: 600; }
+.price .short { background: #fde8e1; color: #94291c; box-shadow: inset 0 0 0 1.5px #dca093; }
+.worth { display: flex; align-items: center; gap: 4px; padding: 0 12px; font: 700 21px/1 "Times New Roman", Times, serif; }
+.worth .icon, .crew-points .icon { width: 19px; height: 19px; color: #a06d10; }
+
+.limit { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--mint); font-size: 14px; }
+.limit .icon { width: 26px; height: 26px; }
+.limit.over { background: #fbe2d9; color: #7c261b; box-shadow: inset 0 0 0 1.5px #d98a7c; }
+.stock { margin-top: 4px; }
+.stock li { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.stock .res-pic { --res-pic: 36px; flex: none; margin: 0 4px; box-shadow: 0 0 0 3px var(--rc), 0 0 0 4px var(--card-edge); }
+.stock div { flex: 1; min-width: 0; line-height: 18px; }
+.stock p { color: var(--ink-soft); font-size: 13.5px; }
+.stock .enough { color: #285f56; font-weight: 600; }
+.stock-n { font: 700 27px/1 "Times New Roman", Times, serif; }
+.award { padding: 10px 14px 12px; }
+.award + .award { margin-top: 9px; }
+.award h3 { display: flex; align-items: center; gap: 7px; font: 700 16px/22px var(--sans); }
+.award p:not(.stat) { margin-top: 4px; color: var(--ink-soft); font-size: 14px; }
+.award .stat { gap: 4px; margin-top: 3px; font-size: 14px; }
+.award .stat b { font-size: 18px; }
+.award .track { margin-left: 8px; }
+
+.rounds h3 { padding: 12px 0 4px; font-size: 17px; }
+.rounds h3:first-child { padding-top: 0; }
+.rounds ol { margin: 0; padding: 0 2px; list-style: none; }
+.rounds li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.rounds li::before { content: ""; width: 11px; height: 11px; flex: none; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 1.5px var(--ink); }
+.rounds .icon { width: 18px; height: 18px; }
+.rounds:empty::after { content: "Moves appear here."; color: var(--ink-soft); }
+
+.crew { display: grid; gap: 10px; margin-top: 8px; }
+.crew > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 11px; padding: 10px 12px; }
+.crew > .is-active { background: #fdf0cb; box-shadow: inset 0 0 0 2px var(--gold); }
+.crew .seat { width: 40px; height: 40px; }
+.crew h3 { font: 700 17px/21px var(--sans); overflow-wrap: anywhere; }
+.crew-who p { color: var(--ink-soft); font-size: 14px; line-height: 18px; }
+.crew-points { display: flex; align-items: center; gap: 4px; font: 700 27px/1 "Times New Roman", Times, serif; }
+.figures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; }
+.figures li { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 9px; background: rgba(255, 253, 247, .75); font-size: 12.5px; line-height: 14px; }
+.figures b { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 20px; }
+.figures .icon { width: 17px; height: 17px; }
+.figures .holds-award { background: var(--gold); }
+.crew-from { grid-column: 1 / -1; color: var(--ink-soft); font-size: 13.5px; }
+
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 9px; margin-bottom: 8px; }
+.ways .btn { justify-content: flex-start; gap: 11px; min-height: 60px; padding: 7px 12px; text-align: left; line-height: 1.2; }
+.ways small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+.ways .icon { width: 24px; height: 24px; color: var(--deep-2); }
 
 @media (prefers-reduced-motion: reduce) {
   .game-screen *, .toast { transition: none; }
-  .dashboard *, .turn-bar *, .toast { animation: none !important; }
+  .dashboard *, .toast { animation: none !important; }
 }
 
 

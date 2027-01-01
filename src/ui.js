@@ -9,6 +9,10 @@
  * have real names, and a guest's state is only what that seat may see of the host's game.
  * Room.info() knows the rest: whose line has dropped, and for whom the computer plays.
  *
+ * On a `small` screen the same parts lie elsewhere. The players, the prompt and the log line leave
+ * the map, and the dashboard becomes a dock with the hand, four tabs and the dice. What there is no
+ * room for is in the sheets of sheets.js, which draws it with the `parts` from here.
+ *
  * 1 what is going on   2 commands   3 drawing helpers   4 top bar   5 over the map   6 dashboard
  * 7 where the keyboard is   8 tooltip   9 news   10 update   11 setting up
  */
@@ -184,9 +188,10 @@
       case 'zoom': return IT.Camera.step(arg);
       case 'aim': return IT.Render.answer(arg === 'yes');
       case 'sound': return game.setSetting('sound', !game.settings.sound);
-      case 'log': return toggleLog();
+      case 'log': return small.matches ? IT.Dialogs.open('log') : toggleLog();
       case 'back': return IT.Room.back();
-      case 'online': case 'rules': case 'settings': case 'menu': case 'result': return IT.Dialogs.open(verb);
+      case 'online': case 'rules': case 'settings': case 'menu': case 'result':
+      case 'build': case 'cards': case 'hand': case 'players': case 'more': return IT.Dialogs.open(verb);
     }
   }
 
@@ -222,6 +227,7 @@
   /* Replace a panel's contents only when they changed, keeping keyboard focus and scrolling. */
   function setHTML(box, html) {
     if (drawn.get(box) === html) return;
+    if (small.matches) return patch(box, html);
     const active = box.contains(document.activeElement) ? document.activeElement : null;
     const command = active && active.dataset.do, explained = active && tipOwner === active;
     const row = box.querySelector('.dev-row'), left = row ? row.scrollLeft : 0;
@@ -233,6 +239,17 @@
     const same = command && box.querySelector(`[data-do="${command}"]`);
     if (!same) strayed = true; else quietly(() => same.focus({ preventScroll: true }));
     if (same && explained) showTip(same);
+  }
+
+  /* The same for a small screen, but what has not changed is not even touched. Rivals move at any time, and an
+   * iPhone forgets a tap if the button under the finger has been drawn anew before the finger is lifted. */
+  function patch(box, html) {
+    const fresh = document.createElement('div'), had = box.contains(document.activeElement);
+    fresh.innerHTML = html;
+    IT.Dialogs.parts.morph(box, fresh);
+    drawn.set(box, html);
+    if (had && !box.contains(document.activeElement)) strayed = true;
+    if (tipOwner && box.contains(tipOwner)) showTip(tipOwner);      // its words may be others now
   }
 
   /* Attributes shared by every button: its command, whether it is available, and its tooltip.
@@ -251,18 +268,26 @@
   const people = () => room.seats.filter(s => s.kind === 'human').length;
 
   function drawTools() {
-    const sound = game.settings.sound, all = online() ? ' for everyone' : '';
+    const { sound } = game.settings;
     const tool = (command, icon, text, tip, extra = '') => `<button class="btn quiet"${button(command, tip)}${extra}>${svg(icon)}<span>${text}</span></button>`;
     const friends = !room ? tool('online', 'people', 'Play Online', 'Play with friends: open a room, or join one with its code')
       : `<button class="btn quiet in-room"${button('online', `You are in room ${room.code}. Open it to see who is here, or to leave`,
         `Room ${room.code}, ${plural(people(), 'player')} here`)}>${svg('people')}<b>${escape(room.code || 'Room')}</b><i>${people()}</i></button>`;
-    setHTML(el('tools'), friends +
-      tool('new', 'plus', 'New Game', online() ? 'Back to the waiting room, for another game' : 'Start again on a new island') +
-      tool('restart', 'restart', 'Restart', `Start again on this same island${all}`) +
-      (game.paused ? tool('pause', 'play', 'Resume', `Carry on playing${keyHint('P')}`) : tool('pause', 'pause', 'Pause', `Stop the game for a while${all}${keyHint('P')}`)) +
-      tool('rules', 'rules', 'Rules', 'How to play') +
-      tool('settings', 'settings', 'Settings', 'Players, difficulty, board and pace') +
-      tool('sound', sound ? 'sound' : 'mute', 'Sound', sound ? 'Sound is on' : 'Sound is off', ` aria-pressed="${sound}"`));
+    const speaker = tool('sound', sound ? 'sound' : 'mute', 'Sound', sound ? 'Sound is on' : 'Sound is off', ` aria-pressed="${sound}"`);
+    if (small.matches) return setHTML(el('tools'), friends + speaker + tool('more', 'menu', 'More', 'Pause, new game, rules and settings'));
+    setHTML(el('tools'), friends + menuItems().map(item => tool(...item)).join('') + speaker);
+  }
+
+  /* [command, icon, text, tip] of everything about the game as a whole. */
+  function menuItems() {
+    const all = online() ? ' for everyone' : '';
+    return [
+      ['new', 'plus', 'New Game', online() ? 'Back to the waiting room, for another game' : 'Start again on a new island'],
+      ['restart', 'restart', 'Restart', `Start again on this same island${all}`],
+      game.paused ? ['pause', 'play', 'Resume', `Carry on playing${keyHint('P')}`] : ['pause', 'pause', 'Pause', `Stop the game for a while${all}${keyHint('P')}`],
+      ['rules', 'rules', 'Rules', 'How to play'],
+      ['settings', 'settings', 'Settings', 'Players, difficulty, board and pace']
+    ];
   }
 
   /* ---- 5. Over the map ------------------------------------------------------------------------------ */
@@ -283,13 +308,20 @@
 
   const mark = (icon, tip, look = '') => `<span class="mark ${look}" data-tip="${tip}">${svg(icon)}<span class="sr-only">${tip}</span></span>`;
   /* Online: who is no longer at the table, and who was never a person. */
-  function presence(p) {
+  function absence(p) {
     const seat = seatOf(p.id);
     if (!online() || p.id === ME) return '';
-    if (seat.away) return mark('away', 'Away. The computer plays for them', 'bad');
-    if (seat.kind === 'human' && !seat.connected) return mark('away', 'Their line has dropped. They may be back in a moment', 'bad');
-    return p.human ? '' : mark('computer', 'Computer player');
+    return seat.away ? 'Away. The computer plays for them'
+      : seat.kind === 'human' && !seat.connected ? 'Their line has dropped. They may be back in a moment' : '';
   }
+  function presence(p) {
+    const gone = absence(p);
+    if (gone) return mark('away', gone, 'bad');
+    return !online() || p.human || p.id === ME ? '' : mark('computer', 'Computer player');
+  }
+
+  /* Lies over something that is no button by itself, and makes one of it. */
+  const cover = (command, tip, label) => `<button class="cover"${button(command, tip, label)}></button>`;
 
   function drawPlaques() {
     const over = state.phase === 'over', waiting = online() && !trouble() ? S.waitingOn(state) : [];
@@ -305,7 +337,8 @@
           stat('hand', S.handSize(p), 'Resource cards in hand')}${
           stat('card', p.cards.length, 'Development cards held')}${
           stat('link', p.links, 'Trade links' + (s.network ? ', the largest trading network' : ''), s.network)}${
-          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road)}</ul>
+          stat('route', road, 'Longest road' + (s.road ? ', the longest of all' : ''), s.road)}</ul>${
+          small.matches ? cover('players', 'Everything about the players', `${nameOf(p.id)}: more about the players`) : ''}
       </li>`;
     }).join(''));
   }
@@ -327,15 +360,17 @@
     return all.reverse().map(move => move.sort((a, b) => order(a) - order(b)));
   }
 
+  const entry = e => `<li style="--pc:${logColor(e)}">${LOG_ICON[e.kind] ? svg(LOG_ICON[e.kind]) : ''}${escape(e.text)}</li>`;
   function drawLog() {
-    const entry = e => `<li style="--pc:${logColor(e)}">${LOG_ICON[e.kind] ? svg(LOG_ICON[e.kind]) : ''}${escape(e.text)}</li>`;
-    const all = moves();
-    setHTML(el('log-list'), all.slice(0, 8).flatMap((move, i) => move.map(e => (i ? entry(e) : entry(e).replace('<li', '<li class="new"')))).join(''));
-    const full = el('log-full');
-    if (full.hidden) return;
-    const rounds = new Map();
-    for (const move of all) rounds.set(roundOf(move[0]), (rounds.get(roundOf(move[0])) || '') + move.map(entry).join(''));
-    setHTML(full, [...rounds].map(([n, html]) => `<h3>${n ? 'Round ' + n : 'Landing'}</h3><ol>${html}</ol>`).join(''));
+    setHTML(el('log-list'), moves().slice(0, 8).flatMap((move, i) => move.map(e => (i ? entry(e) : entry(e).replace('<li', '<li class="new"')))).join(''));
+    if (!el('log-full').hidden) setHTML(el('log-full'), rounds());
+  }
+
+  /* All of it, a heading for each round and then what happened in it. */
+  function rounds() {
+    const found = new Map();
+    for (const move of moves()) found.set(roundOf(move[0]), (found.get(roundOf(move[0])) || '') + move.map(entry).join(''));
+    return [...found].map(([n, html]) => `<h3>${n ? 'Round ' + n : 'Landing'}</h3><ol>${html}</ol>`).join('');
   }
 
   function toggleLog(open = el('log-full').hidden) {
@@ -369,6 +404,8 @@
     card: { colour: '', label: 'Buy Card', tip: 'Draw a development card. You can play it from your next turn.' }
   };
 
+  const TRADE_TIP = 'Swap cards with the market or with your rivals. Trading earns trade links.';
+
   function buildButton(piece, hand, left) {
     const b = BUILDS[piece], cost = IT.COSTS[piece], need = IT.RESOURCES.filter(r => cost[r]);
     const active = mode === piece, free = piece === 'road' && state.freeRoads > 0;
@@ -383,10 +420,12 @@
   }
 
   /* Cards of one kind lie in one pile. A pile is playable if any card in it is. */
+  const piles = me => Object.keys(IT.CARDS).filter(t => me.cards.some(c => c.type === t)).map(type => {
+    const held = me.cards.filter(c => c.type === type), counts = type === 'cache';
+    return { type, info: IT.CARDS[type], n: held.length, counts, fresh: !counts && held.every(c => c.turn >= state.turn) };
+  });
   function devCards(me) {
-    return Object.keys(IT.CARDS).filter(t => me.cards.some(c => c.type === t)).map(type => {
-      const held = me.cards.filter(c => c.type === type), info = IT.CARDS[type], n = held.length;
-      const counts = type === 'cache', fresh = !counts && held.every(c => c.turn >= state.turn);
+    return piles(me).map(({ type, info, n, counts, fresh }) => {
       const label = counts ? `Counts ${plural(n, 'point')}` : fresh ? 'Play next turn' : 'Play';
       return `
       <li><button class="dev-card${counts ? ' counts' : fresh ? ' wait' : ''}" data-pile="${pile(n)}"${button('play:' + type, info.text, `${info.name}${n > 1 ? ', ' + n + ' cards' : ''}. ${info.text}`)}>
@@ -398,6 +437,8 @@
 
   /* An award: how far you are, and what it takes. While nobody holds it, pegs count the way there.
    * A slim panel has no room for that and shows "2/5" instead. */
+  const awardLine = ({ icon, name, n, held, goal, track, who, rule }) =>
+    `<p class="stat" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
   function award(icon, name, unit, n, held, best, least, rule, marks = {}) {
     const rival = held !== null && held !== ME, goal = rival ? best + 1 : least;
     const pegs = Array.from({ length: least }, (_, i) => i + 1).map(i => {
@@ -408,16 +449,22 @@
     const who = held === ME ? 'You hold this award, which is worth 2 points.'
       : rival ? `${nameOf(held)} holds this award with ${best}, so you need ${goal}. It is worth 2 points.`
         : `The first to have ${least} ${unit} gets 2 points, and keeps them until somebody has more.`;
-    return `<p class="stat" data-tip="${escape(who + '|' + rule)}">${svg(icon)}${name} <b>${n}</b>${held === ME ? '' : `<span class="of" aria-hidden="true">/${goal}</span>`}<span class="track" aria-hidden="true">${track}</span><span class="sr-only">${escape(who)}</span></p>`;
+    return { icon, name, n, held, goal, track, who, rule };
   }
+  const awards = () => [
+    award('route', 'Longest road', 'roads in a row', S.roadLength(state, ME), state.longestRoad.player, state.longestRoad.length, IT.LONGEST_ROAD_MIN,
+      'Your longest unbroken line of roads.'),
+    award('link', 'Trade links', 'trade links', state.players[ME].links, state.network.player, state.network.links, IT.NETWORK_MIN,
+      `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' })
+  ];
 
-  /* Dice, Roll Dice and End Turn. On a small screen they lie in a bar that never scrolls away. */
+  /* Dice, Roll Dice and End Turn. */
   function turnPanel() {
     const over = state.phase === 'over', rollNext = !why('roll'), rolled = state.dice ? state.dice[0] + state.dice[1] : 0;
     const roll = state.log.findLast(e => e.kind === 'roll'), roller = roll ? `<span>${escape(nameOf(roll.player))}</span> rolled ` : 'Last roll was ';
     return `
       <section class="dash-turn" aria-label="Turn">
-        <div class="dash-title"><h3>Turn</h3><b class="dash-now" aria-hidden="true">${escape(prompt().title)}</b><p class="rolled">${rolled ? roller + rolled : 'No rolls yet'}</p></div>
+        <div class="dash-title"><h3>Turn</h3><p class="rolled">${rolled ? roller + rolled : 'No rolls yet'}</p></div>
         <div class="turn-row">
           <span class="dice${rollNext ? ' ready' : ''}" role="img" aria-label="${rolled ? 'Dice show ' + state.dice.join(' and ') : 'Dice'}">${(state.dice || [5, 2]).map(die).join('')}</span>
           ${over ? `
@@ -429,16 +476,23 @@
       </section>`;
   }
 
-  function drawDashboard() {
-    const me = state.players[ME], hand = S.handSize(me), left = S.piecesLeft(state, ME), yours = state.current === ME;
+  const buildButtons = me => {
+    const left = S.piecesLeft(state, ME);
+    return `${buildButton('road', me.hand, left.road)}${buildButton('outpost', me.hand, left.outpost)}
+          ${buildButton('haven', me.hand, left.haven)}${buildButton('card', me.hand, state.deck.length)}`;
+  };
+  const resCards = me => `<ul class="res-cards">${IT.RESOURCES.map(r => resCard(r, me.hand[r])).join('')}</ul>`;
+  /* Would a 7 cost you half of your hand now? */
+  const atRisk = () => S.handSize(state.players[ME]) > IT.HAND_LIMIT && !S.isGuarded(state, ME);
+
+  function drawDashboard(places) {
+    if (small.matches) return setHTML(el('dashboard'), dock(places));
+    const me = state.players[ME], hand = S.handSize(me), yours = state.current === ME;
     const beforeRoll = state.phase === 'roll' || state.resumePhase === 'roll';
-    const inBar = small.matches, turn = turnPanel();
-    const handText = hand > IT.HAND_LIMIT && !S.isGuarded(state, ME)
+    const handText = atRisk()
       ? `<p class="hand-size over" data-tip="When a 7 is rolled, anyone with more than ${IT.HAND_LIMIT} cards loses half">${svg('hand')}${hand} cards: a 7 costs you half</p>`
       : `<p class="hand-size">${svg('hand')}${plural(hand, 'card')}</p>`;
 
-    document.querySelector('.game-screen').classList.toggle('has-bar', inBar);
-    setHTML(el('turn-bar'), inBar ? turn : '');
     setHTML(el('dashboard'), `<div class="dash-body">
       <header class="dash-head">
         <span class="seat" style="--pc:${IT.SEATS[ME].color}">${svg('outpost')}</span>
@@ -447,14 +501,13 @@
       </header>
       <section class="tray res-tray" aria-label="Resources">
         <div class="dash-title"><h3>Resources</h3>${handText}</div>
-        <ul class="res-cards">${IT.RESOURCES.map(r => resCard(r, me.hand[r])).join('')}</ul>
+        ${resCards(me)}
       </section>
       <section class="dash-build" aria-label="Build and trade">
         <div class="dash-title"><h3>Build and trade</h3>${beforeRoll && yours ? '<p>After you roll</p>' : ''}</div>
         <div class="build-grid" style="--pc:${IT.SEATS[ME].color}">
-          ${buildButton('road', me.hand, left.road)}${buildButton('outpost', me.hand, left.outpost)}
-          ${buildButton('haven', me.hand, left.haven)}${buildButton('card', me.hand, state.deck.length)}
-          <button class="btn build wide deep2"${button('trade', 'Swap cards with the market or with your rivals. Trading earns trade links.')}>
+          ${buildButtons(me)}
+          <button class="btn build wide deep2"${button('trade', TRADE_TIP)}>
             <span class="bay">${svg('trade')}</span><b class="build-name">Trade</b>
             <span class="cost"><span>Market rate ${S.marketRate(state, ME)} for 1</span></span>
           </button>
@@ -464,14 +517,52 @@
         <div class="dash-title"><h3>Development cards</h3><p>${state.cardPlayed && yours ? 'One played this turn' : 'Play one per turn'}</p></div>
         ${me.cards.length ? `<ul class="dev-row">${devCards(me)}</ul>`
           : `<p class="dev-empty">${svg('card')}<span><b>No cards yet</b>Buy one for a surprise: free roads, extra resources or a secret point.</span></p>`}
-      </section>${inBar ? '' : turn}
+      </section>${turnPanel()}
       <section class="dash-stats" aria-label="Awards">
-        ${award('route', 'Longest road', 'roads in a row', S.roadLength(state, ME), state.longestRoad.player, state.longestRoad.length, IT.LONGEST_ROAD_MIN,
-          'Your longest unbroken line of roads.')}
-        ${award('link', 'Trade links', 'trade links', me.links, state.network.player, state.network.links, IT.NETWORK_MIN,
-          `The first market trade and the first trade with each rival in a turn add a link. ${IT.LINKS_FOR_RATE} links improve your market rate.`, { [IT.LINKS_FOR_RATE]: '3:1' })}
+        ${awards().map(awardLine).join('\n        ')}
       </section>
     </div>`);
+  }
+
+  /* The dock of a small screen: the hand, the way into the sheets, and the turn buttons, always in the same places.
+   * While a place has to be chosen on the map, it says so where the tabs are. There are build buttons as well.
+   * styles.css shows them where they fit, and then not the tab that leads to the others. */
+  function dock(places) {
+    const me = state.players[ME], hand = S.handSize(me), over = atRisk(), lose = Math.floor(hand / 2);
+    const held = IT.RESOURCES.filter(r => me.hand[r]).map(r => me.hand[r] + ' ' + low(r));
+    const size = over ? `${hand} cards: a 7 costs you ${lose}` : plural(hand, 'card');
+    return `<div class="dock">
+      <section class="tray res-tray" aria-label="Resources">
+        <div class="dash-title"><h3>Resources</h3><p class="hand-size${over ? ' over' : ''}">${svg(over ? 'raider' : 'hand')}<b aria-hidden="true">${over ? '−' + lose : hand}</b><span>${size}</span></p></div>
+        ${resCards(me)}
+        ${cover('hand', 'Your resources, and how close you are to an award', `Your hand: ${held.length ? list.format(held) : 'no cards'}. More about it.`)}
+      </section>
+      <div class="build-grid" role="group" aria-label="Build" style="--pc:${IT.SEATS[ME].color}">
+        ${buildButtons(me)}
+      </div>
+      ${places ? placing(places) : tabs(me)}${turnPanel()}
+    </div>`;
+  }
+
+  /* Build and Cards say how much is waiting behind them. In gold: there is something you can do with it now. */
+  function tabs(me) {
+    const tab = (command, icon, word, tip, label, count = '', now = false) => `<button class="tab"${button(command, tip, label)}>${svg(icon)}<b>${word}</b>${
+      count ? `<i class="badge${now ? ' now' : ''}">${count}</i>` : ''}</button>`;
+    const pieces = Object.keys(BUILDS), open = pieces.filter(piece => !why(piece)).length;
+    const pays = pieces.filter(piece => S.canAfford(me, IT.COSTS[piece])).length;
+    const ready = piles(me).some(({ type }) => !why('play:' + type)), n = me.cards.length;
+    return `<nav class="tabs" aria-label="Build, trade and look up">
+      ${tab('build', 'build', 'Build', 'Roads, outposts, havens and cards, and what they cost',
+        open ? `Build. You can build ${plural(open, 'thing')} now.` : pays ? `Build. Your cards pay for ${plural(pays, 'thing')}.` : 'Build. Your cards pay for nothing yet.', open || pays, open > 0)}
+      ${tab('trade', 'trade', 'Trade', TRADE_TIP)}
+      ${tab('cards', 'card', 'Cards', 'Your development cards', `Development cards: ${n || 'none'}.${ready ? ' You can play one now.' : ''}`, n, ready)}
+      ${tab('log', 'log', 'Log', 'Everything that has happened, newest first', 'Game log')}
+    </nav>`;
+  }
+
+  function placing({ piece }) {
+    return `<div class="placing" style="--pc:${IT.SEATS[ME].color}">${svg(piece)}<p>${escape(prompt().hint)}</p>${
+      mode && !state.freeRoads ? '<button class="btn quiet" type="button" data-do="cancel">Cancel</button>' : ''}</div>`;
   }
 
   /* ---- 7. Where the keyboard is --------------------------------------------------------------------------- */
@@ -487,8 +578,21 @@
   const marked = node => node.matches(':root:not(.by-pointer) :focus-visible');
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  /* Where Roll Dice and End Turn would scroll out of sight: phones, and windows that are small or zoomed. */
-  const small = matchMedia('(max-width: 723px), (max-width: 999px) and (max-height: 800px)');
+  /* Phones, tablets held upright, and windows that are small or zoomed: the game is one screen like an app, which
+   * never scrolls. styles.css says the same, and where everything lies. It needs no help when a phone is turned. */
+  const small = matchMedia('(max-width: 999px), (max-height: 520px)');
+
+  /* What lies on the map beside a mat has a place of its own on a small screen, so that nothing covers the island. */
+  function arrange() {
+    const map = document.querySelector('.board-panel'), at = document.activeElement;
+    const [prompt, players, news] = ['.prompt', '.plaques', '.log-strip'].map(q => document.querySelector(q));
+    if (small.matches) map.before(players, prompt, news);
+    else {
+      el('turn-pill').before(prompt);
+      el('turn-pill').after(players, news);
+    }
+    if (at !== document.activeElement && at.isConnected) focusOn(at);
+  }
 
   /* Put the focus somewhere without opening a tooltip there. Only the keyboard makes the page follow. */
   const focusOn = node => node && quietly(() => node.focus({ preventScroll: !keyboard }));
@@ -496,18 +600,18 @@
 
   /* Back from the map: to the button that led there. Otherwise to what comes next. */
   function focusDashboard() {
-    const find = command => document.querySelector(`:is(.dashboard, .turn-bar) [data-do="${command}"]`);
+    const find = command => [...document.querySelectorAll(`.dashboard [data-do="${command}"]`)].find(b => b.getClientRects().length);
     const open = ['roll', 'end', 'result'].map(find).find(b => b && !b.hasAttribute('aria-disabled'));
-    const origin = cameFrom && find(cameFrom);
+    const origin = cameFrom && (find(cameFrom) || find('build'));      // where that button is in a sheet, its tab
     cameFrom = null;
     focusOn(origin || open || find('roll') || find('result'));
   }
   const focusMap = () => focusOn(el('board-map').querySelector('.pick[tabindex="0"]'));
 
-  /* On a small screen the map may be out of sight when a place has to be chosen on it. */
+  /* In a low window the map may be out of sight when a place has to be chosen on it. */
   function showPlaces() {
     const box = document.querySelector('.board-panel'), { top, bottom } = box.getBoundingClientRect();
-    if (top < -40 || bottom > innerHeight - el('turn-bar').offsetHeight + 40) {
+    if (top < -40 || bottom > innerHeight + 40) {
       box.scrollIntoView({ block: 'start', behavior: keyboard || calm.matches ? 'auto' : 'smooth' });
     }
     if (keyboard) focusMap();
@@ -520,7 +624,7 @@
     task = places ? places.piece : myMove() && !trouble() ? state.phase : '';
     strayed = false;
     if (IT.Dialogs.isOpen()) return;
-    const playing = at === document.body || at.closest('.board-map, .dashboard, .turn-bar');
+    const playing = at === document.body || at.closest('.board-map, .dashboard');
     if (places && task !== before) {
       toggleLog(false);               // it would cover some of the places
       showPlaces();
@@ -535,6 +639,8 @@
   let tipOwner = null, tipTimer = null;
   let muted = false;                  // while the page itself moves the focus
   let pressed = null;                 // the last click, { command, x, y }. That tooltip has been read
+  const HOLD_MS = 500;                // a button held for so long explains itself
+  let holding = null, held = false;   // the wait for that, and whether it is over
 
   /* Where a thing is. Of a tile that was zoomed in, only what shows in the board counts. */
   function inSight(owner) {
@@ -570,20 +676,44 @@
       pressed = null;
       if (owner && owner !== tipOwner) showTip(owner); else if (!owner && tipOwner) hideTip();
     });
-    /* A finger cannot hover. So a tap shows the tooltip for a while, except on buttons, which do something. */
+    /* A finger cannot hover. So a tap shows the tooltip for a while, except on buttons, which do something. A button
+     * shows its tooltip when it is held, and then does nothing when it is let go: see onAnyClick. A finger that
+     * moves wants something else, such as another part of the map. */
+    const strayedFrom = e => !press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12;
+    document.addEventListener('pointerdown', e => {
+      const owner = e.pointerType === 'touch' && e.isPrimary && ownerOf(e.target);
+      clearTimeout(holding);
+      held = false;
+      if (owner && owner.closest('button')) holding = setTimeout(() => { held = true; showTip(owner); }, HOLD_MS);
+    });
+    document.addEventListener('pointermove', e => { if (!held && strayedFrom(e)) clearTimeout(holding); });
+    document.addEventListener('pointercancel', () => clearTimeout(holding));
     document.addEventListener('pointerup', e => {
       if (e.pointerType !== 'touch') return;
       const owner = ownerOf(e.target);
-      if (!owner || e.defaultPrevented || owner.closest('button, .pick')) return hideTip();
-      showTip(owner);
+      clearTimeout(holding);
+      if (!held && (!owner || e.defaultPrevented || owner.closest('button, .pick') || strayedFrom(e))) return hideTip();
+      if (!held) showTip(owner);
+      clearTimeout(tipTimer);
       tipTimer = setTimeout(hideTip, 3500);
     });
     document.addEventListener('focusin', e => {
       const owner = ownerOf(e.target);
-      if (owner && !muted && marked(e.target)) showTip(owner); else hideTip();
+      if (owner && !muted && marked(e.target)) showTip(owner); else if (!held) hideTip();      // a held button gets the focus when it is let go
     });
     document.addEventListener('focusout', e => { if (tipOwner && tipOwner === ownerOf(e.target)) hideTip(); });
     document.addEventListener('scroll', hideTip, true);
+    addEventListener('resize', hideTip);
+  }
+
+  /* A browser has its own ideas about fingers: a menu for whatever is held, and a zoom with two of them, which Safari
+   * offers even where styles.css says no. Neither is of any use in a game that fits on the screen. */
+  function wireFingers() {
+    document.addEventListener('contextmenu', e => {
+      if (press && press.finger && e.target.closest('.game-screen')) e.preventDefault();
+    });
+    document.addEventListener('touchstart', () => {}, { passive: true });      // without one, Safari never shows :active
+    document.addEventListener('gesturestart', e => { if (small.matches) e.preventDefault(); }, { passive: false });
   }
 
   /* ---- 9. News: toasts, sounds and what a screen reader says ---------------------------------------------------- */
@@ -648,10 +778,15 @@
     if (events.some(e => e.type === 'turn' && e.player === ME)) IT.Audio.play('turn');
   }
 
-  /* Short movements on the dashboard. The elements are new after every redraw, so there is
-   * nothing to clean up. */
+  /* Short movements on the dashboard. The next redraw takes them away again, so there is nothing to clean up. */
   function liven(events) {
-    const add = (q, look) => { const node = document.querySelector('.game-screen ' + q); if (node) node.classList.add(look); };
+    const add = (q, look) => {
+      const node = document.querySelector('.game-screen ' + q);
+      if (!node) return;
+      node.classList.remove(look);
+      node.getBoundingClientRect();   // start over, if it is still there from the last time
+      node.classList.add(look);
+    };
     for (const e of events) {
       if (e.type === 'roll') add('.dice', 'rolling');
       const gains = e.type === 'gain' && e.player === ME ? e.gains : e.type === 'steal' && e.player === ME && e.res ? { [e.res]: 1 } : {};
@@ -667,7 +802,7 @@
     drawBoardTexts();
     drawPlaques();
     drawLog();
-    drawDashboard();
+    drawDashboard(places);
     drawHoldings();
     if (IT.Render.draw(state, places, ME)) strayed = true;
     if (tipOwner && !tipOwner.isConnected) hideTip();
@@ -714,7 +849,8 @@
   const KEYS = { r: 'roll', e: 'end', 1: 'road', 2: 'outpost', 3: 'haven', 4: 'card', t: 'trade', p: 'pause', '+': 'zoom:in', '=': 'zoom:in', '-': 'zoom:out', 0: 'zoom:all' };
   /* Single keys can be switched off, since they get in the way of some people's software. */
   const keysOn = () => game.settings.keys !== false;
-  function keyHint(key) { return keysOn() ? ` (${key})` : ''; }
+  const fingers = matchMedia('(hover: none)');                      // and no keyboard to speak of
+  function keyHint(key) { return keysOn() && !fingers.matches ? ` (${key})` : ''; }
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || IT.Dialogs.isOpen()) return;
@@ -753,6 +889,7 @@
   let clicked = null;                 // the press that led to the last click that counted
   function onAnyClick(e) {
     if (!e.detail || !press) return;  // it came from the keyboard
+    if (held) return ignore(e);       // the button has only been asked what it is for
     const before = clicked, since = before ? press.time - before.time : Infinity;
     const second = press.finger ? since < 350 : e.detail === 2 || (e.detail > 2 && since < 500);      // not every phone counts taps
     // A click on a label goes on to its box. That makes two clicks for one press.
@@ -791,9 +928,14 @@
     document.addEventListener('keydown', onAnyKey, true);
     document.addEventListener('click', onAnyClick, true);
     document.addEventListener('keydown', onKey);
-    small.addEventListener('change', () => { if (state) update([]); });
+    small.addEventListener('change', () => { arrange(); toggleLog(false); update([]); });
+    arrange();
     wireTips();
+    wireFingers();
   }
 
-  IT.UI = { init, newBoard, update, toast, run, focusDashboard };
+  /* For the sheets of a small screen. */
+  const parts = { why, prompt, myMove, nameOf, seatOf, online, absence, plural, low, menuItems, rounds, piles, awards, atRisk, BUILDS };
+
+  IT.UI = { init, newBoard, update, toast, run, focusDashboard, parts };
 })(globalThis.IT = globalThis.IT || {});

@@ -1043,7 +1043,7 @@
     Object.assign(COMMANDS, commands);
   }
   const parts = {
-    head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, dismiss, paint,
+    head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, dismiss, paint, morph,
     draft: () => draft, entry: name => shown.find(x => x.name === name)
   };
 

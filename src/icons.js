@@ -114,6 +114,8 @@
     people: `<circle cx="9" cy="8.300" r="3.300" ${line}/><path d="M3 19.500c.3-3.600 2.500-5.500 6-5.500s5.700 1.900 6 5.500M15.500 5.300a3.300 3.300 0 0 1 0 6M17.500 14.300c2.200.7 3.400 2.400 3.600 5.200" ${line}/>`,
     away: `<path d="M20 14.600A8.300 8.300 0 1 1 9.400 4a6.600 6.600 0 0 0 10.600 10.600z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.500 4.500h4.500l-4.500 5h4.500" ${line}/>`,
     computer: `<rect x="5" y="8" width="14" height="11" rx="3" ${line}/><path d="M12 8V4.500M2.800 12.500v3M21.200 12.500v3" ${line}/><circle cx="12" cy="3.700" r="1.300" fill="currentColor"/><circle cx="9.300" cy="12.800" r="1.400" fill="currentColor"/><circle cx="14.700" cy="12.800" r="1.400" fill="currentColor"/><path d="M10 16h4" ${line} style="stroke-width:1.600"/>`,
+    build: `<path d="M12.600 11.900l-8 8" ${line} style="stroke-width:3"/><path d="M8.300 8.100l4-4 8.200 8.200-4 4z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+    log: `<path d="M9.500 6.500H20M9.500 12H20M9.500 17.500h6.500" ${line}/><circle cx="4.800" cy="6.500" r="1.600" fill="currentColor"/><circle cx="4.800" cy="12" r="1.600" fill="currentColor"/><circle cx="4.800" cy="17.500" r="1.600" fill="currentColor"/>`,
     close: `<path d="M6 6l12 12M18 6L6 18" ${line}/>`,
     check: `<path d="M4.500 12.500l5 5 10-11" ${line}/>`
   };
