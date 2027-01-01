@@ -277,3 +277,91 @@ describe('without a network, and with a new version', () => {
     assert.equal(await site.version(page), '2');
   });
 });
+
+/* ---- 3. Sound ----------------------------------------------------------------------------------------------------------- */
+
+describe('sound', () => {
+  /* Keeps every AudioContext, and the number of tones and knocks that were started. */
+  const listenIn = () => {
+    window.made = [];
+    window.started = 0;
+    const { AudioContext, AudioScheduledSourceNode: { prototype } } = window;
+    window.AudioContext = class extends AudioContext { constructor() { super(); made.push(this); } };
+    for (const kind of [OscillatorNode, AudioBufferSourceNode]) {
+      const { start = prototype.start } = kind.prototype;
+      kind.prototype.start = function (...args) { started++; return start.apply(this, args); };
+    }
+    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } });
+  };
+  const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, before: listenIn };
+  const PAGE = pathToFileURL(path.join(ROOT, 'index.html')).href;
+  const running = page => page.waitForFunction(() => made.length && made.at(-1).state === 'running' && made.at(-1).currentTime > 0);
+
+  test('it begins with the first touch, makes way for music, and is heard with that same touch', async ({ visit }) => {
+    const page = await visit(PAGE, phone);
+    await page.evaluate(() => IT.Audio.play('turn'));
+    assert.deepEqual(await page.evaluate(() => [made.length, started]), [0, 0], 'nothing before that');
+    await page.evaluate(() => document.addEventListener('click', () => IT.Audio.play('click'), { once: true }));
+    await page.touchscreen.tap(195, 60);
+    await running(page);
+    await page.waitForFunction(() => started > 0);
+    assert.deepEqual(await page.evaluate(() => [made.length, started, navigator.audioSession.type]), [1, 1, 'ambient']);
+    await page.evaluate(() => IT.Audio.setEnabled(false));
+    await page.touchscreen.tap(195, 60);
+    assert.deepEqual(await page.evaluate(() => [made.length, made[0].state, IT.Audio.isEnabled(), IT.Audio.getVolume()]), [1, 'closed', false, 7]);
+  });
+
+  test('after a phone call it goes on with the next touch, and nothing is made up for', async ({ visit }) => {
+    const page = await visit(PAGE, phone);
+    await page.touchscreen.tap(195, 60);
+    await running(page);
+    await sleep(500);                    // the first touch is over
+    await page.evaluate(() => made[0].suspend());
+    await page.evaluate(() => { for (let i = 0; i < 5; i++) IT.Audio.play('win'); });
+    await sleep(800);
+    await page.touchscreen.tap(195, 60);
+    await running(page);
+    await sleep(600);
+    assert.deepEqual(await page.evaluate(() => [made.length, started]), [1, 0]);
+
+    // It cannot be resumed, or it says that it runs and does not. Either way there is a new one.
+    for (const broken of [() => { const c = made.at(-1); c.resume = () => new Promise(() => {}); return c.suspend(); },
+      () => Object.defineProperty(made.at(-1), 'currentTime', { value: 5 })]) {
+      const before = await page.evaluate(() => made.length);
+      await page.evaluate(broken);
+      await page.touchscreen.tap(195, 60);
+      await page.waitForFunction(n => made.length === n + 1, before);
+      await running(page);
+    }
+    await page.evaluate(() => IT.Audio.play('click'));
+    assert.equal(await page.evaluate(() => started), 1);
+  });
+
+  test('every step of the volume is the same step, and the loudest is not distorted', async ({ visit }) => {
+    const page = await visit(PAGE);
+    const loud = await page.evaluate(async () => {
+      let context;
+      window.AudioContext = function () {
+        context = new OfflineAudioContext(1, 88200, 44100);
+        return Object.defineProperty(context, 'state', { value: 'running' });
+      };
+      async function play(names, volume) {
+        IT.Audio.setEnabled(false);
+        IT.Audio.setVolume(volume);
+        IT.Audio.setEnabled(true);
+        dispatchEvent(new Event('click'));
+        names.forEach(IT.Audio.play);
+        const wave = (await context.startRendering()).getChannelData(0);
+        return { peak: Math.max(...wave.map(Math.abs)), bent: wave.filter(x => Math.abs(x) > 0.7).length / wave.length };
+      }
+      const steps = [], all = {};
+      for (let volume = 1; volume <= 10; volume++) steps.push((await play(['gain'], volume)).peak);
+      for (const name of ['roll', 'gain', 'build', 'trade', 'card', 'raider', 'turn', 'error', 'win', 'click']) all[name] = await play([name], 10);
+      return { steps, all, heap: await play(['win', 'raider', 'gain', 'turn'], 10) };
+    });
+    const decibels = loud.steps.slice(1).map((peak, i) => 20 * Math.log10(peak / loud.steps[i]));
+    for (const step of decibels) assert.ok(Math.abs(step - 3) < 0.1, decibels.join());
+    for (const [name, { peak, bent }] of Object.entries(loud.all)) assert.ok(peak < 1 && peak > 0.015 && bent < 0.001, `${name}: ${peak}, ${bent}`);
+    assert.ok(loud.heap.peak <= 1);
+  });
+});
