@@ -185,7 +185,7 @@
       // After a sleep, a request can hang for half a minute, because the browser sends it along an old
       // connection that is dead. The next one goes through, or the one after that. So have little patience
       // at first, and more later on, for networks that are really slow.
-      const slow = open && setTimeout(() => mine.abort(), Math.min(times.prove * 2 ** Math.max(0, misses++ - 2), times.quiet));
+      const slow = open && setTimeout(() => mine.abort(), Math.min(times.prove / 2 * 2 ** Math.max(0, misses++ - 1), times.quiet));
       try {
         const answer = await post('listen', { ...hello, resume: open }, cut.signal);
         status = answer.status;
