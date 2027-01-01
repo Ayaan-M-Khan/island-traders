@@ -1520,6 +1520,8 @@ section > .share p { flex-basis: 100%; }
   .room-cols { margin-top: 10px; }
   .seats li { min-height: 54px; }
 }
+/* On a small phone the list matters more than the view. */
+@media (max-width: 600px) and (max-height: 700px) { .harbor { height: 104px; } }
 @media (max-height: 480px) { .harbor { --flag: 44px; height: 92px; } }
 @media (prefers-reduced-motion: no-preference) {
   .berth { transition: transform 2.4s cubic-bezier(.16, .7, .3, 1), opacity .6s; }
