@@ -408,8 +408,7 @@ describe('The map', { concurrency: 2 }, () => {
     const seen = async v => { const p = await g.spot(v), free = await g.free(); return p.x > free.left + 20 && p.x < free.right - 20 && p.y > free.top && p.y < free.bottom; };
     assert.deepEqual([await seen(topo.vertices[18]), await seen(topo.vertices[43])], [true, true]);
     await g.key('Escape');
-    await g.press('zoom:in');
-    await g.press('zoom:in');
+    while (await g.zoom() < 3.9) await g.press('zoom:in');
     await g.bring(topo.vertices[18]);
     await g.key('3');
     for (const key of ['ArrowDown', 'ArrowUp']) {

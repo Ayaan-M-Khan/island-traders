@@ -379,10 +379,14 @@ describe('Who plays', { concurrency: 4 }, () => {
     await ayla.run(() => IT.game.newGame());
     await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Mako Bot hard'], '3 On Charted');
 
+    const out = () => ayla.run(() => IT.Room.leave());       // or the room that is open would be kept once more
+
     // What makes no sense is left out.
     const human = { kind: 'human', name: 'Ayla' }, odd = { kind: 'computer', name: 'Juno', place: 7 };
+    await out();
     await keep(ayla, { ...waiting, version: 2, settings: { players: 99, fill: 'x', board: {} }, levels: ['godlike', 5, 'hard'], seats: [human, odd] });
     await shows([ayla], ['Ayla Human', 'Juno Bot easy', 'Tansy Bot easy', 'Sable Bot hard']);
+    await out();
     await keep(ayla, { ...waiting, version: 2, levels: null, seats: [odd] });
     assert.equal(await ayla.room(), null);
 

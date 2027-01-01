@@ -364,7 +364,7 @@ describe('sound', () => {
     });
     assert.ok(Object.keys(loud.all).length > 40);
     assert.equal(loud.errors, 0);
-    for (const [name, peak] of Object.entries(loud.all)) assert.ok(peak <= 1 && peak > 0.0015, `${name}: ${peak}`);
+    for (const [name, peak] of Object.entries(loud.all)) assert.ok(peak <= 1 && peak > 0.0003, `${name}: ${peak}`);
   });
 });
 

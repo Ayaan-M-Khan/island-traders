@@ -719,6 +719,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       { type: 'replyTrade', accept: true }, { type: 'proposeTrade', give: { ore: 1 }, get: { clay: 1 }, to: [0] }, { type: 'playCard', card: { toString: 1 } },
       { type: 'constructor' }, { type: { a: 1 } }, 7, 'endTurn', [], null
     ];
+    await ayla.page.waitForTimeout(1100);      // the host counts what somebody says in a second
     await say(...moves.map((action, i) => ({ t: 'act', n: i + 2, action })));
     await answers(2 + moves.length);
     await evil.run(() => {
