@@ -49,10 +49,11 @@
   }
   function kept() { try { return JSON.parse(sessionStorage.getItem(KEEP)); } catch (e) { return null; } }
 
+  const textOf = value => (typeof value === 'string' ? value : '');
   /* Letters of any script, but nothing that could be markup or upset a line of text. "You" is what
    * every player calls themselves, so as a name it would make nonsense of the log. */
   function cleanName(name) {
-    const plain = String(name || '').replace(/'/g, '’').replace(/[^\p{L}\p{M}\p{N} .’-]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ');
+    const plain = textOf(name).replace(/'/g, '’').replace(/[^\p{L}\p{M}\p{N} .’-]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ');
     const short = [...plain.trim()].slice(0, 14).join('').trim();
     return /[\p{L}\p{N}]/u.test(short) && !same(short, 'you') ? short : '';
   }
@@ -142,7 +143,7 @@
         const now = Date.now(), said = pace.get(peer) || { n: 0, since: now };
         if (now - said.since > 1000) Object.assign(said, { n: 0, since: now });
         pace.set(peer, said);
-        if (++said.n > MOST) { link.drop(peer); gone(seatOf(peer)); } else fromGuest(peer, clean(data));
+        if (++said.n <= MOST) fromGuest(peer, clean(data)); else { link.drop(peer); gone(seatOf(peer)); }
         game.catchUp();
       },
       onLeave(peer) { pace.delete(peer); if (room === mine) gone(seatOf(peer)); },
@@ -181,7 +182,7 @@
 
   function welcome(peer, msg) {
     if (msg.v !== VERSION) return dismiss(peer, 'This room runs another version of the game. Reload the page and try again.');
-    const name = cleanName(msg.name) || 'Guest', token = String(msg.token || ''), seat = findSeat(name, token);
+    const name = cleanName(msg.name) || 'Guest', token = textOf(msg.token), seat = findSeat(name, token);
     if (!(seat > 0)) return dismiss(peer, 'Every seat in that room is taken.');
     const s = room.seats[seat], from = s.name, known = s.kind === 'human' && ((token && s.token === token) || same(from, name));
     clearTimeout(s.timer);
@@ -301,7 +302,6 @@
   function regroup() {
     if (!isHost() || !room.started) return;
     room.started = false;
-    room.settings.difficulty = game.state.settings.difficulty;      // it may have changed on the way
     for (const s of room.seats) {
       clearTimeout(s.timer);
       if (s.kind === 'human' && !s.connected && !s.token) s.kind = 'open';      // they have left for good
@@ -334,6 +334,7 @@
   /* main.js calls this after every change to the game, and for a new one. */
   function share(events, action, another) {
     if (!isHost() || !room.started) return;
+    room.settings.difficulty = game.state.settings.difficulty;      // the host may change it on the way
     if (another) { room.id = secret(); shareRoom(); }
     room.seats.forEach((s, i) => sendGame(i, events, action));
     save();
@@ -381,7 +382,7 @@
     return {
       seat: Number.isInteger(seat) && seats[seat] ? seat : 1,
       seats: seats.slice(0, 4).map(s => ({
-        kind: one(s.kind, ['open', 'human', 'computer']), name: String(s.name || ''), connected: !!s.connected, away: !!s.away
+        kind: one(s.kind, ['open', 'human', 'computer']), name: textOf(s.name).slice(0, 20), connected: !!s.connected, away: !!s.away
       })),
       settings: Object.fromEntries(Object.entries(ALLOWED).map(([key, list]) => [key, one((settings || {})[key], list)]))
     };
@@ -390,8 +391,9 @@
   function fromHost(msg) {
     if (!msg) return;
     if (msg.t === 'room') {
-      const over = room.started && msg.status === 'lobby';
-      Object.assign(room, describe(msg), { status: msg.status === 'playing' ? 'playing' : 'lobby', error: '' });
+      const playing = msg.status === 'playing', over = room.started && !playing;
+      // If a game is on that we have not seen yet, it comes next. Until then we are still on the way in.
+      Object.assign(room, describe(msg), { status: !playing ? 'lobby' : room.started ? 'playing' : room.status, error: '' });
       if (over) { room.started = false; game.goSolo(); IT.Dialogs.open('online'); }
       redraw();
     } else if (msg.t === 'game' && room.seat !== null) {
@@ -399,13 +401,13 @@
       if (another || !(msg.done < room.sent)) settled();
       Object.assign(room, { started: true, status: 'playing', id: msg.id });
       if (another) game.enter(msg.view, room.seat, msg.paused); else game.receive(msg.view, msg.events || [], msg.action, msg.paused);
-      if (msg.news) IT.UI.toast(msg.news);
+      if (textOf(msg.news)) IT.UI.toast(msg.news);
     } else if (msg.t === 'no' && msg.n === room.sent) {
-      const error = msg.error || 'That move is not possible now.';
+      const error = textOf(msg.error) || 'That move is not possible now.';
       settled();
       if (!IT.Dialogs.refused(error)) IT.UI.toast(error, 'bad');
       redraw();
-    } else if (msg.t === 'bye') shut(msg.reason || 'The host has closed the room.');
+    } else if (msg.t === 'bye') shut(textOf(msg.reason) || 'The host has closed the room.');
   }
 
   function settled() { clearTimeout(room.waiting); room.waiting = null; }
