@@ -320,7 +320,7 @@ describe('sound', () => {
     await page.evaluate(() => IT.Audio.setEnabled(false));
     await page.touchscreen.tap(195, 60);
     assert.deepEqual(await page.evaluate(() => [made.length, made[0].state, IT.Audio.isEnabled()]), [1, 'closed', false]);
-  });
+  }, { needs: 'sound' });
 
   test('after a phone call it goes on with the next touch, and nothing is made up for', async ({ visit }) => {
     const page = await visit(PAGE, phone);
@@ -347,7 +347,7 @@ describe('sound', () => {
     }
     await page.evaluate(() => IT.Audio.play('click', { bypassThrottle: true }));
     assert.ok(await page.evaluate(() => started) > 0);
-  });
+  }, { needs: 'sound' });
 
   test('every sound can be heard and none is distorted', async ({ visit }) => {
     const page = await visit(PAGE);

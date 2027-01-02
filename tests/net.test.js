@@ -19,7 +19,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { create, choosePort, PUBLIC, PRIVATE } = require('../server.js');
-const { launch, mortal, missing } = require('./browser/engines.js');
+const { launch, mortal, missing, PATIENCE } = require('./browser/engines.js');
 
 const ROOT = path.join(__dirname, '..');
 const SHORT = { beat: 400, quiet: 2400, away: 6000 };          // for the server
@@ -27,7 +27,7 @@ const TIMES = { beat: 400, quiet: 2400, dial: 3000, knock: 700, prove: 500, open
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const big = '*'.repeat(60000);
 
-async function until(what, test, most = 15000) {
+async function until(what, test, most = 15000 * PATIENCE) {
   for (const end = Date.now() + most; Date.now() < end; await sleep(25)) {
     const found = await test();
     if (found) return found;
@@ -450,7 +450,7 @@ describe('net.js', { concurrency: 4 }, () => {
   let rooms = 0;
   const LETTERS = 'CDFGHJKMNPQRTVWXY';
   function scene(name, needs, play) {
-    it(name, { timeout: 60000 }, async t => {
+    it(name, { timeout: 60000 * PATIENCE }, async t => {
       if (typeof browser === 'string') return t.skip(browser);
       if (needs.includes('direct') && missing('webrtc')) return t.skip(missing('webrtc'));
       if (needs.includes('direct') && !peer) return t.skip('No meeting point. Set PEER, see the top of this file');

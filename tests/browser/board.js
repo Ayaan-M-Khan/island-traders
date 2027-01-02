@@ -11,7 +11,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { IT, launch, open, path, scene, watched } = require('./page.js');
-const { together } = require('./engines.js');
+const { missing, together } = require('./engines.js');
 
 const { topo } = IT.Board;
 const browser = launch();
@@ -28,7 +28,7 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 function check(name, options, play) {
   it(name, { timeout: 150000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(options.needs)) return t.skip(missing(options.needs) || b);
     const g = await open(b, options);
     if (options.bare) await g.page.evaluate(() => { IT.game.state.ports = []; IT.UI.newBoard(); });      // no ships in the way
     try { await watched(name, () => [g.page], async () => play(Object.assign(g, await tools(g)))); } finally { await g.close(); }
@@ -192,7 +192,7 @@ describe('The map', { concurrency: together(2) }, () => {
     assert.equal(await g.aimed(), null);
   });
 
-  check('the map glides on after a flick, and stops under a finger', { ...PHONE, reducedMotion: 'no-preference' }, async g => {
+  check('the map glides on after a flick, and stops under a finger', { ...PHONE, needs: 'moments', reducedMotion: 'no-preference' }, async g => {
     await g.press('zoom:in');
     await g.press('zoom:in');
     await g.rest();
@@ -620,7 +620,7 @@ describe('The map', { concurrency: together(2) }, () => {
       IT.game.state.wrecks = [{ edge: coast[20], give: { res: 'ore', n: 1 }, get: { res: 'clay', n: 1 }, done: [] }];
       IT.PortArt.layer = (state, topo) => ['port', 'wreck'].map(kind => state[kind + 's'].map(({ edge }, i) => {
         const a = topo.vertices[topo.edges[edge].a], b = topo.vertices[topo.edges[edge].b], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
-        return `<g class="${kind}" role="button" aria-label="${kind} ${i}" data-${kind}="${i}" transform="translate(${x + x * .1} ${y + y * .1})"><circle r="26" fill="#fff"/></g>`;
+        return `<g class="${kind}" role="button" aria-label="${kind} ${i}" data-${kind}="${i}" transform="translate(${x + x * .2} ${y + y * .2})"><circle r="26" fill="#fff"/></g>`;
       })).flat();
       IT.PortArt.inspect = (kind, i) => window.asked.push([kind, i]);
       IT.UI.newBoard();

@@ -23,7 +23,9 @@ const ENGINE = process.env.BROWSER || 'chromium';
 const MISSING = {
   firefox: {
     scrolling: 'a test cannot scroll with a finger here, because Playwright has no moving finger for Firefox',
-    installing: 'only Chromium tells a test if a page can be installed'
+    installing: 'only Chromium tells a test if a page can be installed',
+    moments: 'this is about tenths of a second, and Playwright reaches Firefox later than that',
+    sound: 'Firefox starts no sound on a computer without a sound card, such as the ones of GitHub'
   },
   webkit: {
     webrtc: 'the WebKit that Playwright brings has no WebRTC. Safari has',
@@ -36,7 +38,11 @@ const missing = what => { const why = what && (MISSING[ENGINE] || {})[what]; ret
 
 /* How many windows of one suite may play at the same time. In Firefox only one of them has the keyboard, and in the
  * others Tab and Enter do nothing. */
-const together = many => (ENGINE === 'firefox' ? 1 : many);
+const together = many => (ENGINE === 'firefox' ? 1 : ENGINE === 'webkit' ? Math.min(2, many) : many);
+
+/* Playwright's WebKit draws without a graphics card, and takes about three times as long for the same game. What it has to
+ * show stays the same, only the patience grows. */
+const PATIENCE = ENGINE === 'webkit' ? 3 : 1;
 
 /* ---- Starting one --------------------------------------------------------------------------------- */
 
@@ -222,4 +228,4 @@ function finger([type, before, now, timestamp]) {
   }
 }
 
-module.exports = { ENGINE, launch, mortal, missing, together };
+module.exports = { ENGINE, launch, mortal, missing, together, PATIENCE };

@@ -12,7 +12,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { IT, launch, open, path, deal, scene, watched } = require('./page.js');
-const { together } = require('./engines.js');
+const { missing, together } = require('./engines.js');
 
 const { State: S } = IT;
 const browser = launch();
@@ -30,7 +30,7 @@ const finger = size => { const [width, height] = size.split('x').map(Number); re
 function check(name, options, play) {
   it(name, { timeout: 60000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(options.needs)) return t.skip(missing(options.needs) || b);
     const g = await open(b, options);
     try { await watched(name, () => [g.page], async () => play(Object.assign(g, tools(g)))); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
@@ -187,7 +187,7 @@ const sent = g => g.page.evaluate(() => sent);
 /* ---- The tests --------------------------------------------------------------------------------------- */
 
 describe('The game screen', { concurrency: together(4) }, () => {
-  check('a held key or a double press counts once, and free roads are not lost by accident', {}, async g => {
+  check('a held key or a double press counts once, and free roads are not lost by accident', { needs: 'moments' }, async g => {
     // Three cards' worth of resources, and Enter held down on "Buy Card".
     await g.stage(scene([PLENTY]));
     await g.focusOn('[data-do=card]');
@@ -261,7 +261,7 @@ describe('The game screen', { concurrency: together(4) }, () => {
     await g.keys('1');
     const stops = [];
     for (let i = 0; i < 30; i++) { await g.keys('Tab'); stops.push(await g.focus()); }
-    assert.equal(stops.filter(at => at === 'Road spot').length, 1);
+    assert.equal(stops.filter(at => at === 'Road spot').length, 1, stops.join(', '));
     assert.ok(!stops.includes('board-map'));
     // A browser may draw a box round whatever has the focus. Here a ring in the shape of the place does that.
     await g.keys('1');

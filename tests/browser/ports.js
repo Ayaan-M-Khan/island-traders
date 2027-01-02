@@ -248,8 +248,7 @@ describe('Ports and shipwrecks', () => {
     await g.page.touchscreen.tap(x, y);
     assert.equal(await g.title(), 'Ore port');
     assert.equal(await g.page.evaluate(() => document.querySelectorAll('.is-lit .port-plate, .port-access .access-ring').length), 3);
-    await g.press('close');
-    assert.equal(await g.page.evaluate(() => document.querySelectorAll('.is-lit').length), 1);
+    assert.equal(await g.page.evaluate(() => { document.querySelector('dialog [data-do="close"]').click(); return document.querySelectorAll('.is-lit').length; }), 1);
     await g.page.waitForFunction(() => !document.querySelector('.is-lit, .port-access'));
   });
 

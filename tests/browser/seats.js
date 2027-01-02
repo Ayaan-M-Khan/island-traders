@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { IT } = require('./page.js');
+const { together } = require('./engines.js');
 const { story, text, wire, facts, takeNotes, autopilot } = require('./online.js');
 
 const { State: S } = IT;
@@ -124,7 +125,7 @@ async function playRounds(windows, seats, n = 3) {
 
 /* ---- The stories ------------------------------------------------------------------------------------------ */
 
-describe('Who plays', { concurrency: 4 }, () => {
+describe('Who plays', { concurrency: together(4) }, () => {
   /* One after the other they come in. Then the host does something about the other seats, `prepare` says what the list shows
    * after that, and those who have a seat play. */
   const table = (name, guests, prepare) => story(`${name}: the same list on every screen, and a game with exactly these seats`, async ({ visit, enter }) => {

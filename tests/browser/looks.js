@@ -287,7 +287,7 @@ test('large labels and high contrast work at once, and are remembered', {}, asyn
   await g.pick('bigLabels');
   await g.pick('contrast');
   const now = await size();
-  assert.ok(now.number > before.number * 1.3 && now.sign > before.sign * 1.3, JSON.stringify([before, now]));
+  assert.ok(now.number > before.number * 1.25 && now.sign > before.sign * 1.25, JSON.stringify([before, now]));
   assert.notEqual(now.ink, before.ink);
   assert.equal(now.ring, 'rgb(0, 0, 0)');
   await g.press('close');

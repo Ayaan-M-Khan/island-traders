@@ -850,7 +850,7 @@ const moment = g => g.page.waitForTimeout(450);
 const spotOf = (g, q) => g.page.evaluate(q => { const r = all(q)[0].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, q);
 const places = g => g.page.evaluate(() => { const box = all('dialog', document).pop(), { x, y } = box.getBoundingClientRect(); return [Math.round(x), Math.round(y), Math.round(box.querySelector('.dialog-body').scrollTop)]; });
 
-test('a sheet can be swiped away, by its head and by its middle', PHONE, async g => {
+test('a sheet can be swiped away, by its head and by its middle', { ...PHONE, needs: 'moments' }, async g => {
   await sit(g, table(RICH, { current: 1 }), 1);
   for (const [size, by] of [[[390, 844], [0, 300]], [[844, 390], [300, 0]]]) {
     await turn(g, size);

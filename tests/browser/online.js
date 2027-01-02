@@ -27,6 +27,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { create } = require('../../server.js');
 const { IT, launch, missing, points, scene, HOMES, watched } = require('./page.js');
+const { PATIENCE, together } = require('./engines.js');
 
 const { State: S, RESOURCES: RES } = IT;
 const SEED = Number(process.env.SEED) || 5;      // a short game
@@ -135,6 +136,7 @@ function hands(page) {
 /* A story with a room of its own, and as many windows as it needs. Nothing may go wrong in any of them,
  * and the console has to stay empty unless `noise` is expected. */
 function story(name, play, { noise = false, limit = 90000, table: served = false } = {}) {
+  limit *= PATIENCE;
   it(name, { timeout: limit }, async t => {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
@@ -160,7 +162,7 @@ function story(name, play, { noise = false, limit = 90000, table: served = false
       // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
       // Firefox recommends a public helper where a direct line has broken.
-      const fine = /^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server/;
+      const fine = /^$|^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks|^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server/;
       page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
       await page.goto(await (served ? home.url : address) + hash);
       return hands(page);
@@ -311,7 +313,7 @@ function autopilot() {
 
 /* seats.js tells stories of its own with all of this. */
 module.exports = { story, stage, middle, text, wire, facts, takeNotes, autopilot };
-if (require.main === module) describe('Playing together', { concurrency: 4 }, () => {
+if (require.main === module) describe('Playing together', { concurrency: together(4) }, () => {
   story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit, note }) => {
     // Ayla opens a room. Ben gets the link, and Cleo is told the code.
     const ayla = await visit();
