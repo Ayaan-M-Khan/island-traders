@@ -79,11 +79,11 @@
   /* ---- The hand ---------------------------------------------------------------------------------------- */
 
   function hand() {
-    const s = game(), rate = S.marketRate(s, seat()), n = S.handSize(me()), guarded = S.isGuarded(s, seat());
+    const s = game(), n = S.handSize(me()), guarded = S.isGuarded(s, seat());
     const mine = Object.keys(s.buildings).filter(v => s.buildings[v].player === seat());
     const beside = new Set(mine.flatMap(v => topoOf(s).vertices[v].hexes));      // the tiles that pay me
     const row = r => {
-      const tiles = [...beside].filter(h => s.tiles[h].terrain === r), pay = tiles.filter(h => h !== s.raider || guarded);
+      const rate = S.marketRate(s, seat(), r), tiles = [...beside].filter(h => s.tiles[h].terrain === r), pay = tiles.filter(h => h !== s.raider || guarded);
       const numbers = list.format([...new Set(pay.map(h => s.tiles[h].token))].sort((a, b) => a - b).map(String));
       return `<li style="--rc:${IT.RES_INFO[r].color}"><span class="res-pic">${svg(r)}</span>
         <div><b>${IT.RES_INFO[r].name}</b><p>${IT.RES_INFO[r].from}. ${numbers ? `Yours pay on ${numbers}.` : tiles.length ? '' : 'You have no building there.'}${

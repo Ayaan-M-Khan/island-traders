@@ -124,19 +124,19 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
   flow('1. a new game asks first, a restart keeps the island, and the settings count', { settings: null }, async g => {
     // A first visit: the usual settings, and everything still to come.
     const first = await g.state(), { levels, ...usual } = IT.DEFAULT_SETTINGS;
-    assert.deepEqual([first.phase, first.players.map(p => p.level), first.settings], ['setup', ['normal', ...levels], usual]);
+    assert.deepEqual([first.phase, first.players.map(p => p.level), first.settings], ['setup', ['normal', ...levels.slice(0, 3)], usual]);
     assert.equal(await g.text('#prompt-title'), 'Place your first outpost');
     assert.equal((await g.offered()).length, 54);
 
     await g.place('vertex', 18);
     const begun = await g.state();
     await g.press('new');
-    assert.equal(await g.title(), 'Start a new game?');
-    await g.press('close');                                     // Keep This Game
+    assert.equal(await g.title(), 'New game');
+    await g.press('close');
     assert.equal(await g.title(), null);
     assert.deepEqual(await g.state(), begun);
     await g.press('new');
-    await g.press('start');
+    await g.press('begin');
     const second = await g.state();
     assert.notDeepEqual(second.tiles, first.tiles);
     assert.deepEqual([second.buildings, second.phase, await g.title()], [{}, 'setup', null]);
@@ -153,24 +153,25 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     // Players, island and opening wait for the next game. The levels of the rivals and the rest count at once.
     await g.place('vertex', 18);
     await g.press('settings');
-    const wishes = { board: 'charted', opening: 'quick', 'level-1': 'hard', 'level-2': 'normal', pace: 'fast' }, LEVELS = ['normal', 'hard', 'normal', 'easy'];
+    const wishes = { 'level-1': 'hard', 'level-2': 'normal', pace: 'fast' }, LEVELS = ['normal', 'hard', 'normal', 'easy'];
     for (const name in wishes) await g.pick(name, wishes[name]);
     await g.pick('offers');
     const { settings, players: now } = await g.state();
     assert.deepEqual(settings, { ...usual, pace: 'fast', offers: false });
     assert.deepEqual(now.map(p => p.level), LEVELS);
-    const rows = { 2: ['Mako', 'Tansy', 'Sable'], 3: ['Mako', 'TansyNext game'], 4: ['Mako', 'Tansy', 'SableNext game'] };
+    await g.press('new');
+    await g.press('unfold');
+    await g.pick('board', 'charted');
+    await g.pick('opening', 'quick');
     for (const players of [2, 3, 4]) {
       await g.pick('players', players);
-      assert.deepEqual(await g.texts('.rival'), rows[players], 'who is there now, and who would join');
-      await g.press('new');
-      assert.match(await g.text('#confirmNew-text'), new RegExp(`The new one has ${players} players on the charted island`));
-      await g.press('start');
+      await g.press('begin');
       const s = await g.state();
       assert.deepEqual([s.phase, s.players.map(p => p.level)], ['roll', LEVELS.slice(0, players)]);
-      assert.deepEqual(s.tiles, IT.Board.generate('charted'));
+      assert.deepEqual(s.tiles, IT.Board.generate({ board: 'charted' }).tiles);
       for (const p of s.players) assert.deepEqual(S.piecesLeft(s, p.id), { road: 13, outpost: 3, haven: 4 });
       await g.press('settings');
+      await g.press('new');
     }
   });
 
@@ -571,7 +572,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     await g.press('result');
     await g.press('menu');
     assert.equal(await g.title(), 'Island Traders');
-    await g.press('new');
+    await g.press('quick');
     assert.deepEqual([(await g.state()).phase, await g.title()], ['setup', null]);
 
     // Mako needs the same haven, and nobody has to help him. One of his nine points is a secret until he has won.
@@ -585,6 +586,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.equal(await g.title(), 'Mako wins the island!');
     assert.deepEqual((await scores(g))[0], ['Mako', '1', '8', '0', '0', '1', '10']);
     await g.press('new');
+    await g.press('begin');
     assert.equal((await g.state()).phase, 'setup');
   });
 

@@ -13,7 +13,7 @@
 (function (IT) {
   'use strict';
 
-  const { head, body, foot, button, off, seg, radios, flip, escape, plural, list, LEVELS, ISLANDS, draft, entry, paint, dismiss } = IT.Dialogs.parts;
+  const { head, body, foot, button, off, seg, radios, flip, still, escape, plural, list, LEVELS, draft, entry, paint, dismiss } = IT.Dialogs.parts;
   const { svg } = IT.Icons;
   const CODE_LENGTH = 5;
   const COPIED_MS = 2500;               // how long a button says "Copied"
@@ -74,7 +74,7 @@
         d.typing && d.name ? ' autofocus' : ''}>${joinButton('jungle').replace(' autofocus', '')}</div>`;
     return title('Play online') + body(harbor(lettersOf(d.code), berths(false)), form(nameField(), `
         <div class="doors">
-          <section class="tray door"><h3>Open a room</h3><p>You get a code to share with up to three friends. You decide if bots take the empty seats.</p>
+          <section class="tray door"><h3>Open a room</h3><p>You get a code to share with up to six friends. You decide if bots take the empty seats.</p>
             ${button('room-open', 'Open a Room', 'clay', ' id="room-open"')}</section>
           <section class="tray door"><h3>Join a room</h3>${code}${trouble(error)}</section>
         </div>`)) + foot('<p class="progress">No account needed</p>', button('close', 'Close', 'quiet'));
@@ -108,9 +108,6 @@
     button('room-leave', room.role === 'host' ? 'Back' : 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
 
   /* ---- The room ------------------------------------------------------------------------------------------ */
-
-  /* These choices leave the keyboard where it is when the dialog opens. */
-  const still = html => html.replaceAll(' autofocus', '');
 
   function share(room) {
     const { copied, byHand } = draft();
@@ -160,21 +157,18 @@
       ? [button('room-add:' + s.seat, svg('plus') + 'Add bot', 'quiet', ` aria-label="Add bot to seat ${s.seat + 1}"`)]
       : [isBot(s) ? still(seg('level-' + s.name, `aria-label="Level of ${s.name}"`, s.level, LEVELS)) : '',
         button('room-free:' + escape(s.name), svg('close'), 'quiet tiny', ` aria-label="Remove ${escape(s.name)}"`)]);
-    const sizes = [2, 3, 4].map(n => [n, String(n), n < here.length]);
-    const options = hosting ? still(`<form class="room-settings">${
-      radios('players', 'Players', here.length > 2 ? `${here.length} of you are here` : 'Seats for people and bots', settings.players, sizes)}${
-      flip('fill', 'Fill empty seats with AI', settings.fill ? 'A bot plays where nobody sits' : 'An empty seat is not in the game', settings.fill)}${
-      radios('board', 'Island', 'Charted is always the same', settings.board, ISLANDS)}</form>`)
-      : `<dl class="room-facts"><div><dt>Players</dt><dd>${+settings.players}</dd></div>
-        <div><dt>Fill empty seats with AI</dt><dd>${settings.fill ? 'On' : 'Off'}</dd></div>
-        <div><dt>Island</dt><dd>${textOf(ISLANDS, settings.board)}</dd></div></dl>`;
+    const counts = [2, 3, 4, 5, 6, 7].map(n => [n, String(n), n < here.length]);
+    const table = !hosting ? `<dl class="room-facts"><div><dt>Players</dt><dd>${+settings.players}</dd></div>
+        <div><dt>Fill empty seats with AI</dt><dd>${settings.fill ? 'On' : 'Off'}</dd></div></dl>`
+      : `<div class="room-settings">${still(radios('players', 'Players', here.length > 2 ? `${here.length} of you are here` : 'Seats for people and bots', settings.players, counts))}${
+        flip('fill', 'Fill empty seats with AI', settings.fill ? 'A bot plays where nobody sits' : 'An empty seat is not in the game', settings.fill)}</div>`;
     const { humans, text } = crew(room), waiting = `Waiting for ${escape(hostOf(room))} to start${humans > 1 ? ' with ' + text : ''}.`;
 
     return head('online', 'Waiting room').replace('<h2 ', `<h2 tabindex="-1"${hosting ? '' : ' data-home'} `) + body(
       harbor(room.code, seats), share(room),
       `<div class="room-cols">${people('Who is in', seats.map(s => seat(s, about(s), ...tools(s))),
-        `<p class="seats-note" role="status">${escape(note)}</p>`)}
-        <section><h3>The game</h3>${options}</section></div>`) +
+        `<p class="seats-note" role="status">${escape(note)}</p>`, hosting ? '' : table).replace('<ul', (hosting ? table : '') + '<ul')}
+        <section><h3>The island</h3>${IT.House.form(settings, { editable: hosting, seed: room.seed })}</section></div>`) +
       (draft().sure ? sure(CLOSES, 'Close the Room')
         : foot(`<p class="progress" role="status">${hosting ? outlook(room) : waiting}</p>`,
           button('room-leave', hosting ? 'Close the Room' : 'Leave the Room', 'quiet'),
@@ -299,8 +293,12 @@
     const [, rival] = name.split('level-');
     draft().note = '';
     if (rival) IT.Room.setLevel(info().seats.findIndex(s => isBot(s) && s.name === rival), value);
-    else if (['players', 'fill', 'board'].includes(name)) IT.Room.set(name, name === 'fill' ? checked : name === 'players' ? +value : value);
-    else return;
+    else if (name === 'fill') IT.Room.set(name, checked);
+    else {
+      const choice = info() && IT.House.picked({ name, value, checked }, info().settings.players);
+      if (!choice) return;              // a name or a code
+      IT.Room.set(...choice);
+    }
     repaint();                          // in case it was not possible
   }
 
@@ -308,7 +306,7 @@
   function input(field) {
     const d = draft(), { name, value } = field;
     if (name === 'name') d.name = value;
-    if (name !== 'code') return;
+    if (name !== 'code') return IT.House.input(field);
     // As soon as there is a whole code, from a link or from the keyboard, show just that.
     const code = typed(value);
     d.code = code || value;
@@ -376,6 +374,7 @@
     draft() {
       const room = info();
       return {
+        house: { live: true, set: (key, value) => IT.Room.set(key, value), reseed: () => IT.Room.reseed() },
         name: IT.Room.savedName(), invite: room ? '' : IT.Room.invite(), code: outside(room) && room ? room.code : '', error: '', said: '', note: '',
         scene: IT.Scenes.harbor(), typing: matchMedia('(hover: hover)').matches      // a phone would cover the page with its keyboard
       };

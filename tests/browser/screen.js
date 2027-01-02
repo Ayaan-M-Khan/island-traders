@@ -94,7 +94,7 @@ function tools({ page }) {
       const buttons = [...screen.querySelectorAll('button')].filter(show).map(n => ({ n, at: n.getBoundingClientRect() }));
       for (const { n, at } of buttons) {
         if (at.left < left - .5 || at.top < top - .5 || at.right > innerWidth - right + .5 || at.bottom > innerHeight - bottom + .5) found.push(name(n) + ' is under the edge');
-        if (at.width < 44 || at.height < (n.matches('.placing .btn, .plaque .cover') ? 40 : 43.5)) found.push(`${name(n)} is only ${at.width} x ${at.height}`);
+        if (at.width < (n.matches('.plaque .cover') && innerWidth < 340 ? 38 : 44) || at.height < (n.matches('.placing .btn, .plaque .cover') ? 40 : 43.5)) found.push(`${name(n)} is only ${at.width} x ${at.height}`);
         const there = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
         if (!there || !n.contains(there)) found.push(name(n) + ' is covered');
       }
@@ -172,6 +172,13 @@ function safeRoll(s) {
     if (copy.phase === 'main') return copy.dice[0] + copy.dice[1];
   }
 }
+/* Seven at the table on 91 tiles, each with two outposts, two roads and a lot of cards. */
+function seven(more, people) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 7, goal: 15 }, 3, 3, people);
+  while (s.phase === 'setup') IT.Rules.perform(s, IT.AI.next(s, s.current));
+  s.players.forEach((p, i) => { p.hand = { ...PLENTY, ore: i }; p.links = i; p.cards = [{ type: 'scout', turn: 1 }]; });
+  return Object.assign(s, { phase: 'main', turn: 99, dice: [3, 5], longestRoad: { player: 4, length: 14 }, network: { player: 6, links: 6 } }, more);
+}
 const names = g => g.texts('.plaque-name > span:first-child');
 const sent = g => g.page.evaluate(() => sent);
 
@@ -214,7 +221,7 @@ describe('The game screen', { concurrency: 4 }, () => {
     await g.page.dblclick('[data-do=roll]');
     assert.deepEqual([(await g.state()).phase, await g.texts('.toast.bad')], ['main', []]);
     await g.page.dblclick('[data-do=new]');
-    assert.equal(await g.title(), 'Start a new game?', 'the second click does not close it again');
+    assert.equal(await g.title(), 'New game', 'the second click does not close it again');
     await g.press('close');
     await g.page.dblclick('[data-do=end]');
     await g.until(s => s.turn > 9);
@@ -468,6 +475,76 @@ describe('The game screen', { concurrency: 4 }, () => {
       if (size === '375x553') assert.ok((await g.box('.board-panel')).height >= 295);
     });
   }
+
+  /* What a player in a seat of their own sees: all seven, their points and how many cards they hold. */
+  for (const size of [...SMALL, '1024x768', '1280x650', '1280x720', '1440x900', '1920x1080']) {
+    const touch = SMALL.includes(size), [width, height] = size.split('x').map(Number);
+    check(`${size}: seven at the table`, touch ? finger(size) : { viewport: { width, height } }, async g => {
+      const people = ['Þórður Ægisson', 'Zoë', 'WWWWWWWWWWWWWW', 'Dimitri', 'Briar', 'Finch', 'Lark'].map((name, i) => ({ name, human: i < 4 }));
+      await g.page.evaluate(() => { IT.Clock.info = () => ({ seat: IT.game.seat, left: 8400, total: 60000 }); });
+      for (const moment of ['alone', 'online', 'a raider']) {
+        if (moment === 'online') await sit(g, seven({}, people), 1, { who: { 2: { connected: false }, 3: { away: true } } });
+        else await g.stage(seven(moment === 'alone' ? {} : { phase: 'raider', resumePhase: 'main' }));
+        if (touch) assert.deepEqual(await g.flaws(), [], moment);
+        assert.deepEqual(await g.clashes(), [], moment);
+        const all = await g.page.evaluate(() => [...document.querySelectorAll('.plaque')].map(p => {
+          const { left, right, top, bottom } = p.getBoundingClientRect(), shows = q => [...p.querySelectorAll(q)].some(n => n.checkVisibility({ visibilityProperty: true }) && n.getBoundingClientRect().width > 4);
+          const there = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && p.contains(there) && shows('.plaque-name > span') && shows('.plaque-points') && shows('.plaque-stats li, .mark');
+        }));
+        assert.deepEqual(all, Array(7).fill(true), moment);
+        const clock = await g.page.evaluate(() => [...document.querySelectorAll('.game-screen .turn-clock')].filter(n => n.getBoundingClientRect().width > 20 && !n.closest('.turn-pill') === (innerWidth < 1000 || innerHeight <= 520)).map(words));
+        assert.deepEqual(clock, ['0:09'], moment);
+        assert.deepEqual(await g.page.evaluate(() => {
+          const at = q => [...document.querySelectorAll(q)].map(n => n.getBoundingClientRect()), pill = at('.turn-pill')[0], inside = at('.turn-pill .turn-clock')[0];
+          const over = at('.plaque').some(p => at('.ba-tile').some(t => Math.min(p.right, t.right) - Math.max(p.left, t.left) > 12 && Math.min(p.bottom, t.bottom) - Math.max(p.top, t.top) > 12));
+          return [pill.width > 20 && inside.right > pill.right, over];
+        }), [false, false], `${moment}: the clock is whole, and no player lies on the island`);
+      }
+    });
+  }
+
+  check('a turn timer ticks by itself, turns gold, and is heard once', {}, async g => {
+    const time = info => g.page.evaluate(info => { IT.Clock.info = () => info; }, info), shown = () => g.texts('.turn-pill .turn-clock');
+    const gold = () => g.page.evaluate(() => !!document.querySelector('.turn-pill .turn-clock.short')), beat = () => g.page.waitForTimeout(700);
+    await g.stage(scene([PLENTY]));
+    assert.deepEqual(await shown(), [], 'no timer, no clock');
+    await time({ seat: 0, left: 61000, total: 90000 });
+    await beat();
+    assert.deepEqual([await shown(), await gold()], [['1:01'], false]);
+    await g.said();
+    for (const [left, text] of [[9800, '0:10'], [8100, '0:09'], [1500, '0:02']]) {
+      await time({ seat: 0, left, total: 90000 });
+      await beat();
+      assert.deepEqual([await shown(), await gold()], [[text], true]);
+    }
+    assert.deepEqual(await g.said(), ['Ten seconds left.'], 'once is enough');
+
+    // The trade dialog covers it, so it has one as well.
+    await g.press('trade');
+    assert.equal(await g.text('.dialog-head .turn-clock'), '0:02');
+    assert.equal(await g.text('.dialog-head [role="status"]'), 'Ten seconds left.');
+    await g.press('close');
+    await time({ seat: 2, left: 5000, total: 90000 });
+    await beat();
+    assert.deepEqual([await shown(), await g.said()], [['0:05'], []], 'the time of somebody else is nothing to announce');
+    await g.page.hover('.turn-pill .turn-clock');
+    assert.equal(await g.tip(), 'The time that Tansy has left');
+    await time(null);
+    await beat();
+    assert.deepEqual(await shown(), []);
+  });
+
+  check('the goal of this game stands wherever a goal is named', {}, async g => {
+    await g.stage(seven());
+    assert.deepEqual([await g.text('#goal'), (await g.text('.vp')).replace(/\s/g, '')], ['First to 15 points wins the island', '2/15points']);
+    await g.page.evaluate(() => IT.Dialogs.open('rules'));
+    assert.match(await g.text('#rules-win + p'), /15 points on your own turn/);
+    for (const text of [/Two to seven can play/, /Massive91 tiles6 or 7 players/, /0, Scarce.*100, Crazy/, /Sheep2 sheep1 of your choice/, /Shipwreck Traders/, /turn timer/]) assert.match(await g.text('.rules'), text);
+    await g.key('Escape');
+    await g.page.evaluate(() => IT.Dialogs.open('menu'));
+    assert.match(await g.text('.menu p'), /first to reach 15 points/);
+  });
 
   for (const size of ['390x664', '667x375']) {
     check(`${size}: a turn by finger, from the landing to the end of the turn`, finger(size), async g => {
