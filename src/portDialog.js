@@ -84,7 +84,7 @@
     return head('port', name) + body(scene([ship, ship + (mine || owner !== undefined ? '-sails' : '-furled')], owner === undefined ? null : IT.SEATS[owner].color),
       swap(pile(rate, kind === 'any' ? null : kind), '<div class="quay-pile"><b>1</b><span>of your choice</span></div>'),
       `<div class="quay-access">${reach({ kind, owner: owner ?? null })}<p>${who}</p></div>`,
-      note(`<b>${rate}:1</b> means: ${rate} ${kind === 'any' ? 'cards of one kind' : low(kind)} for 1 card of your choice. Without a port the market takes ${IT.MARKET_RATE}. ${whereabouts(ends)}`)) +
+      note(`<b>${rate}:1</b> means: ${rate} ${kind === 'any' ? 'cards of one kind' : low(kind)} for 1 card of your choice. Without a port the market takes ${IT.MARKET_RATE} ${kind === 'any' ? 'of a kind' : low(kind)}. ${whereabouts(ends)}`)) +
       (mine ? foot(line('progress', not ? escape(not) : `You can trade ${own} now.`, 'port'), button('go:trade', 'Open trade', 'deep2', off(not))) : '');
   }
 
