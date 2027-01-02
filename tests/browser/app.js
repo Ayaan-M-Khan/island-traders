@@ -53,8 +53,9 @@ function test(name, play, { noise = false, needs } = {}) {
       // And when the relay no longer knows somebody, that is an answer and not a failure. Firefox has an opinion about
       // the way in which these tests put a page to sleep.
       page.on('console', m => {
+        // Firefox also writes down that a page which was reloaded had a connection.
         const text = `${m.text()} ${m.location().url}`;
-        if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation|404 .*\/rooms\/|Synchronous XMLHttpRequest/.test(text)) problems.push(text);
+        if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation|404 .*\/rooms\/|Synchronous XMLHttpRequest|was interrupted while the page was loading/.test(text)) problems.push(text);
       });
       if (options.before) await page.addInitScript(options.before);
       if (url) await page.goto(url);

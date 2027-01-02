@@ -666,6 +666,7 @@ async function turn(g, [width, height]) {
   const insets = Math.min(width, height) < 390 || width === 768 ? { top: 0, right: 0, bottom: 0, left: 0 } : SAFE[width < height ? 'upright' : 'aside'];
   g.wire = g.wire || await g.page.context().newCDPSession(g.page);
   await g.page.setViewportSize({ width, height });
+  await g.page.waitForFunction(h => innerHeight === h, height);         // Firefox tells the page a little later
   await g.wire.send('Emulation.setSafeAreaInsetsOverride', { insets });
   await g.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   return insets;
@@ -1007,22 +1008,14 @@ test('the keyboard of a phone covers neither the field nor its button', PHONE, a
     return !(top >= visualViewport.offsetTop && bottom <= low && there && there.closest(q));
   }), qs);
   const seen = async (...qs) => { for (let i = 0; i < 10 && (await hidden(qs)).length; i++) await g.page.waitForTimeout(60); return hidden(qs); };      // it may take a moment
-  /* A browser tells a page about the focus only while its window is in front. On a phone it always is. Here it may not be. */
-  const into = q => g.page.evaluate(q => {
-    const field = document.querySelector(q);
-    let told = false;
-    field.addEventListener('focusin', () => { told = true; }, { once: true });
-    field.focus();
-    if (!told) field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-  }, q);
   await show(g);
   for (const [size, tall] of [[[375, 553], 260], [[390, 844], 336], [[320, 568], 253], [[667, 331], 200], [[844, 390], 220]]) {
     await turn(g, size);
     for (const offset of [0, 60]) {
-      await into('#room-name');
+      await g.page.focus('#room-name');
       await keyboard(tall, offset);
       assert.deepEqual(await seen('#room-name'), [], `the name at ${size}`);
-      await into('#room-code');
+      await g.page.focus('#room-code');
       assert.deepEqual(await seen('#room-code', '[data-do="room-join"]'), [], `the code at ${size}`);
       await keyboard(0);
     }

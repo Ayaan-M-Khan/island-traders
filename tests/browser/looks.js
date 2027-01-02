@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { IT, launch, open, watched, scene } = require('./page.js');
 const { playGame } = require('../load.js');
+const { missing } = require('./engines.js');
 
 const { State: S, Rules: R } = IT, { SHOTS } = process.env;
 const browser = launch(), PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -19,7 +20,7 @@ const browser = launch(), PHONE = { viewport: { width: 390, height: 844 }, hasTo
 function test(name, options, play) {
   it(name, { timeout: 60000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(options.needs)) return t.skip(missing(options.needs) || b);
     const g = await open(b, options);
     try { await watched(name, () => [g.page], () => play(g)); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
@@ -154,7 +155,7 @@ test('a game from an older version opens, goes on, and says what is missing', {}
   assert.match(await g.text('.late'), new RegExp(`before turn ${s.turn} is missing`));
 });
 
-test('calls for your turn and for an offer, only with sound and only if wanted', {}, async g => {
+test('calls for your turn and for an offer, only with sound and only if wanted', { needs: 'sound' }, async g => {
   await g.page.evaluate(() => { window.heard = []; const { playCue, play } = IT.Audio; IT.Audio.playCue = (...a) => { const cue = IT.AudioConfig.planCue(...a); if (cue) heard.push(cue.sound); return playCue(...a); }; });
   const heard = () => g.page.evaluate(() => heard.splice(0)), played = () => g.page.evaluate(() => IT.Audio.getDebugInfo().recentSounds.map(s => s.name).filter(n => n.startsWith('cue')));
   const offer = async () => {

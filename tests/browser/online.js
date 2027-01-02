@@ -162,7 +162,7 @@ function story(name, play, { noise = false, limit = 90000, table: served = false
       // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
       // Firefox recommends a public helper where a direct line has broken.
-      const fine = /^$|^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks|^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server/;
+      const fine = /^$|^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks|^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server|was interrupted while the page was loading/;
       page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
       await page.goto(await (served ? home.url : address) + hash);
       return hands(page);
