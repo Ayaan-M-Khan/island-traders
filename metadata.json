@@ -2,5 +2,7 @@
   "name": "Island Traders",
   "description": "An original hex-tile trading and settlement game. Play against the computer, or open a room and invite friends with a code.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

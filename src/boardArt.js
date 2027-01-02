@@ -418,14 +418,17 @@
       `<path d="${lines}" stroke="#fff" stroke-width="1" opacity=".15"/>` +
       big.map(([x, y]) => put('wave', x + rnd(-6, 6), y, rnd(.85, 1.15))).join('') +
       small.map(([x, y]) => put('ripple', x + rnd(-6, 6), y, rnd(.8, 1.1))).join('') +
-      [[-388, -8, .9], [-366, 2, .75], [-398, 14, .7], [-372, 22, .8]].map(([x, y, s]) => put('fish', x, y, s)).join('') +
-      [[556, -14, .9], [580, -4, .8], [552, 8, .7]].map(([x, y, s]) => put('fish', x, y, s, true)).join('') +
+      [[-388, -8, .9, 1], [-366, 2, .75, 2], [-398, 14, .7, 3], [-372, 22, .8, 4]].map(([x, y, s, i]) =>
+        `<g class="ba-fish ba-fish-r" style="--fdelay:${-i * 1.4}s">${put('fish', x, y, s)}</g>`).join('') +
+      [[556, -14, .9, 1], [580, -4, .8, 2], [552, 8, .7, 3]].map(([x, y, s, i]) =>
+        `<g class="ba-fish ba-fish-l" style="--fdelay:${-i * 1.7}s">${put('fish', x, y, s, true)}</g>`).join('') +
       '<g class="ba-compass">' + put('compass', 478, 150, 1.05) + '</g>' +
       '<g class="ba-boat">' + put('ship', 440, -124, 1.15) + '</g>' +
       '<g class="ba-boat ba-boat-small">' + put('skiff', -386, 176, 1.2) + '</g>' +
       '<g class="ba-whale">' + put('whale', 378, 26, 1) + '</g>' +
       put('reef', -372, -118, .95) + put('reef', 352, 226, .66, true) +
-      put('leap', -336, 92, .9) + put('leap', 590, 214, .9, true) +
+      `<g class="ba-leap ba-leap-a">${put('leap', -336, 92, .9)}</g>` +
+      `<g class="ba-leap ba-leap-b">${put('leap', 590, 214, .9, true)}</g>` +
       '<g class="ba-gulls">' + put('gull', 330, -214, 1) + put('gull', 356, -230, .8) + put('gull', -330, 226, .8) + put('gull', -404, -214, .9) + '</g>' +
       '</g>';
   }
