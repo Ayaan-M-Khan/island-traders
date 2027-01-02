@@ -94,18 +94,21 @@ async function rest([host, ...guests]) {
 async function compare(windows) {
   const real = (await windows[0].run(() => real)).map(s => JSON.parse(s));
   for (const [me, p] of windows.entries()) {
-    const [seen, refused] = await p.run(() => [seen, refused]), missed = real.length - seen.length;
+    const [seen, refused] = await p.run(() => [seen, refused]), truth = real.map(s => facts(s, me));
+    const same = (a, b) => { try { assert.deepEqual(a, b); return true; } catch (e) { return false; } };
     assert.deepEqual(refused, [], 'nobody was refused a move');
-    assert.ok(missed >= 0 && seen.length > 0);
-    // A line that broke for a moment on a busy computer comes back with what is true by then. So some moves may have gone
-    // by unseen, but what was seen has to have been true, in this order.
-    let at = 0;
+    assert.ok(seen.length > 0);
+    // A line that broke for a moment on a busy computer comes back with what is true by then. So a few moves may have gone
+    // by unseen, or the same look may come twice. But what was seen has to have been true, in this order.
+    let at = Math.max(0, real.length - seen.length), passed = 0;
     for (const [i, look] of seen.entries()) {
-      const rest = seen.length - i, same = () => { try { assert.deepEqual(look, facts(real[at], me)); return true; } catch (e) { return false; } };
-      while (real.length - at > rest && !same()) at++;
-      assert.deepEqual(look, facts(real[at], me), `what seat ${me} sees after move ${at} of ${real.length}`);
-      at++;
+      let next = (i ? [at + 1, at] : [at]).find(n => n < truth.length && same(look, truth[n])) ?? truth.findIndex((s, n) => (n > at || !i) && same(look, s));
+      if (next < 0) { next = Math.min(at + 1, truth.length - 1); assert.deepEqual(look, truth[next], `look ${i} of ${seen.length} at seat ${me}, after move ${at} of ${real.length}`); }
+      if (i) passed += Math.max(0, next - at - 1);
+      at = next;
     }
+    assert.ok(passed < 10, `seat ${me} has missed ${passed} moves`);
+    assert.ok(same(seen.at(-1), truth.at(-1)), 'and the last look is the last move');
   }
 }
 

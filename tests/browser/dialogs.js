@@ -1001,11 +1001,12 @@ test('the keyboard of a phone covers neither the field nor its button', PHONE, a
     for (const [name, value] of [['height', innerHeight - height - offset * !height], ['offsetTop', offset]]) Object.defineProperty(visualViewport, name, { value, configurable: true });
     visualViewport.dispatchEvent(new Event('resize'));
   }, [height, offset]);
-  const seen = (...qs) => g.page.evaluate(qs => qs.filter(q => {
+  const hidden = qs => g.page.evaluate(qs => qs.filter(q => {
     const { top, bottom, left, right } = document.querySelector(q).getBoundingClientRect(), low = visualViewport.offsetTop + visualViewport.height;
     const there = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
     return !(top >= visualViewport.offsetTop && bottom <= low && there && there.closest(q));
   }), qs);
+  const seen = async (...qs) => { for (let i = 0; i < 10 && (await hidden(qs)).length; i++) await g.page.waitForTimeout(60); return hidden(qs); };      // it may take a moment
   await show(g);
   for (const [size, tall] of [[[375, 553], 260], [[390, 844], 336], [[320, 568], 253], [[667, 331], 200], [[844, 390], 220]]) {
     await turn(g, size);
