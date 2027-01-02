@@ -10,6 +10,9 @@
  * or reloading their page, and questions are answered with the buttons of the dialogs. Only the situation
  * before that may be staged, in the game at the host.
  *
+ * In most stories the host is a browser, as on a page without a server. The last ones are about rooms whose games run
+ * in the server, where everybody is a guest. Those always go through the server, with PEER as well.
+ *
  * Nothing here needs the internet: the public meeting point of net.js is blocked in every window, so what
  * is left is the relay of our own server. With PEER it is the other way round. Then there is no relay, and
  * the messages go straight from browser to browser, like on GitHub Pages. People meet at a PeerServer on
@@ -19,6 +22,9 @@
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { create } = require('../../server.js');
 const { IT, launch, points, scene, HOMES, watched } = require('./page.js');
 
@@ -32,6 +38,24 @@ const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () =>
 
 const browser = launch(), server = create({ ...NET, joins: 1000, tables: false });
 const address = listen(server).then(port => `http://127.0.0.1:${port}/`);
+
+/* A server that runs the games. It keeps them in a folder, and can start again at the same port. */
+async function startHome() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-')), home = { dir, server: null, url: '' };
+  home.start = async () => {
+    const { port = 0 } = home.url ? new URL(home.url) : {};
+    for (let tries = 0; ; tries++) {
+      home.server = create({ ...NET, joins: 1000, opens: 1000, misses: 1000, dir });
+      try { await new Promise((done, fail) => home.server.once('error', fail).listen(port, '127.0.0.1', done)); break; } catch (e) { if (tries > 40) throw e; await new Promise(done => setTimeout(done, 100)); }
+    }
+    home.url = `http://127.0.0.1:${home.server.address().port}/`;
+  };
+  home.stop = () => new Promise(done => { home.server.close(() => setImmediate(done)); home.server.closeAllConnections(); });
+  /* The game of a room as it is in the server. */
+  home.at = code => home.server.rooms.get(code).table.IT;
+  await home.start();
+  return home;
+}
 
 /* The meeting point, or null when the relay is used. */
 const broker = process.env.PEER ? meetingPoint(require(process.env.PEER)) : null;
@@ -107,11 +131,11 @@ function hands(page) {
 
 /* A story with a room of its own, and as many windows as it needs. Nothing may go wrong in any of them,
  * and the console has to stay empty unless `noise` is expected. */
-function story(name, play, { noise = false, limit = 90000 } = {}) {
+function story(name, play, { noise = false, limit = 90000, table: served = false } = {}) {
   it(name, { timeout: limit }, async t => {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
-    const windows = [], problems = [];
+    const windows = [], problems = [], home = served ? await startHome() : null;
 
     /* Somebody opens the page, for the first time in their life if they are `fresh`. With `like` it is one
      * more tab in the browser of that person. */
@@ -120,8 +144,8 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       if (!like) {
         windows.push(context);
         const net = { ...NET, dial: 4000, knock: 1700, prove: 1700, open: 12000, search: 15000 };
-        await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net, broker: await broker });
-        if (broker) await context.route('**/rooms/**', route => route.fulfill({ status: 404 }));
+        await context.addInitScript(prepare, { speed: SPEED, seed: SEED, fresh, net, broker: served ? null : await broker });
+        if (broker && !served) await context.route('**/rooms/**', route => route.fulfill({ status: 404 }));
         else await context.routeWebSocket(/peerjs/, ws => ws.close());
       }
       const page = await context.newPage();
@@ -132,7 +156,7 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
       const fine = /^Failed to load resource|WebSocket is closed before the connection is established/;
       page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
-      await page.goto(await address + hash);
+      await page.goto(await (served ? home.url : address) + hash);
       return hands(page);
     }
     /* Somebody goes into a room that is there already. */
@@ -162,7 +186,10 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
     }
 
     const note = text => t.diagnostic(text);
-    try { await watched(name, () => windows.flatMap(w => w.pages()), () => play({ visit, enter, meet, table, note })); } finally { await Promise.all(windows.map(w => w.close())); }
+    try { await watched(name, () => windows.flatMap(w => w.pages()), () => play({ visit, enter, meet, table, note, home })); } finally {
+      await Promise.all(windows.map(w => w.close()));
+      if (home) { await home.stop(); fs.rmSync(home.dir, { recursive: true, force: true }); }
+    }
     assert.deepEqual(problems, [], 'the console stays empty');
   });
 }
@@ -1010,4 +1037,146 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       assert.equal(await text(vic), alone, name + ': back at the game against the computer');
     }
   }, { noise: true });
+
+  /* ---- Rooms whose games run in the server ---- */
+
+  const SERVED = { table: true };
+  const sameNews = (a, b) => JSON.stringify(a) === JSON.stringify(b), once = list => list.filter((x, i) => !i || !sameNews(x, list[i - 1]));
+  /* The game goes on with this situation. */
+  function put(home, code, s) {
+    const { game, Room } = home.at(code);
+    for (const key in game.state) delete game.state[key];
+    Object.assign(game.state, JSON.parse(JSON.stringify(s)));
+    Room.share([], null);
+    game.carryOn();
+  }
+
+  story('at a table in the server: a whole game, where every window shows what the server has', async ({ meet, note, home }) => {
+    const all = await meet('Ayla', 'Ben', 'Cleo'), [ayla] = all, { code, table, role } = await ayla.room(), { Room, game } = home.at(code), real = [];
+    assert.deepEqual([table, role, (await all[1].room()).role, (await ayla.room()).settings.board], [true, 'host', 'guest', 'charted']);
+    const { share } = Room;
+    Room.share = (...news) => { real.push(JSON.parse(JSON.stringify({ ...game.state, log: [] }))); share(...news); };
+    for (const p of all) { await p.run(takeNotes); await p.run(autopilot); }
+    await ayla.press('room-start');
+    for (const p of all) await p.until(() => IT.game.state.phase === 'over');
+    note(`${real.length} looks in ${real.at(-1).turn} turns`);
+    for (const [me, p] of all.entries()) {
+      assert.deepEqual(await p.run(() => refused), []);
+      assert.deepEqual(once(await p.run(() => seen)), once(real.map(s => facts(s, me))), 'every look');
+      assert.deepEqual((await wire(p)).filter(m => m.t === 'game').flatMap(m => leaks(m, me)), [], 'also the one who opened the room is told nothing');
+      await p.sees(me === real.at(-1).winner ? 'You win the island!' : `${real.at(-1).players[real.at(-1).winner].name} wins the island!`);
+    }
+    // Ayla decides about the next one.
+    await ayla.page.click('dialog [data-do="new"]');
+    for (const p of all) await p.is('lobby');
+  }, { ...SERVED, limit: 300000 });
+
+  story('at a table in the server: the one who opened the room goes, the game does not, and the way back is on the online screen', async ({ meet, visit, home }) => {
+    const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), { code } = await ayla.room();
+    await ayla.page.click('label:has([name="wait"][value="120"])');
+    await ben.until(() => IT.Room.info().settings.wait === 120);
+    await ayla.press('room-start');
+    for (const p of [ayla, ben, cleo]) await p.is('playing');
+    put(home, code, middle(1));
+    await ben.prompt('Build, trade or end your turn');
+
+    // A second tab stays open in that browser, with nothing in it. The page with the game is closed.
+    const other = await visit('', { like: ayla });
+    await ayla.page.close();
+    for (const p of [ben, cleo]) await p.veil('Waiting for Ayla');
+    const words = await ben.run(() => document.querySelector('#veil').textContent);
+    assert.match(words, /The game waits for them\. Then a bot plays until Ayla is back\.(1:\d\d|2:00)$/);
+    assert.equal((await ben.run(() => IT.game.act({ type: 'endTurn', player: 1 }))).error, 'The game is paused.');
+
+    // The time is over: a bot plays, and Ben is the host.
+    const { Room } = home.at(code);
+    Room.times.wait = 1;
+    Room.set('wait', 30);
+    const seat = Room.info().seats[0];
+    assert.equal(seat.connected, false);
+    await cleo.veil('Waiting for Ayla');
+    await other.press('online');
+    await other.sees('Play online');
+    assert.match(await other.run(() => document.querySelector('.games').textContent.replace(/\s+/g, ' ')), new RegExp(`${code} Ayla, Ben, Cleo and Mako ?Last played just now`));
+    await other.press('room-continue:' + code);
+    await other.is('playing');
+    assert.deepEqual([(await other.room()).seat, (await other.room()).role], [0, 'host'], 'back in time, with everything');
+    await ben.until(() => document.querySelector('#veil').hidden);
+
+    await other.page.close();
+    await ben.hears('Ben is the host now.');
+    await cleo.hears('Ayla is away, so the computer plays for them.');
+    await ben.prompt('Build, trade or end your turn');
+    await ben.press('pause');
+    await cleo.veil('Ben has paused the game');
+    await ben.press('pause');
+    await cleo.until(() => document.querySelector('#veil').hidden);
+    await ben.move({ type: 'endTurn' });
+    await cleo.prompt('Roll the dice');
+    assert.equal(await cleo.run(() => IT.UI.run('pause') || IT.Room.isGuest()), true);
+  }, SERVED);
+
+  story('at a table in the server: without bots the game waits, and the host can go on', async ({ meet, home }) => {
+    const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), { code } = await ayla.room(), { Room } = home.at(code);
+    await ayla.page.click('label:has([name="fill"])');
+    await ayla.page.click('label:has([name="wait"][value="30"])');
+    await ben.until(() => IT.Room.info().settings.wait === 30 && IT.Room.info().seats[3].kind === 'open');
+    Room.times.wait = 10;
+    await ayla.press('room-start');
+    await ben.is('playing');
+    const url = ben.page.url();
+    await ben.page.goto('about:blank');
+    await ayla.veil('Waiting for Ben');
+    await cleo.until(() => /stays paused until they are back, or until Ayla goes on without them/.test(document.querySelector('#veil').textContent));
+    assert.equal(await cleo.run(() => !!document.querySelector('#veil button')), false);
+    await ben.page.goto(url);
+    await ben.is('playing');
+    await ayla.until(() => document.querySelector('#veil').hidden);
+    await ben.page.goto('about:blank');
+    await ayla.veil('Waiting for Ben');
+    await ayla.press('goon');
+    for (const p of [ayla, cleo]) { await p.hears('Ben is away, so the computer plays for them.'); await p.until(() => document.querySelector('#veil').hidden); }
+    // The seat can be given to somebody else.
+    await ayla.press('online');
+    await ayla.press('room-free:Ben');
+    await ayla.until(() => IT.Room.info().seats[1].away);
+  }, SERVED);
+
+  story('at a table in the server: the server starts again, and everybody is back without a click', async ({ meet, visit, home }) => {
+    const all = await meet('Ayla', 'Ben'), [ayla, ben] = all, { code } = await ayla.room();
+    await ayla.press('room-start');
+    for (const p of all) await p.is('playing');
+    put(home, code, middle(1, {}, TWO, PEOPLE.map((p, i) => ({ ...p, human: i < 2 }))));
+    await ben.prompt('Build, trade or end your turn');
+    await ben.move({ type: 'buildRoad', edge: S.roadSpots(await ben.state(), 1)[0] });
+    await ayla.until(() => Object.values(IT.game.state.roads).filter(owner => owner === 1).length === 3);
+    const before = await Promise.all(all.map(p => p.run(() => JSON.stringify([IT.game.state.players, IT.game.state.roads]))));
+    await home.stop();
+    await ben.veil('Reconnecting…');
+    await home.start();
+    for (const p of all) { await p.is('playing'); await p.until(() => document.querySelector('#veil').hidden); }
+    assert.deepEqual(await Promise.all(all.map(p => p.run(() => JSON.stringify([IT.game.state.players, IT.game.state.roads])))), before);
+    await ben.prompt('Build, trade or end your turn');
+    await ben.move({ type: 'buildRoad', edge: S.roadSpots(await ben.state(), 1)[0] });
+
+    // Everybody goes home, and on another day Ben goes on.
+    const later = await visit('', { like: ben });
+    for (const p of all) await p.page.close();
+    await later.press('online');
+    await later.press('room-continue:' + code);
+    await later.is('playing');
+    assert.equal((await later.room()).seat, 1);
+    await later.run(() => IT.Room.leave());
+
+    // A game that the server does not have any more: it says so, and the list forgets it.
+    await until(() => !home.server.rooms.get(code).table.lines.size);
+    await home.stop();
+    fs.rmSync(path.join(home.dir, code + '.json'), { force: true });
+    await home.start();
+    await later.press('online');
+    await later.press('room-continue:' + code);
+    await later.until(() => /does not have this game any more/.test(document.querySelector('dialog').textContent));
+    assert.equal(await later.run(() => IT.Room.games().length), 0);
+  }, { ...SERVED, noise: true });
+  const until = async test => { while (!test()) await new Promise(done => setTimeout(done, 20)); };
 });
