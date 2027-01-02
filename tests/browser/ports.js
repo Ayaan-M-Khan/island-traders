@@ -164,7 +164,8 @@ describe('Ports and shipwrecks', () => {
         const topo = IT.Board.topoOf(IT.game.state), m = document.querySelector('#board-map').getScreenCTM(), panel = document.querySelector('.board-panel').getBoundingClientRect();
         const middles = topo.hexes.map(h => ({ x: m.a * h.x + m.e, y: m.d * h.y + m.f }));
         return [...document.querySelectorAll('.port-sign')].map(sign => {
-          const r = sign.querySelector('.port-plate').getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+          const plate = sign.querySelector('.port-plate'), shape = plate.getBBox(), at = plate.getScreenCTM();      // the exact place: getBoundingClientRect() of Firefox is up to a pixel larger
+          const r = { left: at.a * shape.x + at.e, top: at.d * shape.y + at.f, right: at.a * (shape.x + shape.width) + at.e, bottom: at.d * (shape.y + shape.height) + at.f }, x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
           return { font: 13.5 * m.a * +sign.parentNode.parentNode.style.getPropertyValue('--sign'), inside: r.left >= panel.left - 1 && r.right <= panel.right + 1, left: r.left, right: r.right, top: r.top, bottom: r.bottom,
             land: Math.min(...middles.map(p => Math.hypot(p.x - x, p.y - y))) / m.a };
         });

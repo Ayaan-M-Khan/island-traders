@@ -12,6 +12,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { IT, launch, open, path, deal, scene, watched } = require('./page.js');
+const { together } = require('./engines.js');
 
 const { State: S } = IT;
 const browser = launch();
@@ -185,7 +186,7 @@ const sent = g => g.page.evaluate(() => sent);
 
 /* ---- The tests --------------------------------------------------------------------------------------- */
 
-describe('The game screen', { concurrency: 4 }, () => {
+describe('The game screen', { concurrency: together(4) }, () => {
   check('a held key or a double press counts once, and free roads are not lost by accident', {}, async g => {
     // Three cards' worth of resources, and Enter held down on "Buy Card".
     await g.stage(scene([PLENTY]));

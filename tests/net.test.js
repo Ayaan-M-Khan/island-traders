@@ -435,7 +435,7 @@ describe('net.js', { concurrency: 4 }, () => {
     const context = await where.newContext();
     await context.addInitScript(prepare, { times: TIMES, broker: broker || { host: '127.0.0.1', port: 9, secure: false } });
     const page = await context.newPage();
-    page.on('pageerror', e => problems.push(e.message));
+    page.on('pageerror', e => { if (e.message !== 'WebSocket port 9 blocked') problems.push(e.message); });      // what WebKit says about the port where nobody is
     await page.goto(server.url);
     return {
       page, context,

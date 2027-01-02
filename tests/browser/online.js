@@ -86,6 +86,7 @@ function hands(page) {
     press: command => page.click(`${command.startsWith('room') || command.includes(':') ? 'dialog ' : ''}[data-do="${command}"]`),
     /* A move, as the page would make it after a click. It has to be allowed, as far as the page knows. */
     async move(action) {
+      await until(() => !(IT.Room.info() || {}).pending);       // the host may still be busy with the last one
       const { ok, error } = await run(action => IT.game.act({ player: IT.game.seat, ...action }), action);
       assert.ok(ok, `${action.type}: ${error}`);
     },
@@ -127,11 +128,14 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       }
       const page = await context.newPage();
       page.setDefaultTimeout(limit / 3);
-      page.on('pageerror', e => problems.push(e.stack));
+      // WebKit says this whenever a request breaks off, for instance because a page closes or hangs up. It is not an error
+      // of the page, which goes on, but arrives as one.
+      page.on('pageerror', e => { if (!/^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks/.test(e.message)) problems.push(e.stack); });
       // A refused code is an answer like any other, but Chromium reports it as a resource that is missing.
       // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
-      const fine = /^Failed to load resource|WebSocket is closed before the connection is established/;
+      // Firefox recommends a public helper where a direct line has broken.
+      const fine = /^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server/;
       page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
       await page.goto(await address + hash);
       return hands(page);

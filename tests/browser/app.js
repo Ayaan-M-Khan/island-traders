@@ -21,7 +21,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { create, PUBLIC } = require('../../server.js');
 const { launch, missing, watched } = require('./page.js');
-const { ENGINE } = require('./engines.js');
+const { ENGINE, mortal } = require('./engines.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -60,7 +60,7 @@ function test(name, play, { noise = false, needs } = {}) {
       if (url) await page.goto(url);
       return page;
     }
-    try { await watched(name, () => contexts.flatMap(c => c.pages()), () => play({ visit, t })); } finally { await Promise.all(contexts.map(c => c.close())); }
+    try { await watched(name, () => contexts.flatMap(c => c.pages()), () => play({ visit, t })); } finally { await Promise.all(contexts.map(c => Promise.race([c.close(), sleep(5000)]))); }        // one that is still asleep does not answer
     if (!noise) assert.deepEqual(problems, [], 'the console stays empty');
   });
 }
@@ -382,7 +382,8 @@ const PEER = process.env.PEER;
 
 /* A phone with its own way to the server. While it sleeps its page stands still, and every connection that
  * it had is dead afterwards without a word, which is what happens to phones. (Chromium can freeze a page, but
- * not one that Playwright looks at. So the page waits for an answer that only comes when it is to wake up.) */
+ * not one that Playwright looks at. So the page waits for an answer that only comes when it is to wake up. In
+ * Firefox such a page still hears from others. There each phone is a browser of its own, and all of it stands still.) */
 async function phones({ visit, t }, direct) {
   const nights = new Map();              // for each phone, { up, say }
   const beds = http.createServer((req, res) => {
@@ -417,7 +418,9 @@ async function phones({ visit, t }, direct) {
 
   return async function phone() {
     const ways = [await tunnel(port), ...(direct ? [await tunnel(broker)] : [])];
-    const page = await visit(null);
+    const own = ENGINE === 'firefox' && await mortal();
+    if (own) t.after(() => own.kill());
+    const page = await visit(null, own ? { context: await own.browser.newContext() } : {});
     await page.addInitScript(({ times, broker }) => {
       localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
       window.locks = [];
@@ -447,6 +450,7 @@ async function phones({ visit, t }, direct) {
       is: (status, most) => until(status, async () => (await run(() => (IT.Room.info() || {}).status)) === status, most),
       until: (fn, arg, most) => until(String(fn), () => run(fn, arg), most),
       async fallAsleep() {
+        if (own) { own.freeze(); return ways.forEach(way => way.kill()); }
         const asleep = new Promise(done => { Object.assign(night, { up: false, asleep: done }); });
         await run(bed => {
           setTimeout(() => {
@@ -456,7 +460,7 @@ async function phones({ visit, t }, direct) {
         await asleep;
         ways.forEach(way => way.kill());
       },
-      wakeUp() { night.up = true; night.say('get up'); }
+      wakeUp() { if (own) return own.thaw(); night.up = true; night.say('get up'); }
     };
   };
 }

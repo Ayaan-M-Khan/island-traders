@@ -11,6 +11,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { IT, launch, open, path, scene, watched } = require('./page.js');
+const { together } = require('./engines.js');
 
 const { topo } = IT.Board;
 const browser = launch();
@@ -139,7 +140,7 @@ async function tools({ page, press }) {
 
 const spots = { vertex: topo.vertices, hex: topo.hexes, edge: topo.edges.map(e => ({ id: e.id, ...middle(topo.vertices[e.a], topo.vertices[e.b]) })) };
 
-describe('The map', { concurrency: 2 }, () => {
+describe('The map', { concurrency: together(2) }, () => {
   /* ---- Looking closer ---- */
 
   check('two fingers zoom around the point between them, and take it along', { ...PHONE, bare: true }, async g => {

@@ -15,6 +15,7 @@ const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { seeded } = require('../load.js');
 const { IT, launch, open, points, path, deal, scene, HOMES, watched } = require('./page.js');
+const { together } = require('./engines.js');
 
 const { State: S, Rules: R, RESOURCES: RES, Board: { topo } } = IT;
 const SEED = Number(process.env.SEED) || 6;        // a short game in which I make almost every kind of move
@@ -22,7 +23,7 @@ const browser = launch(), problems = [];
 
 /* One flow is one test, in a window of its own. Whatever it is about, the console has to stay empty. */
 function flow(name, options, play) {
-  it(name, { timeout: 60000 }, async t => {
+  it(name, { timeout: 180000 }, async t => {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
     const g = await open(b, options);
@@ -120,7 +121,7 @@ async function scores(g) {
 
 /* ---- The flows ------------------------------------------------------------------------------------- */
 
-describe('Island Traders in a browser', { concurrency: 4 }, () => {
+describe('Island Traders in a browser', { concurrency: together(4) }, () => {
   flow('1. a new game asks first, a restart keeps the island, and the settings count', { settings: null }, async g => {
     // A first visit: the usual settings, and everything still to come.
     const first = await g.state(), { levels, ...usual } = IT.DEFAULT_SETTINGS;

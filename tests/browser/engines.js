@@ -34,6 +34,10 @@ const MISSING = {
 /* Why a test that needs this does not run in this engine, or null if it does. */
 const missing = what => { const why = what && (MISSING[ENGINE] || {})[what]; return why ? `not run on ${ENGINE}: ${why}` : null; };
 
+/* How many windows of one suite may play at the same time. In Firefox only one of them has the keyboard, and in the
+ * others Tab and Enter do nothing. */
+const together = many => (ENGINE === 'firefox' ? 1 : many);
+
 /* ---- Starting one --------------------------------------------------------------------------------- */
 
 /* Playwright is not part of the game. It may be installed here, on NODE_PATH, or globally. */
@@ -46,10 +50,11 @@ function findPlaywright() {
 }
 
 /* Two pages on one computer may talk to each other, pages that are not in front do not slow down, and a test
- * may read the clipboard. */
+ * may read the clipboard and hear the sound. */
 const FIREFOX = {
   'media.peerconnection.ice.loopback': true, 'media.peerconnection.ice.obfuscate_host_addresses': false, 'dom.min_background_timeout_value': 4,
-  'dom.timeout.enable_budget_timer_throttling': false, 'dom.events.testing.asyncClipboard': true
+  'dom.timeout.enable_budget_timer_throttling': false, 'dom.events.testing.asyncClipboard': true,
+  'media.autoplay.default': 0             // a tap from Playwright is no gesture for Firefox, and so it allows no sound
 };
 const options = ENGINE === 'firefox' ? { firefoxUserPrefs: FIREFOX } : {};
 
@@ -65,10 +70,10 @@ async function launch() {
     return no('Playwright has no browser yet. Get one with: npx playwright install ' + ENGINE);
   }
 }
-/* A browser that will die: { browser, kill() }. */
+/* A browser of its own, which can die, and stand still like a phone that is asleep. */
 async function mortal() {
-  const playwright = findPlaywright(), server = await playwright[ENGINE].launchServer(options);
-  return { browser: adapt(await playwright[ENGINE].connect(server.wsEndpoint())), kill: () => server.kill() };
+  const playwright = findPlaywright(), server = await playwright[ENGINE].launchServer(options), signal = name => process.kill(-server.process().pid, name);
+  return { browser: adapt(await playwright[ENGINE].connect(server.wsEndpoint())), kill: () => server.kill(), freeze: () => signal('SIGSTOP'), thaw: () => signal('SIGCONT') };
 }
 
 /* ---- Making them alike -------------------------------------------------------------------------------- */
@@ -217,4 +222,4 @@ function finger([type, before, now, timestamp]) {
   }
 }
 
-module.exports = { ENGINE, launch, mortal, missing };
+module.exports = { ENGINE, launch, mortal, missing, together };

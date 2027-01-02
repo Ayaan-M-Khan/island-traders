@@ -57,7 +57,8 @@ jobs:
           echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias><match target="pattern"><test name="family"><string>Segoe UI</string></test><edit name="family" mode="assign" binding="strong"><string>Inter</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf
           fc-cache -f; fc-match system-ui; fc-match 'Segoe UI'
       # A server has no loudspeaker, and without one Firefox never starts to play. This one plays to nobody.
-      - run: |
+      - if: matrix.browser == 'firefox'
+        run: |
           sudo apt-get install -y -qq pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=nobody
