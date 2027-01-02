@@ -69,7 +69,10 @@ async function tools({ page, press }) {
     }),
     box: q => page.evaluate(q => { const { left, right, top, bottom } = document.querySelector(q).getBoundingClientRect(); return { left, right, top, bottom }; }, q),
     bar: () => page.isVisible('.aim'),
-    rest: () => page.waitForFunction(() => !document.querySelector('.is-moving')),
+    async rest() {        // a flight shows itself with its first frame, so the look comes two frames later
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await page.waitForFunction(() => !document.querySelector('.is-moving'));
+    },
     /* The middle of what nothing lies over. */
     async centre() { const { left, right, top, bottom } = await g.free(); return { x: (left + right) / 2, y: (top + bottom) / 2 }; },
     free: () => page.evaluate(() => {
@@ -192,6 +195,7 @@ describe('The map', { concurrency: 2 }, () => {
     await g.press('zoom:in');
     await g.press('zoom:in');
     await g.rest();
+    assert.ok(await g.zoom() > 2, 'the second tap hits plus as well, and not the minus that has just come');
     const c = await g.centre();
     await g.page.evaluate(() => addEventListener('pointerup', () => { window.left = document.querySelector('.ba-island').getBoundingClientRect().x; }, true));
     const flick = async () => {

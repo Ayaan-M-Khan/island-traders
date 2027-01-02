@@ -4,9 +4,10 @@
 
 ### Added
 - **One person is enough to start an online room**: bots take the other seats, and friends can still join later with the code.
-- **Automatic tests on GitHub** for every push and pull request: the rules and the server on Windows, macOS and Linux, and the whole game in Chromium, Firefox and WebKit. A skipped browser test counts as a failure there, and failed tests leave pictures.
+- **Automatic tests on GitHub** for every push and pull request: the rules and the server on Windows, macOS and Linux, and the whole game in Chromium. A skipped browser test counts as a failure there, and failed tests leave pictures.
 
 ### Fixed
+- On phones, a quick second tap on plus hit the minus button that had just appeared there, and the map went back. Plus now keeps its place.
 - `npm run lint` works on Windows.
 - The test of a taken port failed on Windows. The server was right: Windows lets a program have a port on all addresses while another one has it only on 127.0.0.1, and the test had occupied it only there. The test also stopped the server before it could give its exit code.
 - The game no longer asks Google AI Studio for the Gemini API, which it never used.

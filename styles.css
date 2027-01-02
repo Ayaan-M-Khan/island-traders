@@ -528,6 +528,11 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 .zoom button:focus-visible { outline-offset: -4px; }
 /* A small map has no sea to spare for a button that does nothing. */
 @container board (max-width: 480px) or (max-height: 360px) { .board-panel:not(.is-close) .zoom [data-do="zoom:out"] { display: none; } }
+/* There, minus comes and goes. Plus is the lowest, so that it stays where it is: a second quick tap has to hit it again. */
+@container board (max-width: 480px) or (max-height: 360px) {
+  .zoom { display: grid; }
+  .zoom [data-do="zoom:in"] { order: 1; box-shadow: inset 0 1px 0 rgba(33, 60, 61, .16); }
+}
 
 /* "Place it here?", beside those buttons. */
 .aim {
