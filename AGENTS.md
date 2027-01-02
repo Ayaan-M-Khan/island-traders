@@ -10,8 +10,11 @@ Island Traders is a finished game in plain HTML, CSS and JavaScript. Please keep
 - A saved game has a `version`. If its form changes, add a step to `src/migrate.js`.
 - Islands have 19 to 91 tiles and games 2 to 7 players. Ask `IT.Board.topoOf(state)` for the geometry and `state.limits` for supply, pieces and goal, and never count on 19 tiles or four seats.
 - `src/rules.js` is the only door through which a game changes. Everything else reads the state and sends actions.
-- `server.js` needs nothing but Node.js 18 or later. It serves the files and passes on the messages of online rooms. It listens on port 3000, or on `PORT`. Run one copy of it, because rooms live in its memory.
-- The game needs no API key, no database and no sign-in. Do not put secrets in the repository.
+- `server.js` needs nothing but Node.js 18 or later. It serves the files, carries the messages of online rooms and, with `server/table.js`, runs their games. It listens on port 3000, or on `PORT`. Run one copy of it, because rooms live in its memory.
+- An online game has one of two hosts, and `src/room.js` is the host's side of both. On a page from `server.js` the server is the host: it loads `src/` into a `vm` context, every browser is a guest, and one player has the chair. On any other page the browser of the player who opened the room is the host. `main.js`, `clock.js` and `room.js` therefore also run without a page. `server/table.js` lists the few names they may use there.
+- A new kind of online message goes into `REQUESTS` (guest to host) or `NEWS` (host to guest) in `src/room.js`, and `broadcast()` sends to everybody. Never send a state that has not been through `State.viewFor()`.
+- `server/` and the files in `DATA_DIR` must never be served. `PUBLIC` in `server.js` lists what may be.
+- The game needs no API key, no database and no sign-in. `DATA_DIR` and `ROOM_SECRET` are optional settings of the server. Do not put secrets in the repository.
 
 ```sh
 npm run dev        # start the server: http://localhost:3000

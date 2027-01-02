@@ -136,26 +136,32 @@ On a touch screen the first tap on the map shows the piece, and a bar asks befor
    - With it switched off, only the people in the room play. You can still add bots one at a time, remove them, and choose a level for each.
    - Nobody else there? You can start alone with bots, and friends can still join later with the code.
 
-Good to know:
+Good to know, when the page comes from the game's own server (`npm start`, Google AI Studio, Cloud Run):
 
-- The game runs in the browser of the player who opened the room, the host. The host has to keep that tab open. If the host's phone falls asleep or shows another app, the game waits and goes on when they are back.
-- Somebody who reloads the page or loses the connection gets their seat back. After 20 seconds the computer plays for them until they return.
+- **The server runs the game.** Every browser, also that of the host, gets only what its player may see.
+- **The host** is the player who opened the room. Only the host can change the settings, start, pause, restart and free a seat. If the host leaves or stays away too long, the next player who is there becomes the host, and everybody is told.
+- **If somebody loses the connection**, the game pauses and shows who is missing and for how long it waits. The host chooses the time: off, 30 seconds, 1, 2 or 5 minutes. After that a bot plays until they are back. In a room without bots the game stays paused, until they return or the host goes on without them.
+- **Going on another day:** the games you took part in are on the online screen under **Continue an online game**, in the same browser. In another browser the name alone does not give you your seat back, because it would show your cards to anybody who knows it. The host can free the seat, and then you join with the code.
 - A friend who comes late can take over from a bot with the same code.
-- Only the host can pause, restart or start another game.
+
+When the page comes from anywhere else, such as GitHub Pages or a folder, there is no server to run the game:
+
+- It runs in the browser of the player who opened the room. That player stays the host and has to keep the tab open. If the phone falls asleep or shows another app, the game waits. If the tab is closed, the room is gone. Nobody else can take over.
+- After 20 seconds without somebody, the computer plays for them until they return.
 - The host's browser knows everybody's cards, so play with people you trust.
 
 ### How the browsers find each other
 
-The game tries two ways at once, so one code works for everybody, wherever they opened the page:
+There are two ways:
 
-- **Through the game's own server**, when the page comes from `npm start`, Google AI Studio or Cloud Run. The server passes the messages on and never writes them down.
+- **Through the game's own server**, when the page comes from `npm start`, Google AI Studio or Cloud Run. The room is in that server, so everybody has to open the page from there. The invitation link leads to it.
 - **Directly, from browser to browser**, when the page comes from a plain file server or a folder. A free public service, [PeerServer Cloud](https://peerjs.com/server/cloud), introduces the browsers to each other. The game's messages [do not pass through a server](https://peerjs.com/client/faq) unless there is no direct way. Then a PeerJS relay passes them on, encrypted.
 
 Neither way needs an account or a key. The free service comes without a promise: it can be down ([status page](https://status.peerjs.com)), and some school or company networks block it.
 
 ### If it does not connect
 
-1. Compare the code, and ask the host whether their tab is still open.
+1. Compare the code. Without a server, ask the host whether their tab is still open.
 2. Reload the page. You get your seat back.
 3. If the browser asks whether the page may reach devices in your local network, allow it.
 4. Try another network, such as a phone hotspot, or let somebody else open the room.
@@ -187,6 +193,21 @@ npm start
 
 Open <http://localhost:3000>. For friends in the same Wi-Fi, the server also prints an address that starts with the number of your computer. Open the room at that address yourself, so that the invitation link works for them too. If your firewall asks about Node.js, allow it. To try online play alone, use several tabs of one browser.
 
+### Keeping online games through a restart
+
+Without any setting, online games live only in the memory of the server. When it restarts they are lost, and the waiting room says so. There are two settings, and one of them is enough:
+
+| Setting | What it does |
+| --- | --- |
+| `DATA_DIR` | A folder that survives a restart. The server keeps one file per room there, for 14 days. The files contain all cards, so nobody else should be able to read them. |
+| `ROOM_SECRET` | At least 16 random characters. Every player's browser then keeps a copy of the room, encrypted with AES-256-GCM, which only a server with the same secret can open. After a restart the first player who returns brings the room back. This is for hosts without a lasting disk, such as Google AI Studio and Cloud Run. |
+
+```sh
+DATA_DIR=./data npm start
+```
+
+Know the limits. The copies are a few seconds old at most if the server is killed without a warning. After a restart somebody could bring back an old copy of a game. A newer copy replaces it as long as nobody has made a move. A room that is still open is never replaced. Set the secret where the server runs, and never put it in the repository.
+
 ## Deploying
 
 ### Google AI Studio
@@ -199,7 +220,7 @@ These steps follow Google's documentation. The import has not been tried with th
 2. If the app is there already, pull the newest version from GitHub in it before you change or publish anything. Otherwise, in the prompt box, open the **Add files** (**+**) menu and choose [**Import from GitHub**](https://ai.google.dev/gemini-api/docs/aistudio-build-mode). Connect GitHub if it asks, and pick `island-traders`.
 3. Paste this text into the prompt box before you start:
 
-   > This is a finished game in plain HTML, CSS and JavaScript, with a small Node.js server and no dependencies. Keep it exactly as it is. Do not convert it to React, TypeScript, Vite, Express or ES modules, and do not move, rename, merge or rewrite any file. To start the preview, run `npm run dev`. It runs `node server.js`, which serves index.html and the online rooms on port 3000. For publishing, use `npm run build` and `npm start` from package.json. The game needs no API key, no Gemini, no database and no sign-in. Change a file only when I ask for something specific.
+   > This is a finished game in plain HTML, CSS and JavaScript, with a small Node.js server and no dependencies. Keep it exactly as it is. Do not convert it to React, TypeScript, Vite, Express or ES modules, and do not move, rename, merge or rewrite any file. To start the preview, run `npm run dev`. It runs `node server.js`, which serves index.html and the online rooms on port 3000. For publishing, use `npm run build` and `npm start` from package.json. The folder `server/` belongs to server.js and has to stay. The game needs no API key, no Gemini, no database and no sign-in. Change a file only when I ask for something specific.
 
 4. Wait for the preview. Open a room, open the preview in a second tab, and join with the code.
 5. To play with friends, press [**Publish**, then **Get Started**, then **Publish App**](https://ai.google.dev/gemini-api/docs/aistudio-deploying). Open the address you get, and open the room there, so that the invitation link leads to the public page.
@@ -210,7 +231,7 @@ If AI Studio has rewritten the game all the same, do not send its changes back t
 Known limits:
 
 - **The preview is private.** [Apps are private at first](https://ai.google.dev/gemini-api/docs/aistudio-build-mode), and people you share one with can also see and copy its code. A link copied inside the preview leads only to the preview.
-- **Only one copy of the server may run**, because rooms live in its memory. In the free Starter Tier, [Google sets this for you](https://cloud.google.com/blog/topics/developers-practitioners/the-starter-tier-for-google-ai-studio-explained). In a Google Cloud project of your own, set the maximum number of instances to 1.
+- **Only one copy of the server may run**, because rooms live in its memory. It also stops when nobody has used it for a while, and online games are then lost unless you set `ROOM_SECRET`, see [above](#keeping-online-games-through-a-restart). In the free Starter Tier, [Google sets this for you](https://cloud.google.com/blog/topics/developers-practitioners/the-starter-tier-for-google-ai-studio-explained). In a Google Cloud project of your own, set the maximum number of instances to 1.
 - **The Starter Tier has limits.** It allows [two apps without a billing account](https://ai.google.dev/gemini-api/docs/aistudio-deploying), but not for Google Workspace accounts or for accounts that have or had paid Google Cloud billing. It includes [10 GiB of traffic a month](https://cloud.google.com/blog/topics/developers-practitioners/the-starter-tier-for-google-ai-studio-explained). A game with four people uses about 5 MB.
 - **Otherwise it can cost money.** Cloud Run counts the time in which somebody has a room open. See [its prices](https://cloud.google.com/run/pricing).
 - **The import is new and sometimes fails**, for example with ["Failed to create user snapshot"](https://discuss.ai.google.dev/t/google-ai-studio-github-pull-push-and-import-fail-with-failed-to-create-user-snapshot/186977). Try again later.
@@ -224,7 +245,7 @@ Known limits:
 gcloud run deploy island-traders --source . --allow-unauthenticated --max-instances 1 --timeout 3600 --concurrency 1000
 ```
 
-Keep `--max-instances 1`, for the reason above. After a restart of the server, rooms come back by themselves as long as the host's page is open.
+Keep `--max-instances 1`, for the reason above. To keep online games through a restart, set `ROOM_SECRET`, for example from Secret Manager with `--set-secrets ROOM_SECRET=room-secret:latest`.
 
 ### Any other web host
 
@@ -271,14 +292,15 @@ src/
   main.js           Game loop, computer turns, saving and startup
 sw.js               Starts the installed game without a network, and updates it
 manifest.webmanifest, icons/   What a phone needs to install the game
-server.js           Optional server: hands out the files and passes room messages on
+server.js           Optional server: hands out the files and carries the messages of rooms
+server/table.js     Runs the games of online rooms in that server, and keeps them
 vendor/             PeerJS, for direct connections between browsers
 tests/              Automated tests and a game simulator
 AGENTS.md           Notes for coding assistants that work on the project
 docs/               Screenshots, and the three mockups the interface was built from
 ```
 
-Every move, by you, a friend or a computer player, is an action passed to `IT.Rules.perform(state, action)`. It is checked first and applied only if it is legal. The screen is then redrawn from the state. Online, only the host's browser does this. It sends every guest a copy of the state without the secrets of the other players.
+Every move, by you, a friend or a computer player, is an action passed to `IT.Rules.perform(state, action)`. It is checked first and applied only if it is legal. The screen is then redrawn from the state. Online, only the host does this: the server, or without one the browser of the player who opened the room. It sends every guest a copy of the state without the secrets of the other players.
 
 ## Tests
 

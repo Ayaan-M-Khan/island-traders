@@ -2792,7 +2792,7 @@ section > .share p { flex-basis: 100%; }
 /* ---- Part K: online rooms at the server ---- */
 
 .wait-clock { font-size: 44px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.games { margin-top: 16px; }
+.games { margin-top: 16px; padding: 14px 16px; }
 .games h3 { font-size: 21px; }
 .games ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .games li { display: flex; align-items: center; gap: 8px; }
