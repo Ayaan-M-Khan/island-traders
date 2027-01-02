@@ -12,15 +12,16 @@
 
 const { it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open, watched } = require('./page.js');
+const { IT, launch, missing, open, watched } = require('./page.js');
 
 const { State: S, Rules: R, RESOURCES: RES } = IT;
 const browser = launch();
 
-function test(name, options, play) {
+/* `needs` is something that not every engine has: see engines.js. */
+function test(name, { needs, ...options }, play) {
   it(name, { timeout: 30000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(needs)) return t.skip(missing(needs) || b);
     const g = await open(b, options);
     try {
       await watched(name, () => [g.page], async () => {
@@ -925,7 +926,7 @@ test('a finger on the slider: the island follows, and neither a repaint nor the 
   }
 });
 
-test('swiping does not get in the way of scrolling', PHONE, async g => {
+test('swiping does not get in the way of scrolling', { ...PHONE, needs: 'scrolling' }, async g => {
   await turn(g, [390, 664]);
   await show(g, 'rules');
   const [x, y] = await g.page.evaluate(() => { const r = document.querySelector('.dialog-body').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), home = await places(g);

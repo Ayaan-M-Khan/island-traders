@@ -20,7 +20,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { create } = require('../../server.js');
-const { IT, launch, points, scene, HOMES, watched } = require('./page.js');
+const { IT, launch, missing, points, scene, HOMES, watched } = require('./page.js');
 
 const { State: S, RESOURCES: RES } = IT;
 const SEED = Number(process.env.SEED) || 5;      // a short game
@@ -33,8 +33,8 @@ const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () =>
 const browser = launch(), server = create({ ...NET, joins: 1000 });
 const address = listen(server).then(port => `http://127.0.0.1:${port}/`);
 
-/* The meeting point, or null when the relay is used. */
-const broker = process.env.PEER ? meetingPoint(require(process.env.PEER)) : null;
+/* The meeting point, or null when the relay is used. Without WebRTC there is only the relay. */
+const broker = process.env.PEER && !missing('webrtc') ? meetingPoint(require(process.env.PEER)) : null;
 async function meetingPoint({ PeerServer }) {
   const place = { host: '127.0.0.1', path: '/' };
   const open = await new Promise(done => PeerServer({ ...place, port: 0, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
@@ -63,6 +63,7 @@ function prepare({ speed, seed, net, fresh, broker }) {
   window.wire = [];                              // every message from the host, just as it came
   window.said = [];                              // every note that popped up
   document.addEventListener('DOMContentLoaded', () => {
+    if (location.protocol === 'about:') return;  // in Firefox the first page is an empty one under this address
     // Everything is where it belongs and can be clicked. Only the painting is saved: two thirds of the work.
     document.documentElement.style.opacity = 0;
     Object.assign(IT.Net.times, net);

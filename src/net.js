@@ -331,11 +331,16 @@
   const ID = 'island-traders-';         // in front of the code: the host's name at the meeting point
   const WHY = { 'unavailable-id': 'taken', 'peer-unavailable': 'none', 'browser-incompatible': 'old', webrtc: 'blocked' };
 
-  const meet = (id, token) => new window.peerjs.Peer(id, { token, ...IT.Net.broker });
-
   /* Inside another page, such as a preview, the game may be forbidden to connect to the meeting point.
-   * PeerJS would wait in vain. But the browser tells the page, and it does so at once. */
+   * PeerJS would wait in vain. But the browser tells the page, and it does so at once: Chromium with an event,
+   * and Firefox and Safari already refuse to make the WebSocket. Then there is nobody at the meeting point. */
   let forbidden = false;
+  function meet(id, token) {
+    try { return new window.peerjs.Peer(id, { token, ...IT.Net.broker }); } catch (e) {
+      forbidden = true;
+      return { disconnected: true, socket: { _wsOpen: () => false }, on() {}, reconnect() {}, disconnect() {}, destroy() {} };
+    }
+  }
   addEventListener('securitypolicyviolation', e => { if (/^ws/.test(e.blockedURI)) forbidden = true; });
   const ifWalled = then => pause(500).then(() => { if (forbidden) then('walled'); });
 

@@ -79,6 +79,7 @@ function tools({ page }) {
     async hold(q, ms) {
       const wire = await page.context().newCDPSession(page), { x, y, width, height } = await page.locator(q).filter({ visible: true }).first().boundingBox();
       await wire.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+      if (ms > 300) await wire.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });      // it stays: see engines.js
       await page.waitForTimeout(ms);
       await wire.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     },
