@@ -94,6 +94,8 @@
     `<rect class="port-plate" x="${-x}" y="${-y}" width="${2 * x}" height="${2 * y}" rx="6.5"/>${more}`;
   /* The custom properties are numbers, because styles.css multiplies them. */
   const sign = ({ sign: s, grow }, inside) => `<g class="port-sign" style="--x:${n(s.x)};--y:${n(s.y)};--gx:${n(grow.x)};--gy:${n(grow.y)}">${inside}</g>`;
+  // Shrink only the floating artwork, leaving the trade signs and their hit targets full size.
+  const SHIP_SCALE = 0.72;
   const float = (i, inside) => `<g class="port-ship" style="--d:${-(i * 1.7 % 6).toFixed(1)}s">${inside}</g>`;      // not all in step
   const box = (kind, i, b, { look, color, ink, label, tip }, inside) =>
     `<g class="${kind}${look}" data-${kind}="${i}" data-x="${n(b.x + b.sign.x)}" data-y="${n(b.y + b.sign.y)}" data-tip="${tip}" role="button" tabindex="-1" aria-haspopup="dialog" aria-label="${label}"${
@@ -102,7 +104,7 @@
   function port(state, topo, seat, { edge, kind }, i) {
     const b = berth(topo, edge, SIGN), id = ownerOf(state, topo, edge), owned = id !== undefined, ship = kind === 'any' ? 'brig' : 'sloop';
     return box('port', i, b, { look: (owned ? ' is-open' : '') + (owned && id === seat ? ' is-mine' : ''), ...(owned ? IT.SEATS[id] : {}), label: label(state, 'port', i, seat), tip: tip(state, 'port', i, seat) },
-      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g><g transform="${at(b.keel)}">${float(i, use(ship) + use(ship + (owned ? '-sails' : '-furled'), ' class="port-sails"'))}</g>` +
+      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g><g transform="${at(b.keel, ` scale(${SHIP_SCALE})`)}">${float(i, use(ship) + use(ship + (owned ? '-sails' : '-furled'), ' class="port-sails"'))}</g>` +
       sign(b, plate(SIGN) + text(-8.2, 4.8, IT.PORT_RATE[kind === 'any' ? 'any' : 'own'] + ':1') + (kind === 'any' ? icon('any', 12.8, 0) : `<circle class="port-disc" cx="12.800" r="8"/>${icon(kind, 12.8, 0, 14)}`)));
   }
 
@@ -111,7 +113,7 @@
     const flag = (id, k) => `<g transform="translate(${n((k - (ids.length - 1) / 2) * 9)} -12)"><path d="M0 0V-13" stroke="${DARK}" stroke-width="1.600"/><path d="M0-13.500L8.500-10.500L0-7.500z" fill="${IT.SEATS[id].color}" stroke="#14262b" stroke-width=".9"/></g>`;
     const row = (y, { res, n }) => text(-8.500, y + 4.6, n) + icon(res, 5.5, y, 14);
     return box('wreck', i, b, { look: (mine ? ' is-open is-mine' : '') + (used ? ' is-used' : ''), ...(mine ? IT.SEATS[seat] : {}), label: label(state, 'wreck', i, seat), tip: tip(state, 'wreck', i, seat) },
-      `<g transform="${at(b.keel)}">${float(i + 3, use('wreck') + ids.map(flag).join(''))}</g>` +
+      `<g transform="${at(b.keel, ` scale(${SHIP_SCALE})`)}">${float(i + 3, use('wreck') + ids.map(flag).join(''))}</g>` +
       sign(b, plate(BOARD, '<path class="port-half" d="M-13.500 0H-5.500M5.500 0H13.500"/><path class="port-arrow" d="M-4-1.800L0 2L4-1.800"/>') + row(-8.6, give) + row(8.8, get)));
   }
 
