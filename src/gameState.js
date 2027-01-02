@@ -82,6 +82,7 @@
       longestRoad: { player: null, length: 0 },
       network: { player: null, links: 0 },
       winner: null,
+      stats: IT.Stats.fresh(people.length),      // for the result and the history only, see stats.js
       log: []             // { id, turn, player, text, kind, alt }, see log() in rules.js
     };
   }

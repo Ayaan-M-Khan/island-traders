@@ -2788,3 +2788,95 @@ section > .share p { flex-basis: 100%; }
 .wreck-offers li > span { display: inline-flex; align-items: center; gap: 3px; }
 .wreck-offers li .icon { width: 20px; height: 20px; }
 @media (max-height: 520px) { .quay-scene { height: 84px; } }
+
+/* ======================================================================================
+ * Part K: themes, player marks, statistics, history and easier reading
+ *
+ * themes.js puts data-theme, .high-contrast and .big-labels on the page, and --badge on whoever has a player colour.
+ * ====================================================================================== */
+
+/* ---- 1. Themes ------------------------------------------------------------------------- */
+:root:not([data-theme="classic"]) .prompt::before { background: var(--haze); }
+:root:not([data-theme="classic"]) .prompt :is(h2, p) { color: var(--haze-words); text-shadow: none; }
+@media (max-width: 999px), (max-height: 520px) {
+  :root:not([data-theme="classic"]) .prompt::before { background: linear-gradient(var(--haze) 70%, transparent); }
+}
+
+/* ---- 2. The mark of each player ---------------------------------------------------------- */
+.seat { position: relative; }
+.seat::after { content: ""; position: absolute; right: -6px; bottom: -5px; width: 19px; height: 19px; background: var(--badge) center / contain no-repeat; }
+.levels .seat::after { width: 16px; height: 16px; }
+.plaque-name::before { content: ""; position: absolute; left: -6px; top: -8px; width: 18px; height: 18px; background: var(--badge) center / contain no-repeat; }
+@media (forced-colors: active) { .seat::after, .plaque-name::before, .swatch span, .chart, .key-seat { forced-color-adjust: none; } }
+
+.palette { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.palette li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.palette small { color: var(--ink-soft); font-size: 14px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.swatch { position: relative; display: block; width: 44px; height: 44px; cursor: pointer; }
+.swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swatch span { display: grid; place-items: center; width: 34px; height: 34px; margin: 5px; border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1.5px #5d6b66; pointer-events: none; }
+.swatch svg { width: 22px; height: 22px; }
+.swatch input:checked + span { box-shadow: 0 0 0 2.5px var(--panel-hi), 0 0 0 5.5px var(--ink); }
+.swatch input:focus-visible + span { outline: 3px solid #12333a; outline-offset: 6px; }
+
+/* ---- 3. Statistics ---------------------------------------------------------------------------- */
+.charts { padding-top: 0; }
+.charts h3 { font-size: 20px; line-height: 1.2; }
+.charts .stats + .stats { margin-top: 18px; }
+.charts .stats caption small { margin-left: 8px; color: var(--ink-soft); font: 500 14px var(--sans); }
+.stats.six thead td { width: 24%; }
+.stats.three thead td { width: 34%; }
+.charts .stats thead th { height: auto; }
+.chart { display: block; width: 100%; max-width: 560px; height: auto; margin: 6px auto 0; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; }
+.chart text { fill: var(--ink-soft); }
+.chart .chart-value { fill: var(--ink); font-weight: 700; }
+.chart-line { stroke: var(--line); stroke-width: 1; }
+.chart-line.base { stroke: var(--ink-soft); }
+.chart-bar { fill: var(--jungle); }
+.chart-hope { fill: none; stroke: #b8560f; stroke-width: 2.6; stroke-linecap: round; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 6px; color: var(--ink-soft); font-size: 14px; }
+.chart-key > span { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.key-bar { width: 12px; height: 12px; border-radius: 3px; background: var(--jungle); }
+.key-hope { width: 16px; height: 3px; border-radius: 2px; background: #b8560f; }
+.key-seat { display: inline-block; flex: none; width: 18px; height: 18px; margin-right: 1px; vertical-align: -4px; }
+.key-seat svg { display: block; width: 100%; height: 100%; }
+.stats .key-seat { margin-right: 7px; }
+.chart-note { color: var(--ink-soft); font-size: 14px; }
+.chart-note.late { margin: 0 clamp(10px, 3.4cqi, 40px) 14px; color: var(--ink); font-weight: 600; }
+.chart-none { padding: 20px 0; }
+.chart-table { margin-top: 6px; }
+.chart-table summary { min-height: 32px; padding: 5px 0; color: var(--deep-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+.chart-table .stats tbody :is(th, td) { height: 30px; font-size: 15px; }
+.chart-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.result-head .result-time { margin-top: 2px; font-size: 15px; }
+
+/* ---- 4. Finished games ---------------------------------------------------------------------------- */
+.games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fold.played { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 100%; height: auto; text-align: left; }
+.played-facts { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 15px; overflow-wrap: anywhere; }
+.played small { white-space: normal; }
+.played-stats { container: dialog / inline-size; }
+.played-stats .result-tables { padding-inline: 0; padding-block: 10px; }
+.games-none { padding: 18px 0; }
+
+/* ---- 5. Larger labels on the board --------------------------------------------------------------------- */
+/* `scale` goes together with the transforms and animations that these have already. */
+.big-labels .ba-token .ba-pop { scale: 1.36; }
+.big-labels .seat-sign { scale: 1.35; }
+.big-labels .log-strip, .big-labels .log-full { font-size: 16px; }
+
+/* ---- 6. High contrast ------------------------------------------------------------------------------------- */
+.high-contrast {
+  --grain: none; --page: #fff; --panel-hi: #fff; --panel-lo: #fff; --mint: #f2f7f5; --ink: #0a1617; --ink-soft: #24373a;
+  --line: #5c6b6b; --deep: #0f333a; --deep-2: #16424b; --jungle: #1b4d45; --clay: #7d3c0d; --coral: #8a2a1f; --mute: #2b2d27; --lacking: #8f1d12; --card-edge: #0a1617;
+}
+.high-contrast :is(.panel, .tray, .paper, .plaque, .dialog) { outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
+.high-contrast .btn { border-color: var(--ink); }
+.high-contrast .map-weather { display: none; }
+.high-contrast .ba-token .ba-pop > circle:first-of-type { fill: #fff; stroke: #000; stroke-width: 2.4; }
+.high-contrast .ba-token:not(.is-raided) text { fill: #000; }
+.high-contrast .ba-token.is-hot:not(.is-raided) text { fill: #a10f05; }
+.high-contrast .ba-token.is-raided .ba-pop > circle:first-of-type { fill: #c9c3b4; }
+.high-contrast .prompt::before, :root.high-contrast:not([data-theme="classic"]) .prompt::before { background: #fff; filter: none; }
+.high-contrast .prompt :is(h2, p), :root.high-contrast:not([data-theme="classic"]) .prompt :is(h2, p) { color: #000; text-shadow: none; }

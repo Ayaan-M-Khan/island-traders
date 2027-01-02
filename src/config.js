@@ -110,6 +110,17 @@
     { name: 'Lark', color: '#2dc3a5', ink: '#0b2f2a', colorName: 'turquoise' }
   ];
 
+  /* What the players can choose from. The first seven are those above. The others are easy to tell from all of them with
+   * usual colour vision, but not always without it, which is one reason for the marks in themes.js. */
+  IT.COLORS = [
+    ...IT.SEATS.map(({ colorName, color, ink }) => ({ name: colorName, color, ink })),
+    { name: 'yellow', color: '#f5d90a', ink: '#2b2405' },
+    { name: 'pink', color: '#ff9ec7', ink: '#47102a' },
+    { name: 'sky', color: '#8fd0ff', ink: '#0d2c44' },
+    { name: 'plum', color: '#8a1f6a', ink: '#ffffff' },
+    { name: 'brown', color: '#7a4a1f', ink: '#ffffff' }
+  ];
+
   IT.DEFAULT_SETTINGS = {
     players: 4,            // 2 to 7, including the human
     levels: ['easy', 'easy', 'easy', 'easy', 'easy', 'easy'],      // one for each rival, from IT.LEVELS. Easy is a fair first game.
@@ -128,6 +139,11 @@
     sound: true,
     minimap: true,         // show the small map on large islands
     confirm: true,         // on a touch screen, show the piece first and place it with a second tap
+    theme: 'classic',      // how the island looks, a key of IT.Themes.THEMES
+    contrast: false,       // stronger edges and letters
+    bigLabels: false,      // larger numbers and signs on the board
+    cues: true,            // a call of its own when it is your turn, and when somebody offers you a trade
+    colors: null,          // seven names from IT.COLORS, one per seat, or null for the usual ones
     keys: true             // single-key shortcuts such as R to roll
   };
 })(globalThis.IT = globalThis.IT || {});

@@ -33,16 +33,18 @@
     players: [2, 3, 4, 5, 6, 7], map: ['auto', 'custom', ...Object.keys(IT.MAPS)], board: ['shuffled', 'charted'],
     apart: [true, false], fair: [true, false], wrecks: [true, false], goal: IT.GOALS, timer: IT.TIMERS, minimap: [true, false],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
-    confirm: [true, false], keys: [true, false]
+    confirm: [true, false], keys: [true, false],
+    theme: Object.keys(IT.Themes.THEMES), contrast: [true, false], bigLabels: [true, false], cues: [true, false]
   };
   const RANGE = { tiles: [TILES.least, TILES.most], abundance: [0, 100] };      // whole numbers
-  const OWN = ['sound', 'minimap', 'confirm', 'keys'];      // these concern only the screen in front of you
+  const OWN = ['sound', 'minimap', 'confirm', 'keys', 'theme', 'contrast', 'bigLabels', 'cues'];      // these concern only the screen in front of you
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
     const clean = { ...IT.DEFAULT_SETTINGS }, { levels } = raw || {};
     for (const key in ALLOWED) if (raw && ALLOWED[key].includes(raw[key])) clean[key] = raw[key];
     for (const key in RANGE) if (raw && Number.isInteger(raw[key]) && raw[key] >= RANGE[key][0] && raw[key] <= RANGE[key][1]) clean[key] = raw[key];
     if (Array.isArray(levels)) clean.levels = clean.levels.map((usual, i) => (IT.LEVELS.includes(levels[i]) ? levels[i] : usual));
+    if (raw && IT.Themes.validColors(raw.colors)) clean.colors = raw.colors;
     return clean;
   }
 
@@ -82,6 +84,7 @@
   function tidy(s) {
     const known = cleanSettings(s.settings);
     s.settings = Object.fromEntries(Object.keys(s.settings).filter(key => key in known && key !== 'levels').map(key => [key, known[key]]));
+    if (s.stats && !IT.Stats.sound(s.stats, s.players.length)) delete s.stats;      // the game goes on without
     return s;
   }
   const looksPlayable = s => looksSound(s) && s.phase !== 'over';
@@ -90,7 +93,7 @@
   /* ---- The controller ------------------------------------------------------------------- */
 
   /* What the host of a room, or the last game, decides about the island and the rules. */
-  const HOUSE = ['players', 'map', 'tiles', 'board', 'abundance', 'apart', 'fair', 'wrecks', 'goal', 'timer'];
+  const HOUSE = ['players', 'map', 'tiles', 'board', 'abundance', 'apart', 'fair', 'wrecks', 'goal', 'timer', 'colors'];
   const pickHouse = settings => Object.fromEntries(HOUSE.filter(key => settings[key] !== undefined).map(key => [key, settings[key]]));
 
   const refused = error => ({ ok: false, error, events: [] });
@@ -144,12 +147,13 @@
 
     setPaused(on) {
       if (visiting()) return;
+      clock();
       game.paused = on && game.state.phase !== 'over';
       IT.UI.update([]);
       IT.Room.share([], null);
       schedule();
     },
-    hold(on) { game.held = on; schedule(); },
+    hold(on) { clock(); game.held = on; schedule(); },
 
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
@@ -162,7 +166,7 @@
       if (!game.canSet(key)) return;
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
-      if (['pace', 'offers', ...OWN].includes(key) && !visiting()) {
+      if (['pace', 'offers', 'colors', ...OWN].includes(key) && !visiting()) {
         game.state.settings[key] = game.settings[key];
         save();
         IT.Room.share([], null);
@@ -171,6 +175,7 @@
         for (const p of game.state.players.slice(1)) p.level = game.settings.levels[p.id - 1];
         save();
       }
+      if (wear()) IT.Render.recolor(game.state);
       if (key === 'sound') {
         IT.Audio.setEnabled(game.settings.sound);
         if (game.settings.sound) IT.Audio.unlock();      // this is a touch, a click or a key as well
@@ -208,6 +213,7 @@
       for (const key in game.state) if (!(key in view)) delete game.state[key];
       Object.assign(game.state, tidy(view));
       game.paused = !!paused;
+      IT.History.add(game.state, game.seat);
       IT.UI.update(events, action);
     },
     /* Back to the game against the computer, where we left it. */
@@ -240,10 +246,32 @@
   let alone = null;   // the game against the computer, while an online game is on the table
   let told = '';      // whose time was over last, and when, so that it is said only once
 
+  /* The look of this screen, and the colours of the players in this game. */
+  const wear = () => IT.Themes.apply(game.settings, game.state.settings.colors);
+
+  /* How long this game has been played. Time passes while the game goes on: not in a pause, not behind a menu, and not
+   * while the page is closed or the computer asleep, when no clock ticks. A guest hears it from the host. */
+  const TICK = 5000, GAP = 65000;      // browsers wake a hidden page once in a minute
+  let ticked = null, spent = 0;
+  const runs = () => !!game.state && !visiting() && !game.paused && game.state.phase !== 'over' && (!game.held || !!game.state.online);
+  function clock() {
+    const now = Date.now();
+    if (ticked !== null && runs()) spent += Math.min(GAP, Math.max(0, now - ticked));
+    ticked = now;
+  }
+  /* It becomes part of the game with a move, or when the page closes. */
+  function settle() {
+    clock();
+    if (game.state && game.state.stats && !visiting()) game.state.stats.time += spent;
+    spent = 0;
+  }
+
   function commit(action) {
+    settle();
     const result = Rules.perform(game.state, action);
     if (result.ok) {
       save();
+      IT.History.add(game.state, game.seat);
       IT.Room.share(result.events, action);
       IT.UI.update(result.events, action);
     }
@@ -277,13 +305,16 @@
   }
 
   function show(state, seat, paused) {
+    settle();      // for the game that leaves the table
     game.state = state;
     game.seat = seat;
     game.paused = !!paused;
     const lastId = state.log && state.log.length ? state.log[state.log.length - 1].id : 0;
     const sessionKey = state.online ? `online:${state.boardSeed}:${seat}` : `solo:${state.boardSeed}:${state.turn}`;
     IT.Audio.beginSession(sessionKey, lastId);
+    wear();
     IT.UI.newBoard();
+    IT.History.add(state, seat);
     schedule();
   }
 
@@ -338,6 +369,8 @@
       else IT.Dialogs.open('online');
     };
     addEventListener('hashchange', invited);
+    setInterval(clock, TICK);
+    addEventListener('pagehide', () => { settle(); save(); });
     if (IT.Room.resume()) return;
     if (IT.Room.invite()) invited(); else if (firstVisit) IT.Dialogs.open('menu');
   }

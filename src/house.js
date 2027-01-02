@@ -182,7 +182,8 @@
           <div class="field-hint" id="h-rivals">${!same ? 'Mixed' : rivals > 1 ? 'The same for everyone' : 'How well it plays'}</div>${
           still(seg('rivals', 'aria-labelledby="f-rivals" aria-describedby="h-rivals"', same ? used[0] : null, LEVELS))}</div>
         ${rivals > 1 ? `<button type="button" class="fold" data-do="each" aria-expanded="${each}" aria-controls="setup-levels"><b>Choose for each rival</b></button>` : ''}
-        <ul class="levels" id="setup-levels"${each && rivals > 1 ? '' : ' hidden'}>${used.map(row).join('')}</ul></div>`,
+        <ul class="levels" id="setup-levels"${each && rivals > 1 ? '' : ' hidden'}>${used.map(row).join('')}</ul>
+        <button type="button" class="fold" data-do="colors"><b>Player colours</b></button></div>`,
       form(settings, { seed: nextSeed, more: still(radios('opening', 'First outposts', 'Two outposts and two roads', settings.opening, OPENINGS)) })) +
       foot(`<p class="progress">${begun() ? 'This ends the game on the table.' : 'Your choices are kept for next time.'}</p>`,
         button('begin', 'Start Game', 'clay', begun() ? '' : ' autofocus'));
@@ -211,6 +212,33 @@
       IT.game.setSetting('levels', draft().levels);
       IT.game.newGame();
     }
+  });
+
+  /* ---- Who has which colour ---------------------------------------------------------------------------------------- */
+
+  /* All colours for every player. Somebody else's can be chosen too: then the two swap. */
+  function colors() {
+    const { settings, state } = IT.game, now = IT.Themes.colorsOf(settings.colors), many = Math.max(settings.players, state.players.length);
+    const name = seat => IT.SEATS[seat].name, whose = seat => (seat ? name(seat) + '’s' : 'yours');
+    const swatch = (seat, c) => {
+      const owner = now.indexOf(c.name), taken = owner >= 0 && owner < many && owner !== seat;
+      return `<label class="swatch" style="--sw:${c.color};--si:${c.ink}"><input type="radio" name="color-${seat}" id="color-${seat}-${c.name}" value="${c.name}" aria-label="${c.name}${taken ? `, now ${whose(owner)}` : ''}"${
+        owner === seat ? ' checked' : ''}><span aria-hidden="true">${owner === seat || taken ? `<svg viewBox="-8 -8 16 16">${IT.Themes.mark(owner, c.ink)}</svg>` : ''}</span></label>`;
+    };
+    return head('colors', 'Player colours') + body('<p>A colour that somebody has already is swapped. The mark of each player stays the same.</p>',
+      `<ul class="palette">${IT.SEATS.slice(0, many).map((_, seat) => `<li>${crest(seat)}<div><b id="palette-${seat}">${name(seat)}</b> <small>${now[seat]}, ${IT.Themes.markName(seat)}</small>
+        <div class="swatches" role="radiogroup" aria-labelledby="palette-${seat}">${IT.COLORS.map(c => swatch(seat, c)).join('')}</div></div></li>`).join('')}</ul>`) +
+      foot(button('usual', 'Usual Colours', 'quiet'), button('close', 'Done'));
+  }
+  IT.Dialogs.add('colors', {
+    html: colors, info: true, live: true, fits: () => IT.game.canSet('colors') && !IT.game.state.online,
+    change({ name, value }) {
+      IT.Audio.playUI('select');
+      IT.game.setSetting('colors', IT.Themes.choose(IT.game.settings.colors, +name.split('-')[1], value));
+    }
+  }, {
+    colors: () => IT.Dialogs.open('colors'),
+    usual() { IT.Audio.playUI('confirm'); IT.game.setSetting('colors', null); }
   });
 
   IT.House = { form, input, picked, words };

@@ -25,8 +25,9 @@
   /* All the land: one shape for the beach, and one for each terrain. */
   function land({ hexes }, tiles) {
     const all = sum(hexes, h => hexagon(h, 60));
-    return `<path d="${all}" fill="${SAND}" stroke="${SAND}" stroke-width="30" stroke-linejoin="round"/>` + sum(Object.keys(FLAT), terrain =>
-      `<path d="${sum(hexes.filter(h => tiles[h.id].terrain === terrain), h => hexagon(h, 57))}" fill="${FLAT[terrain]}"/>`);
+    const { tint } = IT.Themes, sand = tint('sand', SAND);
+    return `<path d="${all}" fill="${sand}" stroke="${sand}" stroke-width="30" stroke-linejoin="round"/>` + sum(Object.keys(FLAT), terrain =>
+      `<path d="${sum(hexes.filter(h => tiles[h.id].terrain === terrain), h => hexagon(h, 57))}" fill="${tint(terrain, FLAT[terrain])}"/>`);
   }
 
   /* The window on an island: as wide and tall as it is, and some sea. */
@@ -118,6 +119,7 @@
     look = '';
     box.innerHTML = topo.hexes.length < LARGE ? '' :
       `<svg ${frame(topo, 34)} aria-hidden="true" focusable="false">${land(topo, state.tiles)}<g class="mini-pieces"></g><rect class="mini-view" rx="14"/></svg>`;
+    if (seen) see(seen);               // the same island in other colours
   }
 
   /* Who stands where. A light edge keeps dark pieces apart from the land, and a dark one the light ones. */

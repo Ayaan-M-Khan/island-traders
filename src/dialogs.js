@@ -336,7 +336,7 @@
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : (begun() ? '' : way('quick', svg('play'), 'Play Solo', against, 'jungle')) + way('new', svg('plus'), 'New Game', 'Choose players, island and rules', 'clay')}${
         room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends, with or without bots', 'deep2')}</div>
-      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${IT.Device.offer()}</div></div>`;
+      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${button('history', svg('log') + 'History', 'quiet')}${IT.Device.offer()}</div></div>`;
   }
 
   /* How well each rival plays, one below the other. In a room these are its bots. */
@@ -364,7 +364,12 @@
       toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
       toggle('confirm', 'Ask before placing', 'On a touch screen: one tap shows the piece, a second one places it'),
       toggle('minimap', 'Small map', 'On large islands, in a corner of the map'),
+      choose('theme', 'Island theme', IT.Themes.THEMES[now('theme')].hint, Object.entries(IT.Themes.THEMES).map(([key, { name }]) => [key, name])),
+      state.online ? '' : `<div class="settings-audio-row"><div><div class="field-name">Player colours</div><div class="field-hint">Twelve colours, and a mark for each player</div></div>${button('colors', svg('people') + 'Choose Colours', 'quiet')}</div>`,
+      flip('contrast', 'High contrast', 'Stronger letters and edges, plain backgrounds', now('contrast')),
+      flip('bigLabels', 'Large board labels', 'Larger numbers, port signs and player marks', now('bigLabels')),
       toggle('sound', 'Sound', 'Dice, building and trading effects'),
+      toggle('cues', 'Calls for you', 'An extra call when it is your turn, and another for a trade offer'),
       toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice'),
       `<div class="settings-audio-row"><div><div class="field-name">Mixer & island ambience</div><div class="field-hint">Volume sliders, category toggles, previews and ocean soundscape</div></div>${button('audio', svg('sound') + 'Audio Settings', 'quiet')}</div>`) +
       foot('<p class="progress">Saved as you change them</p>', visiting() ? '' : button('new', 'New Game', 'clay'), button('close', 'Done'));
@@ -541,8 +546,9 @@
         <div class="result-banner" data-still="banner">${draft.scene}</div>
         <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}${draft.medFx || ''}</div>
           <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
-          <p id="result-text">${howTheyWon(winner)}</p></div>
-        <div class="result-tables${wide ? ' crowd' : ''}"><div class="paper">${scores}</div><div class="paper">${stats}</div></div></div>` +
+          <p id="result-text">${howTheyWon(winner)}</p>${state.stats && state.stats.time ? `<p class="result-time">Played for ${IT.Stats.duration(state.stats.time)}</p>` : ''}</div>
+        <div class="result-tables${wide ? ' crowd' : ''}"><div class="paper">${scores}</div><div class="paper">${stats}</div></div>
+        ${state.stats ? IT.Stats.html(state.stats, state.players.map(p => ({ name: mine(p.id) ? 'You' : p.name, color: IT.SEATS[p.id].color, ink: IT.SEATS[p.id].ink })), state.turn) : IT.Stats.missing}</div>` +
       foot(...next, button('close', 'View Board', 'quiet'));
   }
 

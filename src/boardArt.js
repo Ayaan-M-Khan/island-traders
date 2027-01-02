@@ -482,10 +482,10 @@
       `<path d="${at(25, 13, 2.5)}" fill="#d9fbf5" opacity=".6"/>` +
       `<path d="${at(31, 14, 3)}" fill="none" stroke="#fff" stroke-width="1.8" stroke-dasharray="26 9 12 7 40 12" stroke-linecap="round" opacity=".75"/>` +
       `<path d="${at(19, 15, 2)}" fill="#fff"/>` +
-      `<path d="${at(16.5, 16, 1.6)}" fill="#d3b67c"/>` +
+      IT.Themes.tint('sand', `<path d="${at(16.5, 16, 1.6)}" fill="#d3b67c"/>` +
       `<path d="${at(14, 16, 1.6)}" fill="#edd9a6"/>` +
       `<g fill="#f5e9c8" stroke="#f5e9c8" stroke-width="5" stroke-linejoin="round">${hexes}</g>` +
-      finds + '</g>';
+      finds) + '</g>';
   }
 
   /* ---- 6. Terrain tiles -------------------------------------------------------------------- */
@@ -647,11 +647,11 @@
       }
     })(art);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="116" viewBox="-50 -57 100 116"><defs>${[...parts.values()].join('')}</defs>${art}</svg>`;
-    return `<image id="${pictureId(terrain, n)}" x="-50" y="-57" width="100" height="116" href="data:image/svg+xml,${encodeURIComponent(svg.replace(/\n\s*/g, ''))}"/>`;
+    return `<image id="${pictureId(terrain, n)}" x="-50" y="-57" width="100" height="116" href="data:image/svg+xml,${encodeURIComponent(IT.Themes.tint(terrain, svg.replace(/\n\s*/g, '')))}"/>`;
   }
   /* The ground below is there at once, even before the browser has read the picture. */
   const stamp = (terrain, n, hex) => `<g class="ba-tile ba-tile-${terrain}" transform="translate(${xy(hex.x, hex.y)})">` +
-    `<use href="#ba-hex" fill="${GROUND[terrain][1]}"/><use href="#${pictureId(terrain, n)}"/></g>`;
+    `<use href="#ba-hex" fill="${IT.Themes.tint(terrain, GROUND[terrain][1])}"/><use href="#${pictureId(terrain, n)}"/></g>`;
 
   /* ---- 7. Number tokens and playing pieces ---------------------------------------------------- */
   /* Pieces and tokens are two nested groups: the outer one holds the position, and the inner

@@ -445,6 +445,7 @@
     keepStats(state, events);
     updateAwards(state);
     checkVictory(state, emit);
+    IT.Stats.note(state, events);
     return { ok: true, error: null, events };
   }
 
