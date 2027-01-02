@@ -44,7 +44,7 @@ const LIMITS = {
   away: 900000,             // but a room waits this long for its host, a quarter of an hour
   hours: 12,                // no room gets older than this
   rooms: 300,               // open at once
-  guests: 6,                // in one room. A game takes three, the others may be coming back
+  guests: 12,               // in one room. A game takes six, the others may be coming back
   body: 1024 * 1024,        // bytes in one post
   backlog: 3000000,         // characters waiting for one browser
   memory: 50000000,         // characters waiting for all of them together

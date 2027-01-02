@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { IT } = require('./page.js');
-const { story, text, facts, takeNotes, autopilot } = require('./online.js');
+const { story, text, wire, facts, takeNotes, autopilot } = require('./online.js');
 
 const { State: S } = IT;
 const BOTS = ['Mako', 'Tansy', 'Sable'];
@@ -101,12 +101,12 @@ async function compare(windows) {
 }
 
 /* The game begins with exactly these seats. After some rounds a guest reloads the page, and it goes on for one more. */
-async function playRounds(windows, seats) {
+async function playRounds(windows, seats, n = 3) {
   const [host, ben] = windows, rounds = (s, n) => host.until(turn => IT.game.state.turn > turn, s.turn + n * seats.length);
   for (const p of windows) { await p.run(takeNotes); await p.run(autopilot); }
   await host.press('room-start');
   await plays(windows, seats);
-  await rounds({ turn: 0 }, 3);
+  await rounds({ turn: 0 }, n);
   const s = await rest(windows), ids = seats.map((seat, id) => id);
   assert.deepEqual([seatsOf(s), s.setup.order], [seats, [...ids, ...ids.toReversed()]], 'nobody has come or gone');
   await compare(windows);
@@ -168,6 +168,97 @@ describe('Who plays', { concurrency: 4 }, () => {
     await pick(ayla, 'level-Mako', 'hard');
     await same(seats, '4 Off Shuffled');
     return seats;
+  });
+
+  /* ---- Larger tables. Small windows, because there are so many of them ---- */
+
+  const SMALL = { viewport: { width: 1000, height: 560 } }, FRIENDS = ['Ben', 'Cleo', 'Dov', 'Ela', 'Finn', 'Gus'];
+  const inRoom = ({ seats }) => seats.map(s => [s.kind === 'open' ? 'Free seat' : s.name, { human: 'Human', computer: 'Bot' }[s.kind], s.level].filter(Boolean).join(' '));
+  async function agree(windows, seats) {
+    for (const p of windows) {
+      await p.until(names => IT.Room.info().seats.map(s => s.name).join() === names, seats.map(seat => (seat === 'Free seat' ? '' : seat.split(' ')[0])).join()).catch(() => {});
+      assert.deepEqual(inRoom(await p.room()), seats);
+    }
+  }
+  /* A room with seven seats. The guests press the button at the same moment. */
+  async function crowd({ visit, enter }, n, settings = {}) {
+    const ayla = await visit('', SMALL);
+    await ayla.press('online');
+    await ayla.run(settings => { IT.Room.open('Ayla'); for (const key in settings) IT.Room.set(key, settings[key]); }, { players: 7, ...settings });
+    await ayla.is('lobby');
+    const { code } = await ayla.room(), guests = await Promise.all(FRIENDS.slice(0, n - 1).map(name => enter(code, name, SMALL)));
+    const seated = await Promise.all(guests.map(async p => (await p.room()).seat));
+    assert.deepEqual(seated.toSorted(), guests.map((p, i) => i + 1), 'everybody has a seat of their own');
+    return [ayla, ...guests.map((p, i) => guests[seated.indexOf(i + 1)])];      // in the order of the seats
+  }
+
+  story('seven people come in at the same moment, play on the largest island, and each of them gets lost and comes back', async tools => {
+    const windows = await crowd(tools, 7), [ayla, ...guests] = windows, { code, seats: list } = await ayla.room();
+    const seats = list.map(s => s.name + ' Human');
+    assert.deepEqual(list.map(s => s.name).toSorted(), ['Ayla', ...FRIENDS]);
+    await agree(windows, seats);
+    assert.equal((await (await tools.enter(code, 'Hal', SMALL)).room()).error, 'Every seat in that room is taken.');
+    await ayla.run(() => IT.Room.set('players', 6));
+    assert.equal((await ayla.room()).settings.players, 7, 'nobody loses a seat to a smaller table');
+
+    await playRounds(windows, seats, 1);
+    assert.equal((await ayla.state()).tiles.length, 91);
+    // After the first look only what changes is sent. Everybody gets this after every move, so it has to be small. A line
+    // that breaks on a busy computer, and is there again at once, begins with another first look.
+    for (const p of guests.slice(1)) {
+      const views = (await wire(p)).filter(m => m.t === 'game'), whole = views.filter(({ view }) => 'tiles' in view), rest = views.filter(m => !whole.includes(m));
+      assert.equal(views[0].view.tiles.length, 91);
+      assert.ok(whole.length <= 3 && rest.length > 30, `${whole.length} whole looks, and ${rest.length} others`);
+      assert.ok(rest.every(({ view }) => !('ports' in view || 'limits' in view)));
+      const longest = Math.max(...rest.map(m => JSON.stringify(m).length));
+      assert.ok(longest < 9000, `the longest message has ${longest} characters`);
+    }
+
+    // The host and everybody else reload at once. All of them have their seats again, and the same game.
+    const before = await Promise.all(windows.map(text));
+    await Promise.all(windows.map(p => p.page.reload()));
+    await plays(windows, seats);
+    await ayla.until(() => IT.Room.info().seats.every(s => s.connected));
+    for (const [seat, p] of windows.entries()) {
+      assert.equal((await p.room()).seat, seat);
+      assert.equal(await text(p), before[seat]);
+    }
+    const { turn } = await ayla.state();
+    for (const p of windows) { await p.run(takeNotes); await p.run(autopilot); }
+    await ayla.until(turn => IT.game.state.turn > turn + 3, turn);
+    await rest(windows);
+    await compare(windows);
+  }, { limit: 400000 });
+
+  story('three people and four bots, and then the table gets smaller and larger with people at it', async tools => {
+    const windows = await crowd(tools, 3), [ayla] = windows, { code, seats: list } = await ayla.room();
+    const people = list.slice(0, 3).map(s => s.name + ' Human'), bots = ['Mako', 'Tansy', 'Sable', 'Briar', 'Finch', 'Lark'].map(name => name + ' Bot easy');
+    await agree(windows, [...people, ...bots.slice(0, 4)]);
+    const size = async (players, seats) => { await ayla.run(n => IT.Room.set('players', n), players); await agree(windows, seats); };
+    await size(5, [...people, ...bots.slice(0, 2)]);
+    await size(3, people);
+    await size(2, people);
+    await size(6, [...people, ...bots.slice(0, 3)]);
+    const dov = await tools.enter(code, 'Dov', SMALL);
+    await agree([...windows, dov], [...people, 'Dov Human', ...bots.slice(0, 2)]);
+    await dov.run(() => IT.Room.leave());
+    await agree(windows, [...people, ...bots.slice(0, 3)]);
+    await size(7, [...people, ...bots.slice(0, 4)]);
+    await ayla.run(() => { IT.Room.setLevel(6, 'hard'); IT.Room.set('map', 'large'); });
+    const seats = [...people, ...bots.slice(0, 3), 'Briar Bot hard'];
+    await agree(windows, seats);
+    await playRounds(windows, seats, 1);
+    assert.equal((await ayla.state()).tiles.length, 37);
+  }, { limit: 240000 });
+
+  story('one person could be called like every bot, and six bots still have six names', async ({ visit, enter }) => {
+    const ayla = await visit('', SMALL);
+    await ayla.run(() => { IT.Room.open('Lark'); IT.Room.set('players', 7); });
+    await ayla.is('lobby');
+    const { code } = await ayla.room(), names = async () => (await ayla.room()).seats.map(s => s.name);
+    assert.deepEqual(await names(), ['Lark', 'Mako', 'Tansy', 'Sable', 'Briar', 'Finch', 'Juno']);
+    for (const name of ['Mako', 'Juno', 'Pell']) await enter(code, name, SMALL);
+    assert.deepEqual([(await names()).slice(0, 4), new Set(await names()).size], [['Lark', 'Mako', 'Juno', 'Pell'], 7]);
   });
 
   story('bots take the empty seats, or the host picks them one by one', async ({ visit, enter }) => {

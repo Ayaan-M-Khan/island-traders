@@ -115,8 +115,8 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
 
     /* Somebody opens the page, for the first time in their life if they are `fresh`. With `like` it is one
      * more tab in the browser of that person. */
-    async function visit(hash = '', { like, fresh } = {}) {
-      const context = like ? like.page.context() : await b.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+    async function visit(hash = '', { like, fresh, viewport = { width: 1280, height: 720 } } = {}) {
+      const context = like ? like.page.context() : await b.newContext({ viewport, reducedMotion: 'reduce' });
       if (!like) {
         windows.push(context);
         const net = { ...NET, dial: 4000, knock: 1700, prove: 1700, open: 12000, search: 15000 };
@@ -128,15 +128,16 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
       page.setDefaultTimeout(limit / 3);
       page.on('pageerror', e => problems.push(e.stack));
       // A refused code is an answer like any other, but Chromium reports it as a resource that is missing.
-      page.on('console', m => {
-        if (!noise && ['error', 'warning'].includes(m.type()) && !/^Failed to load resource/.test(m.text())) problems.push(m.text());
-      });
+      // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
+      // page closes, or has found the host at the relay, while the meeting point still has not answered.
+      const fine = /^Failed to load resource|WebSocket is closed before the connection is established/;
+      page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
       await page.goto(await address + hash);
       return hands(page);
     }
     /* Somebody goes into a room that is there already. */
-    async function enter(code, name) {
-      const p = await visit();
+    async function enter(code, name, how) {
+      const p = await visit('', how);
       await p.press('online');
       await p.run(([code, name]) => IT.Room.join(code, name), [code, name]);
       await p.until(() => ['lobby', 'playing', 'failed'].includes(IT.Room.info().status));
@@ -208,7 +209,7 @@ function leaks({ view, events }, me) {
     hand: others.some(p => total(p.hand)),
     cards: others.some(p => p.cards.some(c => c.type !== 'hidden' || c.turn)),
     deck: view.deck.some(card => card !== null),
-    seed: view.rng.seed || view.boardSeed,
+    seed: view.rng.seed,                         // the one of the island is no secret
     supply: Object.values(view.supply).some(n => n > 2),        // the exact number tells a lot in a game for two
     notes: view.log.some(line => 'alt' in line),
     stolen: events.some(e => e.type === 'steal' && e.player !== me && e.victim !== me && 'res' in e),
@@ -232,11 +233,11 @@ function facts(s, me) {
  * every move, and everybody what their screen shows then, in the words of facts(). */
 function takeNotes() {
   const all = (q, box = document) => [...box.querySelectorAll(q)], number = node => +node.textContent.match(/\d+/)[0];
-  const { vertices, edges, hexes } = IT.Board.topo, middle = (e, axis) => (vertices[e.a][axis] + vertices[e.b][axis]) / 2;
-  const spots = { vertices, hexes, edges: edges.map(e => ({ id: e.id, x: middle(e, 'x'), y: middle(e, 'y') })) };
   const at = (kind, node) => {
-    const [x, y] = node.getAttribute('transform').match(/-?[\d.]+/g);
-    return spots[kind].find(p => Math.hypot(p.x - x, p.y - y) < 20).id;
+    const topo = IT.Board.topoOf(IT.game.state), [x, y] = node.getAttribute('transform').match(/-?[\d.]+/g), { vertices } = topo;
+    const middle = (e, axis) => (vertices[e.a][axis] + vertices[e.b][axis]) / 2;
+    const spots = kind === 'edges' ? topo.edges.map(e => ({ id: e.id, x: middle(e, 'x'), y: middle(e, 'y') })) : topo[kind];
+    return spots.find(p => Math.hypot(p.x - x, p.y - y) < 20).id;
   };
   const owner = node => IT.SEATS.findIndex(seat => node.innerHTML.includes(seat.color));
   const look = () => ({
@@ -276,7 +277,7 @@ function autopilot() {
 /* ---- The stories ------------------------------------------------------------------------------------------------ */
 
 /* seats.js tells stories of its own with all of this. */
-module.exports = { story, stage, middle, text, facts, takeNotes, autopilot };
+module.exports = { story, stage, middle, text, wire, facts, takeNotes, autopilot };
 if (require.main === module) describe('Playing together', { concurrency: 4 }, () => {
   story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit, note }) => {
     // Ayla opens a room. Ben gets the link, and Cleo is told the code.
@@ -349,8 +350,8 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     // One says no and the other nothing at all. After a while that is a no as well.
     await offer([0, 2]);
     await cleo.sees('Ben offers you a trade');
-    await ayla.run(() => { IT.Room.times.offer = 1000; });
     await ayla.press('decline');
+    await ayla.run(() => { IT.Room.times.offer = 1000; });
     await ben.reads('Nobody agreed.');
     for (const p of [ayla, cleo]) await p.sees(null);
     assert.deepEqual((await ben.state()).proposal.replies, { 0: false, 2: false });
@@ -526,7 +527,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     await host.run(() => IT.Room.set('players', 2));
     assert.equal((await host.room()).settings.players, 4, 'there are three people');
     await host.run(() => IT.Room.set('players', 3));
-    for (const [p, seat] of [[sam, 1], [sam2, 2]]) await p.until(seat => IT.Room.info().seat === seat, seat);
+    for (const [p, seat] of [[sam, 1], [sam2, 2]]) await p.until(seat => IT.Room.info().seat === seat && IT.Room.info().seats.length === 3, seat);
     assert.deepEqual([(await sam.room()).seat, await names(sam2)], [1, ['Host', 'Sam', 'sam 2']]);
     await sam2.page.reload();
     await sam2.is('lobby');
@@ -685,6 +686,192 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     await ben.until(() => IT.game.state.turn > 20);
   });
 
+  story('the host decides about the island and the rules: everybody gets the same, and the next room begins like that', async ({ meet, visit }) => {
+    const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), everybody = [ayla, ben, cleo];
+    const choices = {
+      players: 7, map: 'custom', tiles: 50, board: 'shuffled', abundance: 83, apart: false, fair: false, wrecks: true, goal: 15, timer: 90, fill: true
+    };
+    const settled = (p, { settings, seed }) => p.until(want => JSON.stringify([IT.Room.info().settings, IT.Room.info().seed]) === want, JSON.stringify([settings, seed]));
+    for (const [key, value] of Object.entries(choices)) await ayla.run(([key, value]) => IT.Room.set(key, value), [key, value]);
+    assert.deepEqual((await ayla.room()).settings, choices);
+    for (const p of [ben, cleo]) await settled(p, await ayla.room());
+    assert.deepEqual((await cleo.room()).seats.map(s => s.name), ['Ayla', 'Ben', 'Cleo', 'Mako', 'Tansy', 'Sable', 'Briar']);
+
+    // What makes no sense changes nothing, and a guest changes nothing at all.
+    const odd = [['players', 8], ['players', '5'], ['players', 2], ['map', 'moon'], ['tiles', 92], ['tiles', 20.5], ['abundance', 101], ['abundance', NaN], ['goal', 11],
+      ['timer', 1], ['apart', 1], ['wrecks', null], ['pace', 'fast'], ['constructor', 1], ['levels', []]];
+    const before = await ayla.room();
+    await ayla.run(odd => odd.forEach(([key, value]) => IT.Room.set(key, value)), odd);
+    await ben.run(() => { IT.Room.set('goal', 20); IT.Room.reseed(); });
+    assert.deepEqual(await ayla.room(), before);
+    for (const p of [ben, cleo]) await settled(p, before);
+
+    // A slider on its way from one end to the other. The guests need to hear only where it has stopped.
+    await ben.run(() => { wire.length = 0; });
+    await ayla.run(() => { for (let n = 0; n <= 100; n++) IT.Room.set('abundance', n); });
+    for (const p of [ben, cleo]) await settled(p, await ayla.room());
+    assert.ok((await wire(ben)).length < 10);
+
+    // Another island, and another one. The one that everybody has seen last is the one they play on, also after a reload.
+    await ayla.run(() => IT.Room.reseed());
+    const { seed } = await ayla.room();
+    assert.notEqual(seed, before.seed);
+    await ayla.page.reload();
+    await ayla.until(() => IT.Room.info().seats.filter(s => s.kind === 'human' && s.connected).length === 3);
+    const shown = await ayla.room();
+    assert.equal(shown.seed, seed);
+    for (const p of [ben, cleo]) await settled(p, shown);
+    const island = await ben.run(() => IT.Board.generate(IT.Room.info().settings, IT.Room.info().seed));
+    await ayla.press('room-start');
+    for (const p of everybody) {
+      await p.is('playing');
+      const { tiles, ports, limits, settings, boardSeed, players } = await p.state();
+      assert.deepEqual({ tiles, ports }, { tiles: island.tiles, ports: island.ports });
+      assert.deepEqual([tiles.length, limits.goal, settings.timer, settings.abundance, boardSeed, players.length], [50, 15, 90, 100, seed, 7]);
+    }
+
+    // The next game in this room has the same rules, and another island.
+    await ayla.run(() => IT.game.newGame());
+    for (const p of everybody) await p.is('lobby');
+    const next = await ayla.room();
+    assert.deepEqual([next.settings, next.seed === seed], [shown.settings, false]);
+    await settled(ben, next);
+
+    // With free seats the size that suits the number of seats stays, because that is the island everybody has seen.
+    await ayla.run(() => { for (const [key, value] of [['map', 'auto'], ['fill', false], ['wrecks', false]]) IT.Room.set(key, value); });
+    await settled(ben, await ayla.room());
+    const seven = await ben.run(() => IT.Board.generate(IT.Room.info().settings, IT.Room.info().seed));
+    await ayla.press('room-start');
+    await ben.is('playing');
+    const played = await ben.state();
+    assert.deepEqual([played.tiles, played.tiles.length, played.players.length], [seven.tiles, 91, 3]);
+
+    // The same host opens another room later on, and finds all of it again. For a game alone nothing has changed.
+    await ayla.run(() => IT.Room.leave());
+    const later = await visit('', { like: ayla });
+    await later.run(() => IT.Room.open('Ayla'));
+    assert.deepEqual((await later.room()).settings, { ...choices, map: 'auto', abundance: 100, wrecks: false, fill: false });
+    assert.deepEqual(await later.run(() => [IT.game.settings.players, IT.game.settings.goal, IT.game.settings.abundance]), [4, 10, 25]);
+  });
+
+  story('the clock: whoever takes too long is moved for, and everybody sees the same time', async ({ table }) => {
+    const [ayla, ben, cleo] = await table('Ayla', 'Ben', 'Cleo'), everybody = [ayla, ben, cleo];
+    const clock = p => p.run(() => IT.Clock.info()), TIMED = { settings: { ...middle(1).settings, timer: 60 } };
+    const shows = (p, want) => p.until(([seat, total]) => { const c = IT.Clock.info(); return c && c.seat === seat && c.total === total; }, want);
+    /* From now on a second of the game is so many milliseconds. */
+    const second = ms => ayla.run(ms => { IT.Clock.times.second = ms; }, ms);
+    assert.equal(await clock(ben), null, 'a usual game has no limit');
+
+    await stage(ayla, middle(1, TIMED));
+    for (const p of everybody) await shows(p, [1, 60000]);
+    await ayla.page.waitForTimeout(700);
+    const times = await Promise.all(everybody.map(clock));
+    for (const { left } of times) assert.ok(left < 59800 && left > 30000, `it runs: ${left}`);
+    assert.ok(Math.max(...times.map(c => c.left)) - Math.min(...times.map(c => c.left)) < 2500, 'about the same for everybody');
+
+    // It rests during a pause, and goes on from there.
+    await ayla.press('pause');
+    await ben.veil('Ayla has paused the game');
+    const paused = await Promise.all([ayla, ben].map(clock));
+    await ayla.page.waitForTimeout(600);
+    assert.deepEqual(await Promise.all([ayla, ben].map(clock)), paused);
+    await ayla.press('pause');
+    await ben.until(left => IT.Clock.info().left < left, paused[1].left);
+
+    // An offer has a time of its own. Meanwhile the turn has all the time that is left.
+    await ben.move({ type: 'proposeTrade', give: { ore: 1 }, get: { clay: 1 }, to: [0, 2] });
+    await shows(ayla, [0, 30000]);
+    await shows(cleo, [2, 30000]);
+    await shows(ben, [0, 30000]);
+    for (const p of [ayla, cleo]) await p.press('decline');
+    await shows(ben, [1, 60000]);
+    assert.ok((await clock(ben)).left < paused[1].left, 'it did not begin again');
+
+    // Nobody gains time with a reload, and the host loses none while the page was not there.
+    const { left } = await clock(ayla);
+    await ben.page.reload();
+    await ben.is('playing');
+    await shows(ben, [1, 60000]);
+    await ayla.page.reload();
+    for (const p of everybody) await p.is('playing');
+    await ayla.until(() => IT.Room.info().seats.every(s => s.connected));
+    for (const p of everybody) await shows(p, [1, 60000]);
+    assert.ok((await clock(ayla)).left <= left && (await clock(ayla)).left > left - 20000);
+
+    // While the browser of the host sleeps, nobody could have played. So that does not count, and everybody hears about it.
+    await ayla.run(() => { const { now } = Date; Date.now = () => now.call(Date) + 3600000; });
+    await ayla.page.waitForTimeout(300);
+    assert.ok((await clock(ayla)).left > left - 30000, 'an hour of sleep costs nothing');
+
+    // The time is over. The turn passes, and everybody reads why.
+    await second(1);
+    await ayla.until(() => IT.game.state.current !== 1 && !IT.game.state.proposal);
+    await second(1000);
+    await ben.reads('Time is up for you.');
+    await cleo.reads('Time is up for Ben.');
+    assert.equal(await ben.run(() => IT.game.state.log.filter(line => /^Time is up for you/.test(line.text)).length), 1, 'once is enough');
+
+    // Cards to hand in. Who has done it waits, and for the others it is done.
+    await stage(ayla, middle(1, { ...TIMED, turn: 30, phase: 'discard', resumePhase: 'main', discards: { 1: 4, 2: 4 } }));
+    await shows(ben, [1, 30000]);
+    await shows(cleo, [2, 30000]);
+    await shows(ayla, [1, 30000]);
+    await cleo.move({ type: 'discard', cards: { ore: 2, clay: 2 } });
+    await shows(cleo, [1, 30000]);
+    await ayla.run(() => { IT.Clock.times.second = 10; });
+    await cleo.until(() => IT.game.state.phase !== 'discard');
+    await second(1000);
+    assert.equal(total((await ayla.state()).players[2].hand), 6);
+
+    // A line that is down stops the clock, until the computer stands in. And computers have none.
+    await stage(ayla, middle(2, { ...TIMED, turn: 40 }));
+    await shows(ben, [2, 60000]);
+    await cleo.page.close();
+    await ben.until(() => !IT.Room.info().seats[2].connected);
+    const rest = await clock(ben);
+    await ben.page.waitForTimeout(300);
+    assert.deepEqual(await clock(ben), rest);
+    await stage(ayla, middle(3, { ...TIMED, turn: 50 }));
+    await ayla.until(() => !IT.State.waitingOn(IT.game.state).includes(3));
+  });
+
+  story('the clock, the next island and an old island in a game against the computer', async ({ visit }) => {
+    const ayla = await visit(), clock = () => ayla.run(() => IT.Clock.info());
+    // The next island can be seen before, and it stays the same until it is used.
+    const seed = await ayla.run(() => IT.game.nextSeed), again = () => ayla.run(() => IT.game.nextSeed);
+    await ayla.page.reload();
+    assert.equal(await again(), seed);
+    await ayla.run(() => IT.game.reseed());
+    const other = await again();
+    assert.notEqual(other, seed);
+    await ayla.run(() => { for (const [key, value] of [['players', 5], ['timer', 30], ['offers', false]]) IT.game.setSetting(key, value); IT.game.newGame(); });
+    const s = await ayla.state();
+    assert.deepEqual([s.boardSeed, s.tiles], [other, IT.Board.generate(s.settings, other).tiles]);
+    assert.notEqual(await again(), other, 'and the one after that is another');
+
+    // It runs for me and not for the computer, and it rests while a menu covers the board.
+    assert.deepEqual([(await clock()).seat, (await clock()).total], [0, 30000]);
+    await ayla.press('menu');
+    const { left } = await clock();
+    await ayla.page.waitForTimeout(300);
+    assert.equal((await clock()).left, left);
+    await ayla.page.keyboard.press('Escape');
+    await ayla.until(left => IT.Clock.info().left < left, left);
+    const before = (await clock()).left;
+    await ayla.page.reload();
+    assert.ok((await clock()).left <= before, 'a reload gives no more time');
+
+    // Time is up again and again, and the opening goes on without me.
+    await ayla.run(() => { IT.Clock.times.second = 1; });
+    await ayla.until(() => IT.game.state.turn > 5);
+    const { buildings, roads } = await ayla.state(), mine = Object.values(buildings).filter(b => b.player === 0).length;
+    assert.ok(mine >= 2 && Object.values(roads).filter(owner => owner === 0).length >= 2);
+
+    // The same island once more is the same one, also if it is from a version that made others.
+    await ayla.run(() => { const { state } = IT.game; state.tiles.reverse(); state.ports = []; IT.game.restart(); });
+    assert.deepEqual([(await ayla.state()).tiles, (await ayla.state()).ports], [s.tiles.toReversed(), []]);
+  });
+
   story('a hostile guest gets nowhere', async ({ meet, visit }) => {
     const [ayla, ben] = await meet('Ayla', 'Ben'), { code } = await ayla.room(), evil = await visit();
     // Somebody who does not use our page, but talks to the host in words of their own
@@ -696,8 +883,8 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     const answers = n => evil.until(n => got.filter(m => m.t === 'no').length === n, n);
 
     // Nonsense instead of a greeting, and then a greeting for every seat in the room
-    await say(null, 5, 'x', [], {}, { t: 'act' }, { t: 'back' }, { t: 'bye' }, { t: 'constructor' }, { t: ['hello'], v: 2 });
-    await say({ t: 'hello', v: 2, name: { toString: 'x' }, token: 'evil' }, { t: 'hello', v: 2, name: 'A', token: 'a' }, { t: 'hello', v: 2, name: 'B', token: 'b' });
+    await say(null, 5, 'x', [], {}, { t: 'act' }, { t: 'back' }, { t: 'bye' }, { t: 'constructor' }, { t: ['hello'], v: 3 });
+    await say({ t: 'hello', v: 3, name: { toString: 'x' }, token: 'evil' }, { t: 'hello', v: 3, name: 'A', token: 'a' }, { t: 'hello', v: 3, name: 'B', token: 'b' });
     await say({ t: 'act', n: 1, action: { type: 'roll' } });
     await answers(1);
     assert.deepEqual((await ayla.room()).seats.map(s => s.name), ['Ayla', 'Ben', 'Guest', 'Mako']);
@@ -743,6 +930,8 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     const room = { t: 'room', seat: 1, status: 'lobby', settings: { players: 4 }, seats: ['Eve', 'Vic', '', ''].map(name => ({ kind: name ? 'human' : 'open', name, connected: true })) };
     const view = S.viewFor(middle(1), 1), game = (more, message) => ({ t: 'game', id: 'a', done: 0, view: { ...view, ...more }, events: [], ...message });
     const ben = more => ({ players: view.players.map(p => (p.id === 1 ? { ...p, ...more } : p)) }), hand = ore => ben({ hand: { ...all(2), ore } });
+    const { coast, edges } = IT.Board.topo, inland = edges.find(e => e.hexes.length === 2).id;
+    const wreck = { edge: coast[3], give: { res: 'ore', n: 2 }, get: { res: 'clay', n: 1 }, done: [] };
     const cases = {
       // These can be shown, if only as plain text.
       'markup in names': [{ ...room, seats: room.seats.map(s => ({ ...s, name: img })) }, game({ players: view.players.map(p => ({ ...p, name: img })) })],
@@ -750,6 +939,9 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       'an unknown phase': [room, game({ phase: img, dice: [img, 9], freeRoads: 1e9 })],
       'a debt of a billion cards': [room, game({ phase: 'discard', discards: { 1: 1e9 } })],
       'a seat that is not there': [{ ...room, seat: 9 }, game()],
+      'strange settings in the game': [room, game({ settings: { players: 1e9, goal: img, timer: 1e9, abundance: -5, map: [img], minimap: { a: 1 }, toString: 5 } })],
+      'a strange clock and seed': [{ ...room, seed: img, clock: 5 }, game({}, { clock: { left: 1e300, total: img, on: img } }), game({}, { clock: { left: -1, total: 1e300 } })],
+      'a room with a thousand seats': [{ ...room, seats: Array(1000).fill(room.seats[0]), settings: { players: 7, map: 'custom', tiles: 1e9, abundance: 1e9, goal: 1e9, timer: img } }, game()],
       'settings and bots of another kind': [{ ...room, settings: { players: 9, fill: img, board: [img] }, seats: [...room.seats.slice(0, 2), { kind: img, name: img }, { kind: 'computer', name: img, level: img }] }, game()],
 
       // These cannot, so the guest gets out and is told why.
@@ -770,6 +962,21 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       'an offer to nobody': [room, game({ proposal: { from: 9, to: 'x' } })],
       'an end without a winner': [room, game({ phase: 'over' })],
       'strange events': [room, game(), game({}, { events: [null, 5, { type: 'build', piece: 'road', edge: 900 }] })],
+      // This is what version 3 has added. None of it may even get as far as the map.
+      'an island without tiles': [room, game({ tiles: [] })],
+      'an island of a thousand tiles': [room, game({ tiles: Array(1000).fill(view.tiles[0]) })],
+      'a port in the middle of the land': [room, game({ ports: [{ edge: inland, kind: 'any' }] })],
+      'a port for gold': [room, game({ ports: [{ edge: coast[0], kind: img }] })],
+      'two ports at one place': [room, game({ ports: [{ edge: coast[0], kind: 'any' }, { edge: coast[0], kind: 'ore' }] })],
+      'ports of another kind': [room, game({ ports: 7 })],
+      'a wreck that gives a billion cards': [room, game({ wrecks: [{ ...wreck, get: { res: 'ore', n: 1e9 } }] })],
+      'a wreck without an offer': [room, game({ wrecks: [{ edge: coast[3], done: [] }] })],
+      'a wreck that strangers have used': [room, game({ wrecks: [{ ...wreck, done: [12] }] })],
+      'limits that are none': [room, game({ limits: { ...view.limits, supply: 1e9, pieces: { road: 1e9, outpost: 5, haven: 4 } } })],
+      'no limits': [room, game({ limits: null })],
+      'a billion points to win': [room, game({ limits: { ...view.limits, goal: 1e9 } })],
+      'more roads than there are': [room, game({ roads: Object.fromEntries(view.tiles.map((t, edge) => [edge, 1])) })],
+      'the rest of a game that never began': [room, game({ tiles: undefined, ports: undefined, limits: undefined }, { since: 5 })],
       'a strange goodbye': [room, { t: 'bye', reason: { a: 1 } }]
     };
     const code = await evil.run(() => new Promise(open => {
@@ -779,7 +986,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
         onMessage(guest, m) { if (m.t === 'hello') messages.forEach(x => line.send(guest, x)); }
       });
     }));
-    const alone = await text(vic);
+    const alone = await text(vic), names = Object.keys(cases), added = names.slice(names.indexOf('an island without tiles'), names.indexOf('a strange goodbye'));
     for (const [name, messages] of Object.entries(cases)) {
       await evil.run(messages => { window.messages = messages; }, messages);
       await vic.run(code => { wire.length = 0; IT.Room.join(code, 'Vic'); }, code);
@@ -788,10 +995,13 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       const after = await vic.run(() => {
         for (const command of ['log', 'rules', 'roll', 'trade', 'road', 'online', 'menu', 'log']) IT.UI.run(command);
         const { status, error } = IT.Room.info();
+        IT.Clock.info();
+        IT.Board.generate(IT.Room.info().settings, IT.Room.info().seed);      // the picture of the island in the waiting room
         return { status, error, online: IT.game.state.online, hit: window.hit, images: document.images.length };
       });
       assert.deepEqual([after.hit, after.images], [undefined, 0], name);
       assert.equal(after.status === 'playing', after.online, name);
+      if (added.includes(name)) assert.equal(after.status, 'failed', name);
       if (after.status !== 'playing') assert.match(after.error, /^The host’s page has sent something|^The host has closed the room/, name);
       await vic.run(() => IT.Room.leave());
       while (await vic.run(() => IT.Dialogs.isOpen())) await vic.page.keyboard.press('Escape');
