@@ -31,7 +31,7 @@ function seeded(IT, seed) {
 /* Any legal move at all, picked blindly. This player wanders into corners of the rules that
  * no sensible player would visit. */
 function randomMove(IT, state, id, random) {
-  const { topo } = IT.Board, RES = IT.RESOURCES, moves = [];
+  const topo = IT.Board.topoOf(state), RES = IT.RESOURCES, moves = [];
   const pick = list => list[Math.floor(random() * list.length)];
   const add = (type, more) => {
     const action = { type, player: id, ...more };

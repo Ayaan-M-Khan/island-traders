@@ -17,8 +17,8 @@ const { topo } = B;
 /* ---- Setting a scene ---------------------------------------------------------------------- */
 
 /* A game past the opening: player 0 is in the main phase and the map is still empty. */
-function scene({ players = 4, phase = 'main', turn = 9, seats } = {}) {
-  const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted' }, 1, 1, seats);
+function scene({ players = 4, phase = 'main', turn = 9, seats, settings } = {}) {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted', ...settings }, 1, 1, seats);
   return Object.assign(s, { phase, turn });
 }
 
@@ -138,7 +138,7 @@ function checkState(s) {
     assert.deepEqual(S.waitingOn(s), []);
   } else {
     assert.ok(S.waitingOn(s).length, 'somebody can always act');
-    if (s.phase !== 'setup') assert.ok(S.score(s, s.current).total < 10, 'ten points on your own turn end the game');
+    if (s.phase !== 'setup') assert.ok(S.score(s, s.current).total < s.limits.goal, 'enough points on your own turn end the game');
   }
 }
 
@@ -251,6 +251,24 @@ test('opening outposts keep their distance and the road must touch the new outpo
   for (const near of v.adj) no(s, /at least one empty corner/, 'setupOutpost', { vertex: near }, 1);
   const next = topo.vertices[v.adj[0]].adj.find(w => w !== 20);
   ok(s, 'setupOutpost', { vertex: next }, 1);
+});
+
+test('seven players always find room to land, on islands of every size and however awkwardly they sit', () => {
+  const landAs = (tiles, want) => {
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, ...WILD, players: 7, map: 'custom', tiles }, tiles, 1), { vertices } = B.topoOf(s), order = [];
+    while (s.phase === 'setup') {
+      const id = s.current, open = new Set(S.outpostSpots(s, id)), blocks = v => vertices[v].adj.filter(n => open.has(n)).length;
+      assert.ok(open.size, `no corner is left for seat ${id} on ${tiles} tiles`);
+      const vertex = [...open].reduce((a, b) => (want(blocks(b), blocks(a)) ? b : a)), edge = vertices[vertex].edges.find(e => s.roads[e] === undefined);
+      order.push(id);
+      ok(s, 'setupOutpost', { vertex }, id);
+      ok(s, 'setupRoad', { edge }, id);
+    }
+    assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0]);
+    assert.ok(s.players.every(p => S.count(s, p.id, 'outpost') === 2 && S.roadSpots(s, p.id).length), 'everybody can build on');
+  };
+  for (let tiles = IT.TILES.least; tiles <= IT.TILES.most; tiles++) landAs(tiles, (b, a) => b > a);      // in everybody's way
+  for (const tiles of [19, 20, 37, 91]) landAs(tiles, (b, a) => b < a);
 });
 
 /* ---- Dice and production ------------------------------------------------------------------------ */
@@ -607,6 +625,48 @@ test('the deck holds 27 cards and runs out', () => {
   no(s, /deck is empty/, 'buyCard');
 });
 
+/* ---- How much there is of everything -------------------------------------------------------------------- */
+
+const sum = object => Object.values(object).reduce((a, b) => a + b, 0);
+
+test('up to four players with ten points and no more than Classic have what the box always held', () => {
+  const box = { goal: 10, supply: 19, pieces: { road: 15, outpost: 5, haven: 4 }, deck: { scout: 8, builder: 4, surge: 4, guard: 4, marketday: 3, cache: 4 } };
+  for (const players of [2, 3, 4]) for (const map of ['auto', ...Object.keys(IT.MAPS)]) for (const abundance of [0, 25]) {
+    assert.deepEqual(S.limitsFor({ ...IT.DEFAULT_SETTINGS, players, map, abundance }), box);
+  }
+  assert.deepEqual(S.limitsFor({}), box);
+  for (const old of ['version-1.json', 'version-2.json']) assert.deepEqual(IT.Migrate.game(saved(old)).limits, box, old);
+});
+
+test('more players, a higher goal and more abundance have more of everything, within bounds', () => {
+  const limits = more => S.limitsFor({ ...IT.DEFAULT_SETTINGS, players: 4, ...more });
+  assert.deepEqual([4, 5, 6, 7].map(players => limits({ players }).supply), [19, 24, 29, 34]);
+  assert.deepEqual([4, 5, 6, 7].map(players => sum(limits({ players }).deck)), [27, 34, 41, 48]);
+  assert.deepEqual([25, 50, 75, 100].map(abundance => limits({ abundance }).supply), [19, 23, 26, 29]);
+  assert.deepEqual([10, 12, 15, 20].map(goal => limits({ goal }).pieces),
+    [{ road: 15, outpost: 5, haven: 4 }, { road: 17, outpost: 6, haven: 5 }, { road: 20, outpost: 7, haven: 6 }, { road: 25, outpost: 9, haven: 8 }]);
+  for (const players of [2, 3, 4, 5, 6, 7]) for (const goal of IT.GOALS) for (const abundance of [0, 25, 100]) for (const map of Object.keys(IT.MAPS)) {
+    const { supply, pieces, deck } = limits({ players, goal, abundance, map }), label = [players, goal, abundance, map].join(', ');
+    assert.ok(pieces.outpost + 2 * pieces.haven >= goal + 3, 'the pieces are enough without any award: ' + label);
+    assert.ok([supply, ...Object.values(pieces), ...Object.values(deck)].every(Number.isInteger), label);
+    assert.ok(supply <= 400 && pieces.road <= 25, 'main.js would not open a save with more: ' + label);
+    // What a full island brings, two awards and the cards together are enough, or the last corner could end all hope.
+    const sites = B.topoFor(B.tilesFor({ map, players })).vertices.length / 3.3 / players;
+    if (players > 4 || goal > 10) assert.ok(2 * sites + 3 + deck.cache / players >= goal, 'somebody can always get there: ' + label);
+  }
+});
+
+test('a bundle may hold as many cards as the largest game has, and no more', () => {
+  const s = scene({ players: 7, settings: { goal: 20, abundance: 100 } });
+  give(s, 0, { timber: 60 }); give(s, 1, { ore: 1 });
+  ok(s, 'proposeTrade', { give: { timber: 60 }, get: { ore: 1 }, to: [1] });
+  ok(s, 'replyTrade', { accept: true }, 1);
+  ok(s, 'closeTrade', { with: 1 });
+  assert.deepEqual([hand(s, 0), hand(s, 1)], [{ ore: 1 }, { timber: 60 }]);
+  no(s, /at least one card on each side/, 'proposeTrade', { give: { ore: 1 }, get: { timber: 401 }, to: [1] });
+  assert.ok(R.help.bundleSize({ timber: 400 }) === 400 && Number.isNaN(R.help.bundleSize({ timber: 401 })));
+});
+
 test('a card waits for your next turn, and you play one per turn', () => {
   const s = scene();
   s.deck.push('guard');
@@ -706,7 +766,7 @@ test('Resource Surge takes any two cards that the supply still has', () => {
 });
 
 test('Raider Guard lasts two full rounds', () => {
-  for (const players of [2, 3, 4]) {
+  for (const players of [2, 3, 4, 5, 6, 7]) {
     const s = scene({ players, phase: 'roll' });
     hold(s, 0, 'guard');
     ok(s, 'playCard', { card: 'guard' });
@@ -738,6 +798,46 @@ test('the longest road counts one unbroken line, loops included', () => {
   const ring = scene();
   pave(ring, 0, topo.hexes[9].edges);
   assert.equal(S.roadLength(ring, 0), 6);
+});
+
+/* The same question asked the slow way: walk every trail from every corner. */
+function slowRoadLength(s, id) {
+  const { vertices, edges } = B.topoOf(s), used = new Set(), walk = v => Math.max(0, ...vertices[v].edges.filter(e => s.roads[e] === id && !used.has(e)).map(e => {
+    const next = edges[e].a === v ? edges[e].b : edges[e].a;
+    used.add(e);
+    const n = 1 + (s.buildings[next] && s.buildings[next].player !== id ? 0 : walk(next));
+    used.delete(e);
+    return n;
+  }));
+  return Math.max(...vertices.map(v => walk(v.id)));
+}
+
+test('the quick search for the longest road finds what a walk along every trail finds', () => {
+  const random = seeded(IT, 8), seen = new Set();
+  for (let round = 0; round < 400; round++) {
+    const s = S.create({ ...IT.DEFAULT_SETTINGS, ...WILD, map: round % 2 ? 'large' : 'standard' }, 1, 1), { edges, vertices } = B.topoOf(s), on = new Set([pickFrom(vertices, random).id]);
+    // A web that prefers to close rings in some rounds, cut up by buildings of both players.
+    for (let n = 1 + Math.floor(random() * 18), tight = random(); n > 0; n--) {
+      const open = edges.filter(e => s.roads[e.id] === undefined && (on.has(e.a) || on.has(e.b))), rings = open.filter(e => on.has(e.a) && on.has(e.b));
+      const e = pickFrom(random() < tight && rings.length ? rings : open, random);
+      s.roads[e.id] = 0; on.add(e.a).add(e.b);
+    }
+    for (let n = round % 4; n > 0; n--) place(s, n % 2, pickFrom([...on], random));
+    const length = S.roadLength(s, 0);
+    assert.equal(length, slowRoadLength(s, 0), JSON.stringify([s.roads, s.buildings]));
+    seen.add(length);
+  }
+  assert.ok(seen.size > 10);
+});
+
+test('a made-up game with a web of roads cannot keep a page busy', () => {
+  const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 7, map: 'massive' }, 1, 1), began = process.hrtime.bigint();
+  B.topoOf(s).edges.forEach(e => { if (e.id % 11) s.roads[e.id] = 0; });
+  const length = S.roadLength(s, 0);
+  assert.ok(length > 30 && length < 285, length + ' roads');
+  assert.ok(Number(process.hrtime.bigint() - began) / 1e6 < 1000, 'it gives up in time');
+  s.roads = { nowhere: 0, 999: 0 };
+  assert.equal(S.roadLength(s, 0), 0, 'roads that are not on the map');
 });
 
 test('five roads in a row earn the award, a tie keeps it, and a longer road takes it', () => {
@@ -828,6 +928,21 @@ test('ten points win at once, a secret card included', () => {
   assert.equal(S.score(s, 0).visible, 9);
   no(s, /game is over/, 'endTurn');
   assert.deepEqual(S.waitingOn(s), []);
+});
+
+test('with a higher goal the game goes on past ten points', () => {
+  for (const goal of [12, 15, 20]) {
+    const s = scene({ players: 7, settings: { goal } });
+    const { haven } = s.limits.pieces, outposts = goal - 1 - 2 * haven;
+    settle(s, 0, haven - Math.max(0, Math.ceil(-outposts / 2)), 'haven');
+    settle(s, 0, goal - 1 - S.score(s, 0).total, 'outpost');
+    give(s, 0, { ore: 1, grain: 1, sheep: 1, timber: 4 });
+    s.deck.push('cache');
+    ok(s, 'marketTrade', { give: 'timber', get: 'clay' });
+    assert.deepEqual([S.score(s, 0).total, s.phase], [goal - 1, 'main']);
+    ok(s, 'buyCard');
+    assert.deepEqual([S.score(s, 0).total, s.phase, s.winner], [goal, 'over', 0]);
+  }
 });
 
 test('nobody wins during the turn of another player', () => {
@@ -1224,9 +1339,9 @@ test('a view shows what a player may know, and a finished game is open to all', 
 /* Something a player might try, legal or not. */
 function attempt(s, id, random) {
   const below = n => Math.floor(random() * n), res = () => pickFrom(RES, random), bundle = () => ({ [res()]: below(3), [res()]: 1 });
-  const type = pickFrom(Object.keys(R.actions), random), side = type === 'proposeTrade' ? bundle : res;
+  const { vertices, edges, hexes } = B.topoOf(s), seats = Math.max(4, s.players.length), type = pickFrom(Object.keys(R.actions), random), side = type === 'proposeTrade' ? bundle : res;
   return {
-    type, player: id, vertex: below(55), edge: below(73), hex: below(20), target: below(4), with: below(4), give: side(), get: side(),
+    type, player: id, vertex: below(vertices.length + 1), edge: below(edges.length + 1), hex: below(hexes.length + 1), target: below(seats), with: below(seats), give: side(), get: side(),
     to: s.players.map(p => p.id).filter(() => random() < 0.5), cards: bundle(), card: pickFrom(Object.keys(IT.CARDS), random), take: [res(), res()], accept: random() < 0.5
   };
 }
@@ -1250,7 +1365,7 @@ function checkAnswers(s, v, id, random) {
   if (S.waitingOn(s).includes(id)) moves.push(randomMove(IT, s, id, random));
   const ask = t => [
     t.players[id],
-    S.waitingOn(t), S.roadSpots(t, id), S.outpostSpots(t, id), S.havenSpots(t, id), S.score(t, id), S.victims(t, t.raider, id), S.victims(t, (t.raider + 1) % 19, id),
+    S.waitingOn(t), S.roadSpots(t, id), S.outpostSpots(t, id), S.havenSpots(t, id), S.score(t, id), S.victims(t, t.raider, id), S.victims(t, (t.raider + 1) % t.tiles.length, id),
     t.players.map(p => [S.handSize(p), p.cards.length, S.score(t, p.id).visible, S.piecesLeft(t, p.id), S.isGuarded(t, p.id), S.marketRate(t, p.id), S.roadLength(t, p.id)]),
     ['road', 'outpost', 'haven', 'card'].map(piece => [R.buildBlocker(t, id, piece), S.canAfford(t.players[id], IT.COSTS[piece])]),
     Object.keys(IT.CARDS).map(card => IT.Cards.playBlocker(t, { player: id, card })), moves.map(a => R.validate(t, a))
@@ -1265,7 +1380,8 @@ test('online games with any seats, where people leave and come back at any momen
   const game = load(), random = seeded(game, 21);
   const tables = [
     table('Ana', 'Mako*'), table('Ana', 'Ben'), table('Ana', 'Mako*', 'Ben'), table('Mako*', 'Ana', 'Tansy*', 'Ben'), table('Ana', 'Mako*', 'Tansy*', 'Sable*'),
-    table('Ana', 'Ben', 'Cleo', 'Mako*'), table('Ana', 'Ben', 'Cleo', 'Dov')
+    table('Ana', 'Ben', 'Cleo', 'Mako*'), table('Ana', 'Ben', 'Cleo', 'Dov'),
+    table('Ana', 'Ben', 'Mako*', 'Cleo', 'Dov', 'Tansy*', 'Zoe')
   ];
   tables.forEach((seats, i) => {
     let last = 0;
@@ -1300,13 +1416,15 @@ test('online games with any seats, where people leave and come back at any momen
   assert.equal(game.AI.misfires, 0, 'the computer can take over anywhere');
 });
 
-/* Every table that a room can have: two to four seats, a person in the first one, and people or bots in the others. */
-const TABLES = [2, 3, 4].flatMap(n => Array.from({ length: 2 ** (n - 1) }, (_, mix) => Array.from({ length: n }, (_, id) => id === 0 || !(mix >> (id - 1) & 1))));
+/* Every table of two to four seats that a room can have, a person in the first one, and people or bots in the others. Of the
+ * larger ones those with only people, with only bots as rivals, and two mixtures. */
+const TABLES = [2, 3, 4, 5, 6, 7].flatMap(n => (n < 5 ? Array.from({ length: 2 ** (n - 1) }, (_, mix) => mix) : [0, 127, 0b010101, 0b100110])
+  .map(mix => Array.from({ length: n }, (_, id) => id === 0 || !(mix >> (id - 1) & 1))));
 
 test('every mix of people and bots plays whole games, and only those at the table have a part in them', () => {
-  const game = load(), NAMES = { true: ['Ana', 'Ben', 'Cleo', 'Dov'], false: ['', 'Mako', 'Tansy', 'Sable'] };
+  const game = load(), NAMES = { true: ['Ana', 'Ben', 'Cleo', 'Dov', 'Eve', 'Finn', 'Gus'], false: IT.SEATS.map(s => s.name) };
   let swaps = 0;
-  assert.equal(TABLES.length, 14);
+  assert.equal(TABLES.length, 26);
   TABLES.forEach((humans, i) => {
     const seats = humans.map((human, id) => ({ name: NAMES[human][id], human, level: human ? 'normal' : IT.LEVELS[(i + id) % 3] }));
     const all = seats.map((s, id) => id), landed = [], turns = [], label = seats.map(s => s.name).join(', ');
@@ -1454,11 +1572,24 @@ test('islands of every size are in one piece, and the same for everybody', () =>
   }
 });
 
-test('the largest games work with every number of players', () => {
+test('every number of players can finish a game on every map', () => {
+  const game = load(), maps = Object.keys(IT.MAPS);
+  for (const players of [2, 3, 4, 5, 6, 7]) for (const [i, map] of maps.entries()) {
+    const abundance = [0, 25, 50, 100][(players + i) % 4], label = `${players} on ${map}, abundance ${abundance}`;
+    const { state, winner, turns } = playGame(game, { players, levels: IT.LEVELS[(players + i) % 3], seed: 40 + players, settings: { map, abundance }, onMove: checkState });
+    assert.equal(state.tiles.length, IT.MAPS[map].tiles);
+    assert.notEqual(winner, null, label);
+    assert.ok(turns <= 60 * players, turns + ' turns: ' + label);
+  }
+  assert.equal(game.AI.misfires, 0);
+});
+
+test('every goal can be reached, also by seven players who have filled the smallest island', () => {
   const game = load();
-  for (const [players, map] of [[5, 'large'], [6, 'huge'], [7, 'massive'], [7, 'large'], [2, 'massive']]) {
-    const g = playGame(game, { players, seed: players, settings: { map, goal: 10 }, onMove: checkState });
-    assert.notEqual(g.winner, null, `${players} on ${map}`);
+  for (const goal of [12, 15, 20]) for (const [players, map] of [[2, 'small'], [4, 'standard'], [7, 'small'], [7, 'massive']]) {
+    const { state, winner, turns } = playGame(game, { players, seed: goal + players, settings: { map, goal }, onMove: checkState }), label = `${goal} points, ${players} on ${map}`;
+    assert.notEqual(winner, null, label);
+    assert.ok(S.score(state, winner).total >= goal && turns <= 100 * players, turns + ' turns: ' + label);
   }
 });
 
@@ -1496,6 +1627,14 @@ test('a room that a tab has kept since version 1 has the same people, bots and l
   assert.deepEqual(playing.state.players.map(p => [p.name, p.human, p.level]), [['Ayla', true, 'normal'], ['Ben', true, 'normal'], ['Mako', false, 'hard']]);
   assert.doesNotMatch(JSON.stringify(playing), /difficulty|fiber/);
   for (const done of [guest, waiting, playing]) assert.equal(IT.Migrate.room(done), done, 'nothing to do for a guest, or a second time');
+});
+
+test('a room of version 2 opens with its game, and the island kind becomes two switches', () => {
+  const state = saved('version-2.json'), room = IT.Migrate.room({ role: 'host', version: 2, code: 'ABCD', settings: { board: 'balanced', players: 4, fill: true }, levels: ['hard', 'easy', 'normal'], state, seats: [] });
+  assert.deepEqual(room, {
+    role: 'host', version: IT.Migrate.VERSION, code: 'ABCD', settings: { board: 'shuffled', apart: true, fair: true, players: 4, fill: true }, levels: ['hard', 'easy', 'normal'],
+    state: IT.Migrate.game(state), seats: []
+  });
 });
 
 test('only old games are changed, and nothing that is no game can upset it', () => {
