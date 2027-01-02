@@ -11,7 +11,7 @@
  * raider. Load this file after board.js.
  *
  * 1 helpers   2 plants and props for each terrain   3 things at sea   4 defs()
- * 5 sea() and island()   6 tile()   7 token() and the playing pieces
+ * 5 sea() and island()   6 tile(), and picture() of one   7 token() and the playing pieces
  */
 (function (IT) {
   'use strict';
@@ -50,6 +50,8 @@
   }
   /* 0 (black) to 1 (white), to decide whether a piece needs light or dark detail lines. */
   const lightness = color => [1, 3, 5].reduce((sum, at, i) => sum + parseInt(color.slice(at, at + 2), 16) * [.3, .59, .11][i], 0) / 255;
+
+  const isPale = color => lightness(color) > .8;
 
   /* A hexagon with softened corners. */
   function hexPath(radius, round) {
@@ -360,32 +362,45 @@
     return `<pattern id="ba-paint" width="60" height="60" patternUnits="userSpaceOnUse"><g fill="none" stroke-linecap="round"><path d="${flecks(34, 2.4)}" stroke="#fff" stroke-width=".8" opacity=".2"/><path d="${flecks(34, 2.4)}" stroke="#1c1a10" stroke-width=".8" opacity=".08"/></g></pattern>`;
   }
 
-  let defsCache = '';
-  function defs() {
-    if (defsCache) return defsCache;
+  /* Everything that is stored once and stamped: id -> markup. */
+  let stored = null;
+  function library() {
+    if (stored) return stored;
     const stops = list => list.map(([at, color, alpha]) => `<stop offset="${at}" stop-color="${color}"${alpha === undefined ? '' : ` stop-opacity="${alpha}"`}/>`).join('');
     const symbols = Object.assign({}, TIMBER, GRAIN, CLAY, ORE, PASTURE, BARRENS, SEA, SHORE);
-    defsCache = '<defs>' +
-      Object.entries(GROUND).map(([t, c]) => `<linearGradient id="ba-g-${t}" x1=".2" y1="0" x2=".75" y2="1">${stops([[0, c[0]], [.5, c[1]], [1, c[2]]])}</linearGradient>`).join('') +
-      `<linearGradient id="ba-g-rim" x1=".2" y1="0" x2=".8" y2="1">${stops([[0, '#fff', .6], [.42, '#fff', .1], [.6, '#1a120a', .06], [1, '#1a120a', .34]])}</linearGradient>` +
-      `<radialGradient id="ba-g-pale">${stops([[0, '#eaffff', .26], [.55, '#eaffff', .12], [1, '#eaffff', 0]])}</radialGradient>` +
-      `<radialGradient id="ba-g-deep">${stops([[0, '#0f5c80', .24], [.55, '#0f5c80', .12], [1, '#0f5c80', 0]])}</radialGradient>` +
-      `<radialGradient id="ba-g-edge" cx=".5" cy=".46" r=".6">${stops([[.62, '#2a1a08', 0], [.84, '#2a1a08', .07], [1, '#2a1a08', .24]])}</radialGradient>` +
-      `<radialGradient id="ba-g-kiln" cx=".32" cy=".25" r=".85">${stops([[0, '#eda06f'], [.5, '#cb6b3e'], [1, '#8f4122']])}</radialGradient>` +
-      `<radialGradient id="ba-g-token" cx=".4" cy=".3" r=".8">${stops([[0, '#fffef8'], [.65, '#fbf0d6'], [1, '#e8d5a8']])}</radialGradient>` +
-      `<linearGradient id="ba-g-cloak" x1=".2" y1="0" x2=".8" y2="1">${stops([[0, '#5b566c'], [.45, '#3b3848'], [1, '#24222d']])}</linearGradient>` +
-      `<radialGradient id="ba-g-shadow">${stops([[0, '#10201f', .5], [.6, '#10201f', .3], [1, '#10201f', 0]])}</radialGradient>` +
-      grainPattern() +
-      `<path id="ba-hex" d="${hexPath(TILE, 6)}"/><clipPath id="ba-clip"><path d="${hexPath(TILE, 6)}"/></clipPath>` +
-      `<g id="ba-rim"><path d="${hexPath(TILE, 6)}" fill="url(#ba-g-edge)"/><path d="${hexPath(TILE - .6, 6)}" fill="none" stroke="url(#ba-g-rim)" stroke-width="1.3"/></g>` +
-      Object.entries(symbols).map(([id, body]) => `<g id="ba-${id}">${body}</g>`).join('') +
-      '</defs>';
-    return defsCache;
+    const fades = {
+      rim: ['linear', 'x1=".2" y1="0" x2=".8" y2="1"', [[0, '#fff', .6], [.42, '#fff', .1], [.6, '#1a120a', .06], [1, '#1a120a', .34]]],
+      pale: ['radial', '', [[0, '#eaffff', .26], [.55, '#eaffff', .12], [1, '#eaffff', 0]]],
+      deep: ['radial', '', [[0, '#0f5c80', .24], [.55, '#0f5c80', .12], [1, '#0f5c80', 0]]],
+      edge: ['radial', 'cx=".5" cy=".46" r=".6"', [[.62, '#2a1a08', 0], [.84, '#2a1a08', .07], [1, '#2a1a08', .24]]],
+      kiln: ['radial', 'cx=".32" cy=".25" r=".85"', [[0, '#eda06f'], [.5, '#cb6b3e'], [1, '#8f4122']]],
+      token: ['radial', 'cx=".4" cy=".3" r=".8"', [[0, '#fffef8'], [.65, '#fbf0d6'], [1, '#e8d5a8']]],
+      cloak: ['linear', 'x1=".2" y1="0" x2=".8" y2="1"', [[0, '#5b566c'], [.45, '#3b3848'], [1, '#24222d']]],
+      shadow: ['radial', '', [[0, '#10201f', .5], [.6, '#10201f', .3], [1, '#10201f', 0]]]
+    };
+    for (const t in GROUND) fades[t] = ['linear', 'x1=".2" y1="0" x2=".75" y2="1"', [[0, GROUND[t][0]], [.5, GROUND[t][1]], [1, GROUND[t][2]]]];
+    stored = new Map([
+      ...Object.entries(fades).map(([id, [kind, place, list]]) => ['ba-g-' + id, `<${kind}Gradient id="ba-g-${id}" ${place}>${stops(list)}</${kind}Gradient>`]),
+      ['ba-paint', grainPattern()],
+      ['ba-hex', `<path id="ba-hex" d="${hexPath(TILE, 6)}"/>`],
+      ['ba-clip', `<clipPath id="ba-clip"><path d="${hexPath(TILE, 6)}"/></clipPath>`],
+      ['ba-rim', `<g id="ba-rim"><path d="${hexPath(TILE, 6)}" fill="url(#ba-g-edge)"/><path d="${hexPath(TILE - .6, 6)}" fill="none" stroke="url(#ba-g-rim)" stroke-width="1.3"/></g>`],
+      ...Object.entries(symbols).map(([id, body]) => ['ba-' + id, `<g id="ba-${id}">${body}</g>`])
+    ]);
+    return stored;
   }
+  const defs = () => `<defs>${[...library().values()].join('')}</defs>`;
 
   /* ---- 5. The sea and the shore ---------------------------------------------------------- */
-  function sea() {
-    const rnd = stream(21);
+  /* How far the island reaches, compared with the one of 19 tiles. Both have the same six sides. */
+  const reach = topo => Math.max(...topo.vertices.map(({ x, y }) => Math.max(Math.abs(y), Math.abs(x) * Math.sqrt(3) / 2 + Math.abs(y) / 2)));
+  const far = topo => reach(topo) / reach(IT.Board.topo);
+
+  /* Everything at sea is placed around the small island. `away` is far(topo): it moves as far out as a larger
+   * island needs, and grows a little, so that it is no speck where one sees all of it. */
+  function sea(away = 1) {
+    const rnd = stream(21), size = away ** .6;
+    const put = (id, x, y, scale, flip) => use(id, x * away, y * away, scale * size, flip);
     const big = [[-470, -300], [-560, -236], [-318, -262], [-420, -52], [-345, 40], [-475, 52], [-590, -20], [-352, 262], [-470, 226], [-590, 200],
       [346, -292], [520, -262], [606, -160], [326, -40], [450, -22], [590, 20], [330, 132], [404, 262], [-232, 312], [-60, 318], [120, 316], [280, 306],
       [-180, -312], [30, -318], [210, -312], [-640, 90], [640, 110], [640, -270]];
@@ -393,25 +408,25 @@
       [318, 50], [430, 70], [540, 90], [352, 190], [450, 276], [610, 230], [-140, 300], [40, 296], [200, 292], [-90, -298], [120, -296], [-520, 290]];
     /* Broad soft washes of paler and deeper water. */
     const washes = [[-470, -150, 200, 110, 'pale'], [-430, 190, 240, 110, 'deep'], [500, -170, 240, 130, 'deep'], [420, 60, 220, 90, 'pale'], [-60, 300, 380, 60, 'pale'], [620, 250, 240, 130, 'deep']]
-      .map(([x, y, rx, ry, tone]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#ba-g-${tone})"/>`).join('');
+      .map(([x, y, rx, ry, tone]) => `<ellipse cx="${n(x * away)}" cy="${n(y * away)}" rx="${n(rx * away)}" ry="${n(ry * away)}" fill="url(#ba-g-${tone})"/>`).join('');
     /* Faint bearing lines fan out from the compass, as on an old sea chart. */
     const lines = [...Array(16)].map((_, i) => {
       const a = (i * 22.5 + 11.25) * Math.PI / 180;
-      return `M${xy(478 + Math.cos(a) * 66, 150 + Math.sin(a) * 66)}L${xy(478 + Math.cos(a) * 1300, 150 + Math.sin(a) * 1300)}`;
+      return [66 * size, 1300 * away].map((r, end) => (end ? 'L' : 'M') + xy(478 * away + Math.cos(a) * r, 150 * away + Math.sin(a) * r)).join('');
     }).join('');
-    return '<g class="ba-sea" aria-hidden="true">' + washes +
+    return `<g class="ba-sea" aria-hidden="true" style="--away:${fine(away)}">` + washes +
       `<path d="${lines}" stroke="#fff" stroke-width="1" opacity=".15"/>` +
-      big.map(([x, y]) => use('wave', x + rnd(-6, 6), y, rnd(.85, 1.15))).join('') +
-      small.map(([x, y]) => use('ripple', x + rnd(-6, 6), y, rnd(.8, 1.1))).join('') +
-      [[-388, -8, .9], [-366, 2, .75], [-398, 14, .7], [-372, 22, .8]].map(([x, y, s]) => use('fish', x, y, s)).join('') +
-      [[556, -14, .9], [580, -4, .8], [552, 8, .7]].map(([x, y, s]) => use('fish', x, y, s, true)).join('') +
-      '<g class="ba-compass">' + use('compass', 478, 150, 1.05) + '</g>' +
-      '<g class="ba-boat">' + use('ship', 440, -124, 1.15) + '</g>' +
-      '<g class="ba-boat ba-boat-small">' + use('skiff', -386, 176, 1.2) + '</g>' +
-      '<g class="ba-whale">' + use('whale', 378, 26, 1) + '</g>' +
-      use('reef', -372, -118, .95) + use('reef', 352, 226, .66, true) +
-      use('leap', -336, 92, .9) + use('leap', 590, 214, .9, true) +
-      '<g class="ba-gulls">' + use('gull', 330, -214, 1) + use('gull', 356, -230, .8) + use('gull', -330, 226, .8) + use('gull', -404, -214, .9) + '</g>' +
+      big.map(([x, y]) => put('wave', x + rnd(-6, 6), y, rnd(.85, 1.15))).join('') +
+      small.map(([x, y]) => put('ripple', x + rnd(-6, 6), y, rnd(.8, 1.1))).join('') +
+      [[-388, -8, .9], [-366, 2, .75], [-398, 14, .7], [-372, 22, .8]].map(([x, y, s]) => put('fish', x, y, s)).join('') +
+      [[556, -14, .9], [580, -4, .8], [552, 8, .7]].map(([x, y, s]) => put('fish', x, y, s, true)).join('') +
+      '<g class="ba-compass">' + put('compass', 478, 150, 1.05) + '</g>' +
+      '<g class="ba-boat">' + put('ship', 440, -124, 1.15) + '</g>' +
+      '<g class="ba-boat ba-boat-small">' + put('skiff', -386, 176, 1.2) + '</g>' +
+      '<g class="ba-whale">' + put('whale', 378, 26, 1) + '</g>' +
+      put('reef', -372, -118, .95) + put('reef', 352, 226, .66, true) +
+      put('leap', -336, 92, .9) + put('leap', 590, 214, .9, true) +
+      '<g class="ba-gulls">' + put('gull', 330, -214, 1) + put('gull', 356, -230, .8) + put('gull', -330, 226, .8) + put('gull', -404, -214, .9) + '</g>' +
       '</g>';
   }
 
@@ -614,6 +629,27 @@
       `<g clip-path="url(#ba-clip)">${ground}<use href="#ba-hex" fill="url(#ba-paint)"/>${props}</g><use href="#ba-rim"/></g>`;
   }
 
+  /* A tile as a picture of its own, for <use>. A tile is made of some hundred shapes. The browser would keep all
+   * of them in mind for each of 91 tiles, and go through them whenever anything moves. Of a picture it only knows
+   * that it is one. So there are a few pictures of each terrain, and every tile shows one of them. */
+  const PICTURES = 5;
+  const pictureId = (terrain, n) => `ba-tile-${terrain}-${n % PICTURES}`;
+  function picture(terrain, n) {
+    const art = tile(terrain, { id: n % PICTURES * 7 + terrain.length, x: 0, y: 0 }), parts = new Map();
+    (function collect(markup) {
+      for (const [, id] of markup.matchAll(/(?:href="#|url\(#)([\w-]+)/g)) {
+        if (parts.has(id)) continue;
+        parts.set(id, library().get(id));
+        collect(parts.get(id));
+      }
+    })(art);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="116" viewBox="-50 -57 100 116"><defs>${[...parts.values()].join('')}</defs>${art}</svg>`;
+    return `<image id="${pictureId(terrain, n)}" x="-50" y="-57" width="100" height="116" href="data:image/svg+xml,${encodeURIComponent(svg.replace(/\n\s*/g, ''))}"/>`;
+  }
+  /* The ground below is there at once, even before the browser has read the picture. */
+  const stamp = (terrain, n, hex) => `<g class="ba-tile ba-tile-${terrain}" transform="translate(${xy(hex.x, hex.y)})">` +
+    `<use href="#ba-hex" fill="${GROUND[terrain][1]}"/><use href="#${pictureId(terrain, n)}"/></g>`;
+
   /* ---- 7. Number tokens and playing pieces ---------------------------------------------------- */
   /* Pieces and tokens are two nested groups: the outer one holds the position, and the inner
    * "ba-pop" group has no transform of its own, so CSS is free to animate it. */
@@ -636,7 +672,7 @@
   /* Colours for one piece: body, lit side, shaded side and detail lines. */
   function tones(color) {
     const light = lightness(color);
-    if (light > .8) return { base: color, hi: '#ffffff', lo: '#d8ccb2', plank: '#f4ecda', wall: '#f3ead6', line: '#213c3d', soft: '#8b8a78' };
+    if (isPale(color)) return { base: color, hi: '#ffffff', lo: '#d8ccb2', plank: '#f4ecda', wall: '#f3ead6', line: '#213c3d', soft: '#8b8a78' };
     if (light < .25) return { base: color, hi: '#6c7083', lo: '#15161c', plank: '#41444f', wall: '#555969', line: '#0e1216', soft: '#a9afc2' };
     return { base: color, hi: shade(color, .38), lo: shade(color, -.34), plank: shade(color, .14), wall: shade(color, .3), line: '#1b2c30', soft: shade(color, -.5) };
   }
@@ -666,7 +702,7 @@
   }
 
   function haven(x, y, color) {
-    const c = tones(color), stripe = lightness(color) > .8 ? '#8fa0a0' : '#fff6e0';
+    const c = tones(color), stripe = isPale(color) ? '#8fa0a0' : '#fff6e0';
     const shape = 'M-16 11L-14.2-10.5L-15.5-12.5L-15-19.5L-16-20.5L-10-26.5L-4-20.5L-5-19.5L-4.5-12.5L-5.6-11L-4.8-3L6-11.5L18 0L15.5 1.5V11z';
     return piece('haven', x, y,
       `<ellipse cx="1.5" cy="11.4" rx="18" ry="3.6" fill="#10201f" opacity=".3"/><path d="${shape}" fill="${CREAM}" stroke="${CREAM}" stroke-width="4.6" stroke-linejoin="round"/>` +
@@ -696,5 +732,5 @@
       '</g></g></g>';
   }
 
-  IT.BoardArt = { defs, sea, island, tile, token, road, outpost, haven, raider };
+  IT.BoardArt = { defs, far, sea, island, tile, picture, pictureId, stamp, token, road, outpost, haven, raider, isPale };
 })(globalThis.IT = globalThis.IT || {});

@@ -8,6 +8,8 @@
  * how many pixels the map has moved up to make room for a question below it. At zoom 1 the box shows the
  * whole island. Units are those of boardArt.js. Pixels are those of the window.
  *
+ * How close one can get depends on the size of the island: a tile always gets as large as on the small one.
+ *
  * Nobody else listens to the pointer on the map. A touch that was no movement goes to render.js, which
  * knows what there is to choose.
  *
@@ -18,8 +20,10 @@
   'use strict';
 
   let WIDE = 612, TALL = 564;          // the whole island with its surf, which the box shows at zoom 1. See reset()
-  const MOST = 4;                      // how close one can get
-  const STEP = Math.cbrt(MOST);        // three presses of a button lead all the way in
+  const CLOSE = 4, SMALL = { wide: 612, tall: 564 };      // on the small island one gets this close
+  let MOST = CLOSE;                    // how close one can get here. A tile then is as large as on the small island
+  let STEP = Math.cbrt(MOST);          // three presses of a button lead all the way in, or four where it is further
+  const TINY = .5, CLEAR = .72;        // pixels per unit: too small for a finger, and as large as it should be
   const SLIP = { mouse: 4, other: 10 };      // pixels a pointer may move and still be a click or a tap
   const TWICE = 350;                   // milliseconds between the two halves of a double tap
   const FADE = 180;                    // milliseconds in which a glide loses two thirds of its speed
@@ -58,7 +62,7 @@
   function spare({ left, top, right, bottom }) {
     const area = r => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
     const rest = [...panel.children, ...document.querySelectorAll('.prompt')]      // on a phone the prompt is no child, but lies here
-      .filter(node => node !== svg && !node.matches('.zoom, .aim, .veil, .log-full') && getComputedStyle(node).clipPath === 'none')
+      .filter(node => node !== svg && !node.matches('.zoom, .minimap, .aim, .veil, .log-full') && getComputedStyle(node).clipPath === 'none')
       .map(node => node.getBoundingClientRect()).sort((a, b) => area(b) - area(a))
       .reduce((rest, r) => {
         if (!r.width || r.right <= rest.left || r.left >= rest.right || r.bottom <= rest.top || r.top >= rest.bottom) return rest;
@@ -78,6 +82,11 @@
   /* The outermost corners of the island, in walking order. */
   const coastOf = topo => topo.vertices.filter(v => v.hexes.length === 1).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
   let COAST = coastOf(IT.Board.topo);
+  const edgesOf = points => ({
+    left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
+    top: Math.min(...points.map(p => p.y)), bottom: Math.max(...points.map(p => p.y))
+  });
+  let LAND = edgesOf(COAST);
 
   /* The point itself if it is on the island, otherwise the nearest one that is. */
   function ashore(p) {
@@ -107,6 +116,8 @@
     const z = clamp(v.z, 1, MOST), s = box.k * z;
     return limit({ x: p.x - (px - box.x) / s, y: p.y - (py - box.y + v.up) / s, z, up: v.up });
   }
+  /* The view that has p in the middle of what nothing lies over. */
+  const centred = (p, v) => hold(p, free.x, free.y, v);
   const closer = (v, by, px, py) => hold(toMap(px, py, v), px, py, { ...v, z: v.z * by });
 
   /* ---- 3. Showing a view ------------------------------------------------------------------------ */
@@ -120,6 +131,7 @@
     const s = scale(view);
     shift = { x: (drawn.x - view.x) * s, y: (drawn.y - view.y) * s - view.up, by: view.z / drawn.z };
     svg.style.transform = `translate(${shift.x}px, ${shift.y}px) scale(${shift.by})`;
+    report();
     clearTimeout(resting);
     if (moving()) return;
     panel.classList.add('is-moving');
@@ -139,12 +151,20 @@
     svg.setAttribute('viewBox', [view.x - WIDE / 2 / z, y - TALL / 2 / z, WIDE / z, TALL / z].map(n => +n.toFixed(3)).join(' '));
     svg.style.transform = '';
     // Only for those who need it: the browser would go through the whole drawing otherwise.
-    for (const layer of svg.querySelectorAll('.map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
+    for (const layer of svg.querySelectorAll('.map-shore, .map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
     panel.classList.remove('is-moving');
     panel.classList.toggle('is-close', z > 1);
     label();
+    report();
   }
   /* The next movement may begin at once, and painting would only hold it up. */
+  /* The map in the corner shows which part this is: what one can see of it in units of the island, or null for all. */
+  function report() {
+    if (!free) return;
+    const a = toMap(free.left, free.top), b = toMap(free.right, free.bottom), whole = view.z <= 1.001 ||
+      (a.x <= LAND.left && b.x >= LAND.right && a.y <= LAND.top && b.y >= LAND.bottom);
+    IT.Minimap.look(whole ? null : { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y });
+  }
   const settleSoon = () => { clearTimeout(resting); resting = setTimeout(settle, 120); };
 
   /* How large to draw the marks for places, compared with the drawing around them. Where the map is small
@@ -217,7 +237,7 @@
 
   function onDown(e) {
     const mouse = e.pointerType === 'mouse', { target } = e;
-    if (target.closest('button, .log-strip, .log-full, .veil') || (mouse && (e.button || view.z === 1)) || !measure()) return;
+    if (target.closest('button, .minimap, .log-strip, .log-full, .veil') || (mouse && (e.button || view.z === 1)) || !measure()) return;
     if (e.isPrimary) { down.clear(); gesture = null; }      // the first finger again: we have missed the end of the last one
     const caught = gliding, heading = flight && !gliding ? goal : null;
     halt();
@@ -246,6 +266,7 @@
       dx = dy = 0;
       if (!g.many && Math.hypot(g.late.x, g.late.y) <= g.slip) return;
       g.moving = used = true;
+      home = null;
       // From now on everything goes to the panel. So no tile hears of the end, and none shows its tooltip.
       for (const id of down.keys()) panel.setPointerCapture(id);
     }
@@ -283,7 +304,7 @@
     if (tapped(g.x, g.y, e)) { lastTap = null; e.preventDefault(); return; }      // so it asks for no tooltip
     const again = lastTap && e.timeStamp - lastTap.time < TWICE && Math.hypot(g.x - lastTap.x, g.y - lastTap.y) < 30;
     lastTap = again ? null : { x: g.x, y: g.y, time: e.timeStamp };
-    if (again) fly(view.z > 1.05 ? { ...WHOLE, up: view.up } : closer(view, STEP * STEP, g.x, g.y));
+    if (again) fly(view.z > 1.05 ? { ...WHOLE, up: view.up } : closer(view, MOST ** (2 / 3), g.x, g.y));
   }
 
   /* The browser adds a click of its own to every press. After a tap or a drag it is not wanted: it would hit
@@ -303,6 +324,7 @@
     e.preventDefault();                // not the page, whatever there is left to zoom here
     if (gesture || (!moving() && !measure())) return;
     // Two fingers on a trackpad that move apart arrive as a wheel with Ctrl, in small steps.
+    home = null;
     const by = Math.exp(clamp(-e.deltaY * LINES[e.deltaMode] * (e.ctrlKey ? 4 : 1), -120, 120) / 400);
     const to = closer(goal, by, e.clientX, e.clientY);
     if (Math.abs(by - 1) > .1) return fly(to, 140);      // a notch of a real wheel
@@ -321,6 +343,7 @@
     if (gesture || !measure()) return;
     if (e.type === 'gesturestart') pinched = 1;
     halt();
+    home = null;
     goal = view = closer(view, e.scale / pinched, e.clientX, e.clientY);
     pinched = e.scale;
     show();
@@ -332,6 +355,7 @@
   /* One step closer ('in') or further away ('out'), or the whole island ('all'). */
   function step(way) {
     if (!measure()) return;
+    home = null;
     const at = kept && inView(kept) ? toScreen(kept, goal) : free;      // the place in question stays in sight
     fly(way === 'all' ? { ...WHOLE, up: goal.up } : closer(goal, way === 'in' ? STEP : 1 / STEP, at.x, at.y));
   }
@@ -359,6 +383,32 @@
     }));
   }
 
+  /* On a phone the places on a large island are smaller than a finger. Go closer before somebody has to choose one:
+   * to all of them if that helps, and otherwise to the one where the finger is, which stays under it. The first tap
+   * only aims, so the second one has all the room it needs. Afterwards, when there is nothing left to choose, the
+   * map goes back to where it was, unless the player has moved it. */
+  let home = null;
+  const coarse = matchMedia('(pointer: coarse)');
+  const tiny = () => coarse.matches && MOST > CLOSE && scale(goal) < TINY;      // the small island is fine on every phone
+  function approach(places) {
+    if (!measure()) return;
+    if (!places.length) {
+      if (home) { const back = home; home = null; fly({ ...back, up: goal.up }, 420); }
+      return;
+    }
+    if (!tiny() || gesture) return;
+    const { left, right, top, bottom } = edgesOf(places), edge = EDGE + 22;
+    const z = Math.min(CLEAR / box.k, (free.right - free.left - 2 * edge) / (right - left + 1) / box.k, (free.bottom - free.top - 2 * edge) / (bottom - top + 1) / box.k);
+    if (z < goal.z * 1.3) return;
+    home = home || goal;
+    fly(centred({ x: (left + right) / 2, y: (top + bottom) / 2 }, { ...goal, z }), 420);
+  }
+  function magnify(x, y) {
+    if (!tiny()) return;
+    home = home || goal;
+    fly(closer(goal, CLEAR / scale(goal), x, y));
+  }
+
   /* A question about this place lies over the lower part of the map. Move up if the place is under it. */
   let kept = null;
   function makeRoom(place) {
@@ -373,18 +423,34 @@
   function label() {
     const keys = IT.game && IT.game.settings.keys !== false;
     for (const button of buttons.children) {
-      const way = button.dataset.do.split(':')[1], stuck = (way === 'in' && view.z >= MOST) || (way === 'out' && view.z <= 1);
+      const way = button.dataset.do.split(':')[1], stuck = (way === 'in' && view.z > MOST * .999) || (way === 'out' && view.z <= 1);
       button.dataset.tip = button.getAttribute('aria-label') + (keys ? ` (${button.dataset.key})` : '');
       if (stuck) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
       if (way === 'all') button.hidden = view.z <= 1;
     }
   }
 
-  /* A new game: the whole island. */
-  function reset(topo) {
-    WIDE = Math.round(2 * Math.max(...topo.vertices.map(v => Math.abs(v.x)))) + 92;
-    TALL = 2 * Math.max(...topo.vertices.map(v => Math.abs(v.y))) + 84;
+  /* This place in the middle: for the map in the corner. `done` is false while a finger is still moving there. */
+  function look(p, done = true) {
+    if (!moving() && !measure()) return;
+    halt();
+    home = null;
+    goal = view = centred(p, goal);
+    show();
+    if (done) settleSoon();
+  }
+
+  /* A new game: the whole island. `more` is what lies further out than the surf: { x, y } from the middle. */
+  function reset(topo, more = { x: 0, y: 0 }) {
     COAST = coastOf(topo);
+    LAND = edgesOf(COAST);
+    WIDE = Math.round(2 * Math.max(-LAND.left, LAND.right)) + 92;
+    TALL = 2 * Math.max(-LAND.top, LAND.bottom) + 84;
+    MOST = CLOSE * Math.max(WIDE / SMALL.wide, TALL / SMALL.tall, 1);
+    WIDE = Math.max(WIDE, Math.ceil(2 * more.x));
+    TALL = Math.max(TALL, Math.ceil(2 * more.y));
+    STEP = MOST ** (1 / Math.round(Math.log(MOST) / Math.log(1.6)));
+    home = null;
     down.clear();
     gesture = wanted = kept = lastTap = null;
     view = WHOLE;
@@ -430,5 +496,5 @@
     settle();
   }
 
-  IT.Camera = { init, reset, step, seek, makeRoom, label, toMap, pixels: () => scale(view) };
+  IT.Camera = { init, reset, step, seek, approach, magnify, tiny, look, makeRoom, label, toMap, pixels: () => scale(view), zoom: () => view.z };
 })(globalThis.IT = globalThis.IT || {});

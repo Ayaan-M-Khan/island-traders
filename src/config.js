@@ -98,15 +98,16 @@
   IT.LEVELS = ['easy', 'normal', 'hard'];
 
   /* You sit in seat 0 and the computer plays the others. In an online game these names go to
-   * computer players only. Colours were picked to stay distinct on every terrain. */
+   * computer players only. Colours were picked to stay distinct on every terrain, and from each other with every
+   * kind of colour vision: tests/colors.test.js knows. `ink` is for letters on the colour. */
   IT.SEATS = [
     { name: 'You', color: '#cf463f', ink: '#ffffff', colorName: 'red' },
     { name: 'Mako', color: '#3561c9', ink: '#ffffff', colorName: 'blue' },
     { name: 'Tansy', color: '#fffdf7', ink: '#213c3d', colorName: 'white' },
     { name: 'Sable', color: '#2b2d36', ink: '#ffffff', colorName: 'black' },
-    { name: 'Briar', color: '#8b3fb5', ink: '#ffffff', colorName: 'purple' },
-    { name: 'Finch', color: '#f08a1c', ink: '#2b1a05', colorName: 'orange' },
-    { name: 'Lark', color: '#16a3a3', ink: '#ffffff', colorName: 'teal' }
+    { name: 'Briar', color: '#b487f0', ink: '#22123f', colorName: 'lilac' },
+    { name: 'Finch', color: '#f0871e', ink: '#2b1a05', colorName: 'orange' },
+    { name: 'Lark', color: '#2dc3a5', ink: '#0b2f2a', colorName: 'turquoise' }
   ];
 
   IT.DEFAULT_SETTINGS = {
