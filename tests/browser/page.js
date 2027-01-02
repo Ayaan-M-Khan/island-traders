@@ -32,15 +32,80 @@ function findPlaywright() {
   return null;
 }
 
-/* A browser, or a sentence that says why there is none. */
+/* A browser, or a sentence that says why there is none. BROWSER chooses the engine. Where the tests have to run, NEED_BROWSER
+ * makes a missing browser a failure. */
+const ENGINE = process.env.BROWSER || 'chromium';
 async function launch() {
-  const playwright = findPlaywright();
-  if (!playwright) return 'Playwright is not installed. Get it with: npm install -g playwright';
+  const playwright = findPlaywright(), no = why => { if (process.env.NEED_BROWSER) throw new Error(why); return why; };
+  if (!playwright) return no('Playwright is not installed. Get it with: npm install -g playwright');
   try {
-    return await playwright.chromium.launch();
+    const browser = await playwright[ENGINE].launch(ENGINE === 'firefox' ? { firefoxUserPrefs: FIREFOX } : {});
+    return ENGINE === 'chromium' ? browser : adapt(browser);
   } catch (e) {
     if (!/Executable doesn't exist/.test(e.message)) throw e;
-    return 'Playwright has no browser yet. Get one with: npx playwright install chromium';
+    return no('Playwright has no browser yet. Get one with: npx playwright install ' + ENGINE);
+  }
+}
+
+/* Two pages on one computer may talk to each other, and pages that are not in front do not slow down. */
+const FIREFOX = {
+  'media.peerconnection.ice.loopback': true, 'media.peerconnection.ice.obfuscate_host_addresses': false, 'dom.min_background_timeout_value': 4,
+  'dom.timeout.enable_budget_timer_throttling': false
+};
+/* Firefox has no mobile mode, and only Chromium has a wire to its insides. What goes over that wire here is keys and
+ * fingers. Elsewhere the keys go through Playwright, and the fingers are events made in the page. */
+function adapt(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ isMobile, ...options } = {}) => {
+    const context = await newContext(ENGINE === 'firefox' ? options : { isMobile, ...options });
+    context.newCDPSession = async page => {
+      let held = [];
+      return {
+        async send(what, { type, key, touchPoints = [] }) {
+          if (what === 'Input.dispatchKeyEvent') return page.keyboard[type === 'keyUp' ? 'up' : 'down'](key);
+          if (what !== 'Input.dispatchTouchEvent') throw new Error(`${ENGINE} cannot do ${what}`);
+          const now = touchPoints.map((p, i) => ({ id: p.id || i, x: p.x, y: p.y }));
+          await page.evaluate(finger, [type, held, now]);
+          held = now;
+        }
+      };
+    };
+    return context;
+  };
+  return browser;
+}
+/* Runs in the page. */
+function finger([type, before, now]) {
+  const on = window.fingers || (window.fingers = new Map());
+  const fire = (name, { id, x, y }, more) => {
+    const node = on.get(id).node;
+    node.dispatchEvent(new PointerEvent(name, { bubbles: true, cancelable: true, composed: true, pointerId: id + 10, pointerType: 'touch', isPrimary: id === 0, clientX: x, clientY: y, button: name === 'pointermove' ? -1 : 0, buttons: name === 'pointerup' ? 0 : 1, ...more }));
+  };
+  for (const p of now) {
+    if (!on.has(p.id)) { on.set(p.id, { node: document.elementFromPoint(p.x, p.y) || document.body, x: p.x, y: p.y, far: false }); fire('pointerdown', p); continue; }
+    const f = on.get(p.id);
+    if (Math.hypot(p.x - f.x, p.y - f.y) > 10) f.far = true;
+    fire('pointermove', p);
+  }
+  for (const p of before) {
+    if (now.some(q => q.id === p.id)) continue;
+    const { node, far } = on.get(p.id);
+    fire(type === 'touchCancel' ? 'pointercancel' : 'pointerup', p);
+    on.delete(p.id);
+    if (!far && type !== 'touchCancel' && before.length === 1) node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, clientX: p.x, clientY: p.y, detail: 1 }));
+  }
+}
+
+/* Play, and if that goes wrong, take a picture of every window before they close. */
+async function watched(name, pages, play) {
+  try { return await play(); } catch (e) {
+    if (process.env.SHOTS) {
+      for (const [i, page] of pages().entries()) {
+        const file = join(process.env.SHOTS, `${ENGINE} ${name.replace(/[^\w ]+/g, '').slice(0, 80)}${i ? ' ' + (i + 1) : ''}.png`);
+        await page.screenshot({ path: file, timeout: 5000 }).catch(() => { /* it has gone */ });
+      }
+    }
+    throw e;
   }
 }
 
@@ -339,4 +404,4 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
   };
 }
 
-module.exports = { IT, launch, open, points, path, deal, scene, HOMES };
+module.exports = { IT, ENGINE, launch, watched, open, points, path, deal, scene, HOMES };

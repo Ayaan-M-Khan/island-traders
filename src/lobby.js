@@ -140,7 +140,7 @@
   function outlook(room) {
     const { gone, text } = crew(room), one = gone.length === 1;
     const lost = gone.length ? `${list.format(gone.map(s => escape(s.name)))} ${one ? 'has' : 'have'} lost the connection` : '';
-    if (!room.canStart) return lost ? `It takes two people to start, and ${lost}.` : 'It takes two people to start. Share the code.';
+    if (!room.canStart) return (lost ? lost + '. ' : '') + 'Add a bot to play alone, or share the code.';
     return `Starts with ${text}.` + (!lost ? '' : room.settings.fill ? ` ${lost}, so ${one ? 'a bot takes that seat' : 'bots take those seats'}.` : ` ${lost} and would be left out.`);
   }
 

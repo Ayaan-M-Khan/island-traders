@@ -12,7 +12,7 @@
 
 const { it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open } = require('./page.js');
+const { IT, launch, open, watched } = require('./page.js');
 
 const { State: S, Rules: R, RESOURCES: RES } = IT;
 const browser = launch();
@@ -23,8 +23,10 @@ function test(name, options, play) {
     if (typeof b === 'string') return t.skip(b);
     const g = await open(b, options);
     try {
-      await g.page.evaluate(cardboard);
-      await play(g);
+      await watched(name, () => [g.page], async () => {
+        await g.page.evaluate(cardboard);
+        await play(g);
+      });
     } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
   });
@@ -54,9 +56,8 @@ function room(role, status, people = [], { settings, ...more } = {}) {
     const who = people[seat] || rest, { name, ...special } = typeof who === 'string' ? { name: who } : who, bot = name.endsWith('*');
     return { seat, kind: bot ? 'computer' : 'human', name: name.replace('*', ''), level: bot ? 'easy' : null, connected: true, away: false, host: !seat, you: seat === you, ...special };
   }) : [];
-  const here = seats.filter(s => s.kind === 'human' && s.connected).length;
   return {
-    role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && here > 1,
+    role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && seats.filter(s => s.kind !== 'open' && (s.connected || (settings && settings.fill))).length > 1,
     settings: { players: 4, fill: false, board: 'shuffled', ...settings }, ...more
   };
 }
@@ -183,13 +184,15 @@ test('beside Start it says who will play, or what is missing', {}, async g => {
   const gone = name => ({ name, connected: false }), FILL = { settings: { fill: true } };
   const say = async (people, more) => { await now(g, room('host', 'lobby', people, more)); return [await g.text('.dialog-foot .progress'), await g.why('room-start')]; };
   await show(g);
-  assert.deepEqual(await say(['Ayla', 'Mako*', 'Tansy*', 'Sable*'], FILL), ['It takes two people to start. Share the code.', 'greyed out']);
+  assert.deepEqual(await say(['Ayla', 'Mako*', 'Tansy*', 'Sable*'], FILL), ['Starts with 1 human and 3 bots.', null]);
+  assert.deepEqual(await say(['Ayla', 'Mako*']), ['Starts with 1 human and 1 bot.', null]);
+  assert.deepEqual(await say(['Ayla']), ['Add a bot to play alone, or share the code.', 'greyed out']);
   assert.deepEqual(await say(['Ayla', 'Ben', 'Mako*', 'Tansy*'], FILL), ['Starts with 2 humans and 2 bots.', null]);
   assert.deepEqual(await say(['Ayla', 'Ben', 'Mako*']), ['Starts with 2 humans and 1 bot.', null]);
   assert.deepEqual(await say(['Ayla', 'Ben']), ['Starts with 2 humans, no bots.', null]);
   assert.deepEqual(await say(['Ayla', 'Ben', 'Cleo', 'Dov']), ['Starts with 4 humans, no bots.', null]);
   // Somebody whose line is down does not play, and a bot has the seat if bots fill the empty ones.
-  assert.deepEqual(await say(['Ayla', gone('Ben'), 'Mako*']), ['It takes two people to start, and Ben has lost the connection.', 'greyed out']);
+  assert.deepEqual(await say(['Ayla', gone('Ben')]), ['Ben has lost the connection. Add a bot to play alone, or share the code.', 'greyed out']);
   assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo', 'Mako*'], FILL), ['Starts with 2 humans and 2 bots. Ben has lost the connection, so a bot takes that seat.', null]);
   assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo']), ['Starts with 2 humans, no bots. Ben has lost the connection and would be left out.', null]);
   assert.deepEqual(await say(['Ayla', gone('Ben'), 'Cleo', gone('Dov')], FILL), ['Starts with 2 humans and 2 bots. Ben and Dov have lost the connection, so bots take those seats.', null]);

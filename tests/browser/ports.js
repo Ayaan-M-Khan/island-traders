@@ -7,7 +7,7 @@
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open, path, scene } = require('./page.js');
+const { IT, launch, open, path, scene, watched } = require('./page.js');
 const { story, stage, middle } = require('./online.js');
 
 const browser = launch();
@@ -37,7 +37,7 @@ function check(name, options, play) {
     const g = await open(b, options);
     g.at = q => g.page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; }, q);
     g.label = q => g.page.getAttribute(q, 'aria-label');
-    try { await play(g); } finally { await g.close(); }
+    try { await watched(name, () => [g.page], async () => play(g)); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
   });
 }

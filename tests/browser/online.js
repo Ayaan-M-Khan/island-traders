@@ -20,7 +20,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { create } = require('../../server.js');
-const { IT, launch, points, scene, HOMES } = require('./page.js');
+const { IT, launch, points, scene, HOMES, watched } = require('./page.js');
 
 const { State: S, RESOURCES: RES } = IT;
 const SEED = Number(process.env.SEED) || 5;      // a short game
@@ -162,7 +162,7 @@ function story(name, play, { noise = false, limit = 90000 } = {}) {
     }
 
     const note = text => t.diagnostic(text);
-    try { await play({ visit, enter, meet, table, note }); } finally { await Promise.all(windows.map(w => w.close())); }
+    try { await watched(name, () => windows.flatMap(w => w.pages()), () => play({ visit, enter, meet, table, note })); } finally { await Promise.all(windows.map(w => w.close())); }
     assert.deepEqual(problems, [], 'the console stays empty');
   });
 }

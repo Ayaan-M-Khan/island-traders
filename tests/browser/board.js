@@ -10,7 +10,7 @@
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open, path, scene } = require('./page.js');
+const { IT, launch, open, path, scene, watched } = require('./page.js');
 
 const { topo } = IT.Board;
 const browser = launch();
@@ -30,7 +30,7 @@ function check(name, options, play) {
     if (typeof b === 'string') return t.skip(b);
     const g = await open(b, options);
     if (options.bare) await g.page.evaluate(() => { IT.game.state.ports = []; IT.UI.newBoard(); });      // no ships in the way
-    try { await play(Object.assign(g, await tools(g))); } finally { await g.close(); }
+    try { await watched(name, () => [g.page], async () => play(Object.assign(g, await tools(g)))); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
   });
 }

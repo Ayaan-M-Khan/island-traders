@@ -1,6 +1,6 @@
 {
   "name": "island-traders",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "private": true,
   "description": "An original hex-tile trading and settlement game for the browser, against the computer or with friends online.",
   "type": "commonjs",
@@ -12,7 +12,8 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node server.js --build",
-    "lint": "node --check server.js && node --check sw.js && for file in src/*.js; do node --check $file || exit 1; done",
-    "test": "node --test tests/engine.test.js tests/maps.test.js tests/ai.test.js tests/ports.test.js tests/colors.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/net.test.js"
+    "lint": "node tools/lint.js",
+    "test": "node --test tests/engine.test.js tests/maps.test.js tests/ai.test.js tests/ports.test.js tests/colors.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/net.test.js",
+    "test:browser": "node tools/browser-tests.js"
   }
 }

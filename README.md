@@ -1,6 +1,6 @@
 # Island Traders
 
-<!-- demo-link -->
+**[Play it at khantan.ai.studio](https://khantan.ai.studio/)**
 
 A browser strategy game about settling a hex-tile island. Play alone against one to six computer rivals, or online with friends who join your room with a code. Collect resources from dice rolls, build roads, outposts and havens, trade, and be the first to reach 10 victory points, or the goal you choose.
 
@@ -133,7 +133,8 @@ On a touch screen the first tap on the map shows the piece, and a bar asks befor
 2. Send the code or the link to up to six friends. They type the code under **Join a room**, or just open the link.
 3. Choose how many play, the island, the goal and the time for a turn. Everybody sees the choice. Press **Start Game** when everybody is there.
    - With **Fill empty seats with AI** switched on, bots take every free seat.
-   - With it switched off, only the people in the room play, and there must be at least two of you. You can still add bots one at a time, remove them, and choose a level for each.
+   - With it switched off, only the people in the room play. You can still add bots one at a time, remove them, and choose a level for each.
+   - Nobody else there? You can start alone with bots, and friends can still join later with the code.
 
 Good to know:
 
@@ -287,7 +288,15 @@ node tests/simulate.js       # average game length and win rates by difficulty
 node tests/balance.js        # the same for player counts, map sizes, goals and abundance, see --help
 ```
 
-The browser tests need [Playwright](https://playwright.dev) (`npm install --no-save playwright`, then `npx playwright install chromium`). Without it they are skipped.
+GitHub runs all of this after every push, on Windows, macOS and Linux and in Chromium, Firefox and WebKit: see **Actions**.
+
+The browser tests need [Playwright](https://playwright.dev): `npm install --no-save playwright@1.63.0 peer@1.0.2`, then `npx playwright install`. All of them, one suite after the other, with a report that does not hide what was skipped:
+
+```sh
+npm run test:browser                              # set BROWSER to firefox or webkit for the others
+```
+
+A single suite, where tests without a browser are skipped:
 
 ```sh
 node --test tests/browser/flows.js      # the ten main gameplay flows, and a whole game on a tablet

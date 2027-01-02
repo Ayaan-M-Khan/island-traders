@@ -11,7 +11,7 @@
 
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open, path, deal, scene } = require('./page.js');
+const { IT, launch, open, path, deal, scene, watched } = require('./page.js');
 
 const { State: S } = IT;
 const browser = launch();
@@ -31,7 +31,7 @@ function check(name, options, play) {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
     const g = await open(b, options);
-    try { await play(Object.assign(g, tools(g))); } finally { await g.close(); }
+    try { await watched(name, () => [g.page], async () => play(Object.assign(g, tools(g)))); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
   });
 }

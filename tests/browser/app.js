@@ -20,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { create, PUBLIC } = require('../../server.js');
-const { launch } = require('./page.js');
+const { launch, watched } = require('./page.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -57,7 +57,7 @@ function test(name, play, { noise = false } = {}) {
       if (url) await page.goto(url);
       return page;
     }
-    try { await play({ visit, t }); } finally { await Promise.all(contexts.map(c => c.close())); }
+    try { await watched(name, () => contexts.flatMap(c => c.pages()), () => play({ visit, t })); } finally { await Promise.all(contexts.map(c => c.close())); }
     if (!noise) assert.deepEqual(problems, [], 'the console stays empty');
   });
 }

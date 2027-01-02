@@ -41,7 +41,7 @@ function lobby() {
 async function shows(windows, seats, rules = '4 On Shuffled') {
   const count = test => seats.filter(seat => test.test(seat)).length, lost = count(/ Human lost$/), humans = count(/ Human/) - lost;
   const bots = count(/ Bot /) + (rules.includes('On') ? lost : 0);
-  const start = humans < 2 ? '' : `${humans} humans${bots ? ` and ${bots} bot${bots > 1 ? 's' : ''}` : ', no bots'}`, want = { seats, rules, start };
+  const start = humans + bots < 2 ? '' : `${humans} human${humans > 1 ? 's' : ''}${bots ? ` and ${bots} bot${bots > 1 ? 's' : ''}` : ', no bots'}`, want = { seats, rules, start };
   for (const p of windows) {
     await p.until(`JSON.stringify((${lobby})()) === ${JSON.stringify(JSON.stringify(want))}`).catch(() => { /* the next line says what is wrong */ });
     assert.deepEqual(await p.run(lobby), want);
@@ -261,10 +261,20 @@ describe('Who plays', { concurrency: 4 }, () => {
     assert.deepEqual([(await names()).slice(0, 4), new Set(await names()).size], [['Lark', 'Mako', 'Juno', 'Pell'], 7]);
   });
 
+  story('one person can begin alone with bots, and a friend who comes later takes over from one', async ({ visit, enter }) => {
+    const ayla = await open(visit), { code } = await ayla.room();
+    await ayla.press('room-start');
+    await plays([ayla], ['Ayla Human', 'Mako Bot easy', 'Tansy Bot easy', 'Sable Bot easy']);
+    const ben = await enter(code, 'Ben');
+    await ben.is('playing');
+    await ayla.until(() => IT.game.state.players.filter(p => p.human).length === 2);
+    await plays([ayla, ben], (await ayla.state()).players.map(p => `${p.name} ${p.human ? 'Human' : 'Bot ' + p.level}`));
+  });
+
   story('bots take the empty seats, or the host picks them one by one', async ({ visit, enter }) => {
     const ayla = await open(visit), { code } = await ayla.room();
     await shows([ayla], ['Ayla Human', 'Mako Bot easy', 'Tansy Bot easy', 'Sable Bot easy']);
-    assert.equal(await line(ayla), 'It takes two people to start. Share the code.');
+    assert.equal(await line(ayla), 'Starts with 1 human and 3 bots.');
     await pick(ayla, 'level-Tansy', 'hard');
     await pick(ayla, 'level-Sable', 'normal');
 
@@ -369,7 +379,7 @@ describe('Who plays', { concurrency: 4 }, () => {
     await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Free seat', 'Free seat'], '4 Off Shuffled');
     await leave();
     await shows([ayla], ['Ayla Human', 'Ben Human lost', 'Free seat', 'Free seat'], '4 Off Shuffled');
-    assert.equal(await line(ayla), 'It takes two people to start, and Ben has lost the connection.');
+    assert.equal(await line(ayla), 'Ben has lost the connection. Add a bot to play alone, or share the code.');
     assert.equal(await ayla.run(() => document.querySelector('[data-do="room-start"]').getAttribute('aria-disabled')), 'true');
     await ayla.run(() => IT.Room.start());
     await ayla.is('lobby');

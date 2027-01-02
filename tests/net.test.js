@@ -36,8 +36,8 @@ async function until(what, test, most = 15000) {
 
 /* A server that is listening, with its address. */
 const servers = [];
-async function serve(server) {
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+async function serve(server, where = '127.0.0.1') {
+  await new Promise(done => server.listen(0, where, done));
   server.url = `http://127.0.0.1:${server.address().port}/`;
   servers.push(server);
   return server;
@@ -336,15 +336,17 @@ describe('the server', { concurrency: true }, () => {
   });
 
   it('starts from the command line, and says where', async () => {
-    /* Runs server.js until it has said something, or for five seconds. */
+    /* Runs server.js until it is ready or gives up, or for ten seconds. Windows wants to know where it lives (SystemRoot). */
     const run = (args, env) => new Promise(done => {
-      const child = spawn(process.execPath, [path.join(ROOT, 'server.js'), ...args], { env: { PATH: process.env.PATH, ...env } });
-      const stop = () => child.kill(), timer = setTimeout(stop, 5000);
+      const child = spawn(process.execPath, [path.join(ROOT, 'server.js'), ...args], { env: { PATH: process.env.PATH, ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...env } });
+      const stop = () => child.kill(), timer = setTimeout(stop, 10000);
       let text = '';
-      for (const out of [child.stdout, child.stderr]) out.on('data', part => { text += part; setTimeout(stop, 100); });
+      // One that gets no port ends by itself, and says so with its exit code. Do not get in the way of that.
+      for (const out of [child.stdout, child.stderr]) out.on('data', part => { text += part; if (/is ready/.test(text)) setTimeout(stop, 200); });
       child.on('close', code => { clearTimeout(timer); done({ text, code }); });
     });
-    const { port } = (await serve(http.createServer())).address(), other = await freePort();
+    // On all addresses, as server.js does. Windows lets two programs share a port if one of them has only 127.0.0.1.
+    const { port } = (await serve(http.createServer(), '0.0.0.0')).address(), other = await freePort();
     const [taken, moved, free] = await Promise.all([
       run(['--port', port], {}),
       run([], { PORT: port }),                                // a host's proxy is there already, so it goes to 3000
@@ -416,7 +418,7 @@ describe('net.js', { concurrency: 4 }, () => {
 
   before(async () => {
     if (!playwright) return;
-    browser = await playwright.chromium.launch().catch(e => { if (!/Executable doesn't exist/.test(e.message)) throw e; });
+    browser = await playwright[process.env.BROWSER || 'chromium'].launch().catch(e => { if (!/Executable doesn't exist/.test(e.message)) throw e; });
     relay = await serve(bare(create({ ...SHORT, joins: 5000 })));
     folder = await serve(bareFolder());
     if (!peer) return;

@@ -140,7 +140,7 @@
       asleep: room.why === 'asleep',    // the host does not answer, but may be back at any moment
       pending: role === 'guest' && !!room.waiting,      // a move is on its way, and the host has not answered yet
       link: /^http/.test(location.protocol) && code ? location.href.split('#')[0] + '#join-' + code : '',
-      canStart: role === 'host' && status === 'lobby' && are('human').filter(s => s.connected).length > 1,
+      canStart: role === 'host' && status === 'lobby' && seats.filter(s => s.connected || (s.kind === 'human' && settings.fill)).length > 1,      // one person and a bot are enough
       seats: seats.map((s, i) => ({
         seat: i, kind: s.kind, name: s.name, connected: !!s.connected, away: !!s.away, host: i === 0, you: i === seat,
         level: s.kind !== 'computer' ? null : role === 'host' ? levels[s.place] : s.level       // how well a bot plays

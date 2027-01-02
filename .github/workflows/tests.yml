@@ -1,0 +1,62 @@
+# Every push and every pull request: does all of it still work, on three systems and in three browsers?
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Rules and server (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22]
+        include:
+          - { os: ubuntu-latest, node: 18 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm run lint
+      # Without a browser the 13 tests of net.js in real pages are skipped here. The other job runs them.
+      - run: npm test
+      - run: npm run build
+
+  browsers:
+    name: ${{ matrix.browser }} (${{ matrix.suites }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        suites: [flows net, screen dialogs, board ports, online, seats app]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # Playwright and the meeting point are only for the tests. The game itself has no dependencies.
+      - run: npm install --no-save --no-package-lock playwright@1.63.0 peer@1.0.2
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tools/browser-tests.js ${{ matrix.suites }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PEER: ${{ github.workspace }}/node_modules/peer
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports-${{ matrix.browser }}-${{ strategy.job-index }}
+          path: reports/
+          retention-days: 14
