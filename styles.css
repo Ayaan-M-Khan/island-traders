@@ -2804,7 +2804,7 @@ section > .share p { flex-basis: 100%; }
 
 /* ---- 2. The mark of each player ---------------------------------------------------------- */
 .seat { position: relative; }
-.seat::after { content: ""; position: absolute; right: -6px; bottom: -5px; width: 19px; height: 19px; background: var(--badge) center / contain no-repeat; }
+.seat::after { content: ""; position: absolute; left: -7px; top: -7px; width: 19px; height: 19px; background: var(--badge) center / contain no-repeat; }
 .levels .seat::after { width: 16px; height: 16px; }
 .plaque-name::before { content: ""; position: absolute; left: -6px; top: -8px; width: 18px; height: 18px; background: var(--badge) center / contain no-repeat; }
 @media (forced-colors: active) { .seat::after, .plaque-name::before, .swatch span, .chart, .key-seat { forced-color-adjust: none; } }

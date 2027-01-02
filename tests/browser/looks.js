@@ -53,8 +53,8 @@ const NEAT = { scroll: false, out: [], cut: [] };
 for (const [where, device] of [['a laptop', {}], ['a phone', PHONE]]) {
   test(`a game that is won shows its statistics and stays in the list: ${where}`, device, async g => {
     const { s, last } = nearlyWon();
-    s.stats.time = 20 * 60000;
     await g.stage(s);
+    await g.page.evaluate(() => { const { now } = Date; Date.now = () => now() + 60000; for (let i = 0; i < 20; i++) { const last = Date.now; Date.now = () => last() + 60000; IT.game.setPaused(false); } });
     await g.rival(last);                 // an ordinary move, through the controller
     await g.page.waitForSelector('#result-title');
     assert.equal(await g.title(), 'You win the island!');
@@ -113,8 +113,8 @@ test('the list keeps the last thirty games, each of them once, and survives rubb
 });
 
 test('only the time that is played counts', { speed: 1 }, async g => {
-  const time = () => g.page.evaluate(() => IT.game.state.stats.time);
-  await g.stage(scene([{ timber: 4 }, {}, {}, {}]));
+  const time = () => g.page.evaluate(() => IT.game.played);
+  await g.stage(scene([{ timber: 4 }, {}, {}, {}], { boardSeed: await g.page.evaluate(() => IT.game.state.boardSeed) }));      // on the island that is being played
   // A clock that the test moves by hand. setPaused() and every move look at it.
   await g.page.evaluate(() => { const start = Date.now(); window.add = 0; Date.now = () => start + add; IT.game.setPaused(false); });
   const pass = ms => g.page.evaluate(ms => { add += ms; }, ms), move = () => g.rival({ type: 'marketTrade', player: 0, give: 'timber', get: 'ore' });
@@ -132,13 +132,14 @@ test('only the time that is played counts', { speed: 1 }, async g => {
   assert.ok(played >= 40000 && played < 46000, played + ' ms');
   await pass(3600000);                                               // the computer was asleep for an hour
   await g.page.evaluate(() => IT.game.setPaused(true));
-  await g.page.evaluate(() => dispatchEvent(new Event('pagehide')));
   const slept = await time() - before - played;
   assert.ok(slept <= 65000, slept + ' ms');
-  const saved = await g.page.evaluate(() => JSON.parse(localStorage.getItem('island-traders-game')).stats.time);
-  assert.equal(saved, await time(), 'it is kept when the page closes');
+  const saved = await time();
   await g.page.reload();
-  assert.ok(await time() - saved < 2000, 'and the time in between does not count');
+  const again = await time();
+  assert.ok(again >= saved && again - saved < 2000, `it is kept when the page closes, and the time in between does not count: ${saved}, ${again}`);
+  await g.page.evaluate(() => IT.game.newGame());
+  assert.ok(await time() < 2000, 'a new game begins at zero');
 });
 
 test('a game from an older version opens, goes on, and says what is missing', {}, async g => {

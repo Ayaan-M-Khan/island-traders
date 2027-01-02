@@ -546,7 +546,7 @@
         <div class="result-banner" data-still="banner">${draft.scene}</div>
         <div class="result-head"><div class="medallion" data-still="trophy">${draft.trophy}${draft.medFx || ''}</div>
           <h2 id="result-title" tabindex="-1" autofocus>${mine(winner) ? 'You win the island!' : nameOf(winner) + ' wins the island!'}</h2>
-          <p id="result-text">${howTheyWon(winner)}${state.stats && state.stats.time ? ` <span class="result-time">Played for ${IT.Stats.duration(state.stats.time)}.</span>` : ''}</p></div>
+          <p id="result-text">${howTheyWon(winner)}${game.played ? ` <span class="result-time">Played for ${IT.Stats.duration(game.played)}.</span>` : ''}</p></div>
         <div class="result-tables${wide ? ' crowd' : ''}"><div class="paper">${scores}</div><div class="paper">${stats}</div></div>
         ${state.stats ? IT.Stats.html(state.stats, state.players.map(p => ({ name: mine(p.id) ? 'You' : p.name, color: IT.SEATS[p.id].color, ink: IT.SEATS[p.id].ink })), state.turn) : IT.Stats.missing}</div>` +
       foot(...next, button('close', 'View Board', 'quiet'));

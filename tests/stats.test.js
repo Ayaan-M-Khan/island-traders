@@ -98,7 +98,7 @@ test('what is no set of statistics is not taken for one', () => {
   const good = () => { const s = Stats.fresh(3); s.players[0].points = [[0, 2], [4, 3]]; return s; };
   assert.ok(Stats.sound(good(), 3));
   assert.ok(!Stats.sound(good(), 4), 'for another number of players');
-  for (const spoil of [s => { s.rolls[3] = '<b>'; }, s => { s.rolls.pop(); }, s => { s.time = 'x'; }, s => { s.since = -1; }, s => { s.players[1] = null; }, s => { s.players[1].got.ore = 1e9; },
+  for (const spoil of [s => { s.rolls[3] = '<b>'; }, s => { s.rolls.pop(); }, s => { s.since = -1; }, s => { s.players[1] = null; }, s => { s.players[1].got.ore = 1e9; },
     s => { delete s.players[2].trades.bank; }, s => { s.players[0].points = [[5, 2], [4, 3]]; }, s => { s.players[0].points = [[1, '<img>']]; }, s => { s.players = {}; }, s => { s.rolls = Array(11); }]) {
     const s = good();
     spoil(s);

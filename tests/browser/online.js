@@ -691,7 +691,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
   story('the host decides about the island and the rules: everybody gets the same, and the next room begins like that', async ({ meet, visit }) => {
     const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), everybody = [ayla, ben, cleo];
     const choices = {
-      players: 7, map: 'custom', tiles: 50, board: 'shuffled', abundance: 83, apart: false, fair: false, wrecks: true, goal: 15, timer: 90, fill: true
+      players: 7, map: 'custom', tiles: 50, board: 'shuffled', abundance: 83, apart: false, fair: false, wrecks: true, goal: 15, timer: 90, colors: null, fill: true
     };
     const settled = (p, { settings, seed }) => p.until(want => JSON.stringify([IT.Room.info().settings, IT.Room.info().seed]) === want, JSON.stringify([settings, seed]));
     for (const [key, value] of Object.entries(choices)) await ayla.run(([key, value]) => IT.Room.set(key, value), [key, value]);

@@ -34,7 +34,7 @@
     if (all.some(g => g.id === id)) return;
     const { name = 'Custom' } = IT.MAPS[settings.map === 'auto' || !settings.map ? IT.SUITS[state.players.length] : settings.map] || {};
     store([{
-      id, at: Date.now(), time: stats ? stats.time : 0, turns: turn, winner, seat, online: !!state.online, goal: state.limits.goal,
+      id, at: Date.now(), time: IT.game.played, turns: turn, winner, seat, online: !!state.online, goal: state.limits.goal,
       island: settings.board === 'charted' ? 'Charted' : name, tiles: state.tiles.length, stats,
       players: state.players.map(p => ({ name: p.name, points: IT.State.score(state, p.id).total, color: IT.SEATS[p.id].color, ink: IT.SEATS[p.id].ink }))
     }, ...all].slice(0, KEEP));

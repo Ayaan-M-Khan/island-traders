@@ -210,6 +210,7 @@
      * is how the page knows that nothing else has changed. */
     receive(view, events, action, paused) {
       if (!looksOnline(view)) throw new Error('This is not a game.');
+      keepTime();
       for (const key in game.state) if (!(key in view)) delete game.state[key];
       Object.assign(game.state, tidy(view));
       game.paused = !!paused;
@@ -224,6 +225,8 @@
       if (looksPlayable(state)) show(state, 0); else fresh();
     },
     carryOn() { schedule(); },
+    /* In milliseconds, for the result and the list of finished games. 0 if nobody counted from the beginning. */
+    get played() { return game.state.stats && !game.state.stats.since ? times[slot()].ms : 0; },
     /* Browsers slow the timers of a hidden tab right down. A message from a guest wakes the page,
      * so use it to make the move that should have happened by now. */
     catchUp() {
@@ -249,28 +252,31 @@
   /* The look of this screen, and the colours of the players in this game. */
   const wear = () => IT.Themes.apply(game.settings, game.state.settings.colors);
 
-  /* How long this game has been played. Time passes while the game goes on: not in a pause, not behind a menu, and not
-   * while the page is closed or the computer asleep, when no clock ticks. A guest hears it from the host. */
-  const TICK = 5000, GAP = 65000;      // browsers wake a hidden page once in a minute
-  let ticked = null, spent = 0;
-  const runs = () => !!game.state && !visiting() && !game.paused && game.state.phase !== 'over' && (!game.held || !!game.state.online);
+  /* How long the game on the table has been played. Time passes while it goes on: not in a pause, not behind a menu, and
+   * not while the page is closed or the computer asleep, when no clock ticks. This is no part of the state, where a move
+   * and nothing else makes a difference. So every screen counts for itself, one time for the game against the
+   * computer and one for the game in a room. */
+  const TIME_KEY = 'island-traders-time', TICK = 5000, GAP = 65000;      // browsers wake a hidden page once in a minute
+  const times = load(TIME_KEY) || {}, slot = () => (game.state.online ? 'online' : 'solo');
+  let ticked = null;
+  const runs = () => !!game.state && !game.paused && game.state.phase !== 'over' && (!game.held || !!game.state.online);
   function clock() {
     const now = Date.now();
-    if (ticked !== null && runs()) spent += Math.min(GAP, Math.max(0, now - ticked));
+    if (ticked !== null && runs()) times[slot()].ms += Math.min(GAP, Math.max(0, now - ticked));
     ticked = now;
   }
-  /* It becomes part of the game with a move, or when the page closes. */
-  function settle() {
-    clock();
-    if (game.state && game.state.stats && !visiting()) game.state.stats.time += spent;
-    spent = 0;
+  const keepTime = () => { clock(); store(TIME_KEY, times); };
+  /* Another game comes to the table, or the same one again after a reload. */
+  function timeIt({ boardSeed: seed, log }) {
+    const { seed: old, ms } = times[slot()] || {};
+    if (old !== seed || !log.length || !Number.isFinite(ms) || ms < 0) times[slot()] = { seed, ms: 0 };
   }
 
   function commit(action) {
-    settle();
     const result = Rules.perform(game.state, action);
     if (result.ok) {
       save();
+      keepTime();
       IT.History.add(game.state, game.seat);
       IT.Room.share(result.events, action);
       IT.UI.update(result.events, action);
@@ -305,8 +311,9 @@
   }
 
   function show(state, seat, paused) {
-    settle();      // for the game that leaves the table
+    clock();      // for the game that leaves the table
     game.state = state;
+    timeIt(state);
     game.seat = seat;
     game.paused = !!paused;
     const lastId = state.log && state.log.length ? state.log[state.log.length - 1].id : 0;
@@ -370,7 +377,7 @@
     };
     addEventListener('hashchange', invited);
     setInterval(clock, TICK);
-    addEventListener('pagehide', () => { settle(); save(); });
+    addEventListener('pagehide', keepTime);
     if (IT.Room.resume()) return;
     if (IT.Room.invite()) invited(); else if (firstVisit) IT.Dialogs.open('menu');
   }

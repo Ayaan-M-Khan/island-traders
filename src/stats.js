@@ -4,12 +4,12 @@
  * Online everybody gets a copy, so they hold only what everybody can see anyway: a card that changes hands in a raid is
  * left out, and points from Hidden Caches are added only with the winning move.
  *
- *   { since, time, rolls: [11 numbers, for 2 to 12],
+ *   { since, rolls: [11 numbers, for 2 to 12],
  *     players: [{ got: { timber ... }, trades: { players, bank, ports, wrecks }, built: { road, outpost, haven, card },
  *                 points: [[turn, points] ...] }] }      only the turns in which the points changed
  *
- * `since` is the turn in which counting began. It is above 0 in a game that an older version began. `time` is how
- * long it has been played, in milliseconds. main.js counts that.
+ * `since` is the turn in which counting began. It is above 0 in a game that an older version began.
+ * How long it takes is not in here: main.js counts that.
  *
  * 1 counting   2 what may be wrong with it   3 words   4 charts and tables
  */
@@ -24,7 +24,7 @@
   /* ---- 1. Counting --------------------------------------------------------------------------------- */
 
   const fresh = (players, since = 0) => ({
-    since, time: 0, rolls: Array(11).fill(0),
+    since, rolls: Array(11).fill(0),
     players: [...Array(players)].map(() => ({ got: zeros(IT.RESOURCES), trades: zeros(keys(TRADES)), built: zeros(keys(BUILT)), points: [] }))
   });
 
@@ -54,7 +54,7 @@
   const counts = (object, names) => !!object && names.every(name => count(object[name]));
   function sound(stats, players) {
     try {
-      return count(stats.since) && Number.isFinite(stats.time) && stats.time >= 0 && stats.rolls.length === 11 && Array.from(stats.rolls).every(count) &&
+      return count(stats.since) && stats.rolls.length === 11 && Array.from(stats.rolls).every(count) &&
         Array.isArray(stats.players) && stats.players.length === players && stats.players.every(p => counts(p.got, IT.RESOURCES) && counts(p.trades, keys(TRADES)) && counts(p.built, keys(BUILT)) &&
           Array.isArray(p.points) && p.points.length <= 5000 && p.points.every((at, i) => at.length === 2 && at.every(count) && (!i || at[0] > p.points[i - 1][0])));
     } catch (e) { return false; }
