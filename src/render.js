@@ -325,8 +325,8 @@
     const here = pickAt(e.target), berth = berthAt(e.target);
     if (berth) {
       for (const node of berths()) node.setAttribute('tabindex', node === berth ? 0 : -1);
-      if (berth.matches(':root:not(.by-pointer) :focus-visible')) IT.Camera.seek([middleOf(berth)]);
-    }
+      if (keyBerth()) { light(berth); IT.Camera.seek([middleOf(berth)]); }
+    } else if (lit && !e.target.closest('dialog')) light(null);
     if (!here) return;
     for (const p of picks) p.node.setAttribute('tabindex', p === here ? 0 : -1);
     if (here.node.matches(':root:not(.by-pointer) :focus-visible')) IT.Camera.seek([here]);
@@ -338,7 +338,28 @@
   const berths = () => [...layer.shore.querySelectorAll(BERTH)];
   const berthAt = target => { const node = target.closest(BERTH); return node && layer.shore.contains(node) ? node : null; };
   const nameOfBerth = node => (node.matches('.port') ? ['port', +node.dataset.port] : ['wreck', +node.dataset.wreck]);
-  const inspect = node => { if (IT.PortArt.inspect) IT.PortArt.inspect(...nameOfBerth(node)); };
+  const inspect = node => { if (!IT.PortArt.inspect) return; light(node); IT.PortArt.inspect(...nameOfBerth(node)); };
+
+  /* The one somebody points at, by mouse, by key or by finger: it and the two corners that lead to it light up.
+   * After its dialog that lasts a moment longer, since only now one sees all of it. */
+  let lit = null, dimming = 0;         // its name, and the timer that ends this
+  function light(node, ms) {
+    clearTimeout(dimming);
+    if (ms) { dimming = setTimeout(light, ms, null); return; }
+    const name = node && nameOfBerth(node).join();
+    if (name === lit) return;
+    for (const old of svg.querySelectorAll('.is-lit, .port-access')) if (old.matches('.is-lit')) old.classList.remove('is-lit'); else old.remove();
+    lit = name;
+    if (!node) return;
+    node.classList.add('is-lit');
+    layer.floats.prepend(make(IT.PortArt.access(IT.game.state, topo, ...nameOfBerth(node))));
+  }
+  const keyBerth = () => { const node = document.activeElement, berth = node && svg.contains(node) && berthAt(node); return berth && berth.matches(':root:not(.by-pointer) :focus-visible') ? berth : null; };
+  function onPoint(e) {
+    if (e.pointerType !== 'mouse' || document.querySelector('dialog[open]')) return;
+    const from = berthAt(e.target), to = e.relatedTarget instanceof Element ? berthAt(e.relatedTarget) : null;
+    if (e.type === 'pointerover' ? from : from && !to) light(e.type === 'pointerover' ? from : keyBerth());
+  }
 
   /* Its place on the map: the middle of the path that leads to it. */
   function middleOf(node) {
@@ -378,6 +399,7 @@
       if (shore && markup === shore[i]) return;
       const node = make(markup), old = berths()[i], held = old && old === document.activeElement;
       node.setAttribute('tabindex', old ? old.getAttribute('tabindex') : i ? -1 : 0);      // one stop for all of them
+      if (nameOfBerth(node).join() === lit) node.classList.add('is-lit');
       if (old) old.replaceWith(node); else layer.shore.append(node);
       if (held) node.focus({ preventScroll: true });
     });
@@ -573,6 +595,9 @@
     svg.addEventListener('click', onClick);
     document.addEventListener('focusin', e => { if (e.target.closest('dialog')) aim(null); });      // a dialog has opened
     svg.addEventListener('keydown', onKey);
+    svg.addEventListener('pointerover', onPoint);
+    svg.addEventListener('pointerout', onPoint);
+    svg.parentNode.addEventListener('focusout', e => { if (berthAt(e.target) && !document.querySelector('dialog[open]')) light(null, 1); });
     // Not on the map itself: Chromium makes an SVG that listens to the focus a tab stop of its own.
     svg.parentNode.addEventListener('focusin', onFocus);
   }
@@ -620,6 +645,7 @@
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
     aim(null);
+    light(null);
     drawShore(state);
     IT.Minimap.board(state);
     IT.Camera.reset(topo, () => reachOf(layer.shore));
@@ -676,5 +702,5 @@
     }
   }
 
-  IT.Render = { init, newBoard, draw, animate, describe, answer };
+  IT.Render = { init, newBoard, draw, animate, describe, answer, dim: () => light(null, 1500) };
 })(globalThis.IT = globalThis.IT || {});

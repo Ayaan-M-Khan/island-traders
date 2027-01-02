@@ -77,6 +77,7 @@
   const LARGE = 61;                    // tiles from which on there is one
   let box = null, topo = null;
   let seen = null;                     // the part of the island that the large map shows, or null for all of it
+  let room = '', unit = 0;             // how large the frame around that part is, and pixels per unit here
   let look = '';                       // the pieces as they are drawn
 
   function init(map) {
@@ -87,6 +88,7 @@
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'Small map of the whole island. Use the arrow keys to move the large one.');
     map.after(box);
+    new ResizeObserver(() => { unit = 0; if (seen) see(seen); }).observe(box);
     let held = false;
     const go = (e, done) => {
       const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(box.firstElementChild.getScreenCTM().inverse());
@@ -117,7 +119,8 @@
     topo = IT.Board.topoOf(state);
     look = '';
     box.innerHTML = topo.hexes.length < LARGE ? '' :
-      `<svg ${frame(topo, 34)} aria-hidden="true" focusable="false">${land(topo, state.tiles)}<g class="mini-pieces"></g><rect class="mini-view" rx="14"/></svg>`;
+      `<svg ${frame(topo, 34)} aria-hidden="true" focusable="false">${land(topo, state.tiles)}<g class="mini-pieces"></g></svg><i class="mini-view"></i>`;
+    room = '';
   }
 
   /* Who stands where. A light edge keeps dark pieces apart from the land, and a dark one the light ones. */
@@ -153,7 +156,14 @@
     seen = part;
     if (part && box.firstElementChild) {
       const view = box.querySelector('.mini-view');
-      for (const key in part) view.setAttribute(key, r(part[key]));
+      if (box.hidden !== !part) show();
+      // The map in the corner stays as it is, so one look at its size is enough.
+      const map = box.firstElementChild, { x, y, width } = map.viewBox.baseVal;
+      if (!unit) unit = map.clientWidth / width;
+      view.style.transform = `translate(${r((part.x - x) * unit)}px, ${r((part.y - y) * unit)}px)`;
+      const wide = r(part.width * unit), tall = r(part.height * unit);
+      if (room !== wide + ' ' + tall) { room = wide + ' ' + tall; view.style.width = wide + 'px'; view.style.height = tall + 'px'; }
+      return;
     }
     if (box.hidden !== !part) show();
   }

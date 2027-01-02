@@ -31,12 +31,12 @@
 
   const ALLOWED = {
     players: [2, 3, 4, 5, 6, 7], map: ['auto', 'custom', ...Object.keys(IT.MAPS)], board: ['shuffled', 'charted'],
-    apart: [true, false], fair: [true, false], wrecks: [true, false], goal: IT.GOALS, timer: IT.TIMERS, minimap: [true, false],
+    apart: [true, false], fair: [true, false], wrecks: [true, false], goal: IT.GOALS, timer: IT.TIMERS, minimap: [true, false], slim: [true, false],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
     confirm: [true, false], keys: [true, false]
   };
   const RANGE = { tiles: [TILES.least, TILES.most], abundance: [0, 100] };      // whole numbers
-  const OWN = ['sound', 'minimap', 'confirm', 'keys'];      // these concern only the screen in front of you
+  const OWN = ['sound', 'minimap', 'slim', 'confirm', 'keys'];      // these concern only the screen in front of you
   const SHARED = ['pace', 'offers'];      // these apply at once, for everybody in the game
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {

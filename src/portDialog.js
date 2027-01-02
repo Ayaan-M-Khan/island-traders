@@ -106,7 +106,8 @@
   IT.Dialogs.add('port', {
     html, look: 'small quay', info: true, live: true,
     fits: () => !!(game()[place.kind + 's'] || [])[place.index],
-    again: () => paint(entry('port'))
+    again: () => paint(entry('port')),
+    closed: () => IT.Render.dim()      // its light on the map goes out
   }, {
     wreck(i) {
       const where = entry('trade') ? 'market' : 'port', { get } = game().wrecks[i], { links } = game().players[seat()];

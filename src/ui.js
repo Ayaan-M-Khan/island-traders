@@ -202,6 +202,7 @@
       case 'restart': IT.Audio.playUI('click'); return state.phase === 'over' ? game.restart() : IT.Dialogs.open('confirmRestart');
       case 'pause': IT.Audio.playUI(game.paused ? 'toggleOn' : 'toggleOff'); return pause();
       case 'zoom': return IT.Camera.step(arg);
+      case 'slim': IT.Audio.playUI('click'); game.setSetting('slim', !game.settings.slim); return;
       case 'aim': return IT.Render.answer(arg === 'yes');
       case 'sound': {
         const next = !game.settings.sound;
@@ -456,8 +457,8 @@
     </li>`;
 
   const BUILDS = {
-    road: { colour: 'jungle', label: 'Build Road', tip: 'A road joins your own road, outpost or haven. Five in a row can earn the longest road.' },
-    outpost: { colour: 'clay', label: 'Build Outpost', tip: 'An outpost goes on your road, at least two paths from any other building. Worth 1 point.' },
+    road: { colour: 'jungle', label: 'Build Road', html: '<span class="opt">Build </span>Road', tip: 'A road joins your own road, outpost or haven. Five in a row can earn the longest road.' },
+    outpost: { colour: 'clay', label: 'Build Outpost', html: '<span class="opt">Build </span>Outpost', tip: 'An outpost goes on your road, at least two paths from any other building. Worth 1 point.' },
     haven: { colour: 'plum', label: 'Upgrade Outpost', html: 'Upgrade<span class="opt"> Outpost</span>', tip: 'Turns one of your outposts into a haven. Collects double and is worth 2 points.' },
     card: { colour: '', label: 'Buy Card', tip: 'Draw a development card. You can play it from your next turn.' }
   };
@@ -550,6 +551,8 @@
   const atRisk = () => S.handSize(state.players[ME]) > IT.HAND_LIMIT && !S.isGuarded(state, ME);
 
   function drawDashboard(places) {
+    const { slim } = game.settings;
+    el('dashboard').parentNode.classList.toggle('is-slim', slim);
     if (small.matches) return setHTML(el('dashboard'), dock(places));
     const me = state.players[ME], hand = S.handSize(me), yours = state.current === ME;
     const beforeRoll = state.phase === 'roll' || state.resumePhase === 'roll';
@@ -562,6 +565,7 @@
         <span class="seat" style="--pc:${IT.SEATS[ME].color}">${svg('outpost')}</span>
         <div class="who"><h2>You</h2><p>${escape(prompt().title)}</p></div>
         <p class="vp" data-tip="Outposts 1, havens 2, longest road 2, largest trading network 2, Hidden Cache 1"><b>${S.score(state, ME).total}</b> <span>/ ${state.limits.goal}</span> <small>points</small></p>
+        <button class="dash-fold"${button('slim', slim ? 'Show the cards with their words' : 'A narrow dashboard, and more room for the map', slim ? 'Wide dashboard' : 'Narrow dashboard')} aria-pressed="${slim}">${svg('fold')}</button>
       </header>
       <section class="tray res-tray" aria-label="Resources">
         <div class="dash-title"><h3>Resources</h3>${handText}</div>
@@ -722,10 +726,13 @@
     tip.hidden = false;
     const at = inSight(owner), box = tip.getBoundingClientRect();
     const middle = at.left + at.width / 2, x = Math.max(8, Math.min(innerWidth - box.width - 8, middle - box.width / 2));
-    const below = at.top - box.height - 10 < 0 && at.bottom + box.height + 10 < innerHeight;
+    // Above a port on the south coast would be the corners that lead to it. So that one has it below, or else beside it.
+    const low = owner.dataset.tipLow !== undefined, below = (low || at.top - box.height - 10 < 0) && at.bottom + box.height + 10 < innerHeight;
     tip.classList.toggle('below', below);
     tip.style.left = x + 'px';
     tip.style.top = (below ? at.bottom + 9 : Math.max(8, at.top - box.height - 9)) + 'px';
+    tip.classList.toggle('beside', low && !below && at.left > box.width + 20);
+    if (tip.matches('.beside')) { tip.style.left = at.left - box.width - 12 + 'px'; tip.style.top = Math.min(innerHeight - 8, at.bottom) - box.height + 'px'; }
     tip.style.setProperty('--x', Math.max(12, Math.min(box.width - 12, middle - x)) + 'px');
   }
   function hideTip() { clearTimeout(tipTimer); tipOwner = null; el('float-tip').hidden = true; }

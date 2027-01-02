@@ -182,7 +182,7 @@ describe('Ports and shipwrecks', () => {
   /* Every picture of a ship, and every sign, against everything else near the shore, on islands of all sizes. */
   for (const [name, device] of [['a computer', { viewport: { width: 1440, height: 900 } }], ['a phone', PHONE], ['a phone on its side', LYING]]) {
     check(`on ${name} no ship covers a sign, a dock, a building, a road or another ship, and all are on the map`, device, async g => {
-      for (const tiles of [19, 27, 37, 48, 61, 91]) for (const seed of [3, 4]) {
+      for (const tiles of [19, 27, 37, 48, 61, 75, 91]) for (const seed of [3, 4]) {
         const found = await g.page.evaluate(({ tiles, seed }) => {
           const { game } = IT;
           Object.assign(game.settings, { players: 4, map: 'custom', tiles, wrecks: true, opening: 'quick' });
@@ -215,6 +215,62 @@ describe('Ports and shipwrecks', () => {
           return wrong;
         }, { tiles, seed });
         assert.deepEqual(found, [], `${tiles} tiles, island ${seed}`);
+      }
+    });
+  }
+
+  /* What can be used looks and behaves like it, and what is only there to look at does not. */
+  check('a port or wreck that one points at lights up with its two corners, and nothing else at sea can be pointed at', {}, async g => {
+    await g.stage(shore());
+    const lit = () => g.page.evaluate(() => {
+      const m = document.querySelector('#board-map').getScreenCTM(), { vertices } = IT.Board.topoOf(IT.game.state);
+      const ends = [...document.querySelectorAll('.port-access .access-ring')].map(n => { const r = n.getBoundingClientRect(), x = (r.x + r.width / 2 - m.e) / m.a, y = (r.y + r.height / 2 - m.f) / m.d; return vertices.findIndex(v => Math.hypot(v.x - x, v.y - y) < 2); });
+      return [[...document.querySelectorAll('.is-lit')].map(n => n.dataset.port || 'wreck ' + n.dataset.wreck).join(), ends.sort((a, b) => a - b)];
+    });
+    for (const [q, name, ends] of [['[data-port="2"]', '2', [46, 52]], ['[data-wreck="1"]', 'wreck 1', [48, 49]]]) for (const part of ['.port-plate', '.port-ship']) {
+      const { x, y } = await g.at(`${q} ${part}`);
+      await g.page.mouse.move(x, y);
+      assert.deepEqual(await lit(), [name, ends], q + part);
+      assert.equal(await g.page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]), 'pointer');
+      await g.page.mouse.move(5, 5);
+      assert.deepEqual(await lit(), ['', []]);
+    }
+    await g.page.focus('[data-port="0"]');
+    await g.key('ArrowRight');
+    assert.deepEqual(await lit(), ['1', [50, 51]], 'and with the keys');
+    const sea = await g.page.evaluate(() => [...document.querySelectorAll('.map-sea *')].filter(n => getComputedStyle(n).pointerEvents !== 'none').length);
+    assert.equal(sea, 0);
+  });
+
+  check('a finger on a port shows the corners too, for a moment longer than the dialog', PHONE, async g => {
+    await g.stage(shore());
+    const { x, y } = await g.at('[data-port="2"] .port-plate');
+    await g.page.touchscreen.tap(x, y);
+    assert.equal(await g.title(), 'Ore port');
+    assert.equal(await g.page.evaluate(() => document.querySelectorAll('.is-lit .port-plate, .port-access .access-ring').length), 3);
+    await g.press('close');
+    assert.equal(await g.page.evaluate(() => document.querySelectorAll('.is-lit').length), 1);
+    await g.page.waitForFunction(() => !document.querySelector('.is-lit, .port-access'));
+  });
+
+  for (const [name, device, least, most] of [['a computer', { viewport: { width: 1440, height: 900 } }, 12, 24], ['a phone', PHONE, 10, 20]]) {
+    check(`on ${name} the ratio is ${least} to ${most} pixels high at every zoom, and the ships show as much as fits`, device, async g => {
+      for (const tiles of [19, 91]) {
+        await g.page.evaluate(tiles => { Object.assign(IT.game.settings, { players: 4, map: 'custom', tiles, wrecks: true, opening: 'quick' }); IT.game.nextSeed = 3; IT.game.newGame(); IT.game.hold(true); }, tiles);
+        const seen = new Set();
+        for (let i = 0; i < 9; i++) {
+          const now = await g.page.evaluate(() => {
+            const shows = q => [...document.querySelectorAll('.port')].filter(p => getComputedStyle(p.querySelector(q)).display !== 'none').length, all = document.querySelectorAll('.port').length;
+            return { pixels: IT.Camera.pixels(), fonts: [...document.querySelectorAll('.port-sign text')].map(n => 13.5 * n.getScreenCTM().a), levels: ['.ship-far', '.ship-usual', '.ship-more'].map(q => shows(q) / all).join() };
+          });
+          assert.ok(now.fonts.every(f => f >= least - .05 && f <= most + .05), `${tiles} tiles at ${now.pixels}: ${now.fonts[0]}`);
+          assert.equal(now.levels, now.pixels < .85 ? '1,0,0' : now.pixels > 1.7 ? '0,1,1' : '0,1,0');
+          seen.add(now.levels);
+          if (await g.page.evaluate(() => document.querySelector('[data-do="zoom:in"]').hasAttribute('aria-disabled'))) break;
+          await g.press('zoom:in');
+          await g.page.waitForFunction(() => !document.querySelector('.is-moving'));
+        }
+        assert.ok(seen.size >= 2 && seen.has('0,1,1'), 'from plain to rich');
       }
     });
   }

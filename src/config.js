@@ -130,6 +130,7 @@
     pace: 'normal',        // relaxed | normal | fast
     offers: true,          // may rivals interrupt with trade offers?
     sound: true,
+    slim: false,           // on a desk: a narrow dashboard, and more room for the map
     minimap: true,         // show the small map on large islands
     confirm: true,         // on a touch screen, show the piece first and place it with a second tap
     keys: true             // single-key shortcuts such as R to roll
