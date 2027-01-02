@@ -49,7 +49,7 @@ const CONFIGS = [[7, 'massive', 20, 25], [7, 'massive', 10, 100], [6, 'huge', 15
 
 test('each resource is traded at its own rate', () => {
   const s = scene();
-  const { edge } = { edge: topoOf(s).coast[0] }, { a } = topoOf(s).edges[edge];
+  const edge = topoOf(s).coast[0], { a } = topoOf(s).edges[edge];
   s.ports = [{ edge, kind: 'sheep' }];
   place(s, 0, a);
   give(s, 0, { ore: 2, grain: 2, sheep: 2 });     // a haven is one ore away

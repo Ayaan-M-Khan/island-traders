@@ -46,7 +46,7 @@
     },
     hard: {
       noise: 0, idle: 0, cards: 1, offers: 3, offerOdds: 1, hope: 0.65, margin: 0.4,
-      shun: 0.8, grudge: 1.2, roads: 3, reach: 4, ahead: 8, schemes: true
+      shun: 0.8, grudge: 1.2, roads: 5, reach: 4, ahead: 8, schemes: true
     }
   };
 
@@ -89,12 +89,15 @@
    * most, and every extra kind of resource is worth about one more dot on a token. */
   const WEIGHT = { timber: 1.15, grain: 0.9, clay: 1.1, ore: 1.1, sheep: 1 };
   const VARIETY = 1.2 / 36;
-  const PORTS = 0.3;
+  /* A port alone helps less than one might think: over 3300 such games, whoever had one did no better than others
+   * with the same numbers, and bots that went far out of their way for one lost. So it tips the
+   * scales between places that are about equally good. */
+  const PORTS = 0.12;
   const strength = income => RES.reduce((n, r) => n + WEIGHT[r] * income[r] + (income[r] > 0 ? VARIETY : 0), 0);
 
   const BASKET = priceOf({ road: 4, outpost: 3, haven: 2, card: 2 }); // a long shopping list
-  const CARDS_PER_POINT = 6; // what a victory point costs, roads and detours included
-  const CARD_WORTH = 0.7;    // points that an unseen development card is worth on average
+  const CARDS_PER_POINT = 5; // what a victory point costs, roads and detours included
+  const CARD_WORTH = 0.65;   // points that a development card is worth on average if it is no Hidden Cache
 
   /* Add the cards per roll that a building on corner v brings. A raided tile counts
    * half, because the raider never stays for long. */
@@ -327,7 +330,11 @@
     if (race && (!race.holding || level.schemes)) {
       add('road', { edge: race.first }, { road: Math.max(0, race.roads - free) }, race.holding ? 0.6 : 2, 1);
     }
-    if (state.deck.length) add('card', {}, { card: 1 }, CARD_WORTH, 1);
+    if (state.deck.length) {
+      // What the deck was made of is no secret. For a far goal it has many more Hidden Caches.
+      const { deck } = state.limits, caches = deck.cache / Object.values(deck).reduce((a, b) => a + b);
+      add('card', {}, { card: 1 }, caches + (1 - caches) * CARD_WORTH, 1);
+    }
     if (level.ahead) lookAhead(view, list);
     for (const o of list) o.rest *= blur(view);
     return list;
