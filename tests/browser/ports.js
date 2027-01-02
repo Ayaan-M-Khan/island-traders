@@ -148,8 +148,9 @@ describe('Ports and shipwrecks', () => {
       for (let i = 0; i < 3; i++) await g.press('zoom:in');
       const [x, y] = await g.page.evaluate(() => {
         const port = document.querySelector('[data-port="1"]');
-        IT.Camera.seek([{ x: +port.dataset.x, y: +port.dataset.y }]);
-        const sail = new DOMPoint(8, -28).matrixTransform(port.querySelector('.port-ship').getScreenCTM());
+        const ship = port.querySelector('.port-ship').getBoundingClientRect();
+        IT.Camera.seek([IT.Camera.toMap(ship.x + ship.width / 2, ship.y + ship.height / 2)]);
+        const sail = new DOMPoint(8, -20).matrixTransform(port.querySelector('.port-ship').getScreenCTM());
         return [sail.x, sail.y];
       });
       await g.page.touchscreen.tap(x, y);
@@ -174,6 +175,46 @@ describe('Ports and shipwrecks', () => {
       assert.deepEqual(over, [], 'none lies on another');
       for (let i = 0; i < 3; i++) await g.press('zoom:in');
       assert.ok((await look()).every(s => s.font >= 9.99 && s.font < 40));
+    });
+  }
+
+  /* Every picture of a ship, and every sign, against everything else near the shore, on islands of all sizes. */
+  for (const [name, device] of [['a computer', { viewport: { width: 1440, height: 900 } }], ['a phone', PHONE], ['a phone on its side', LYING]]) {
+    check(`on ${name} no ship covers a sign, a dock, a building, a road or another ship, and all are on the map`, device, async g => {
+      for (const tiles of [19, 27, 37, 48, 61, 91]) for (const seed of [3, 4]) {
+        const found = await g.page.evaluate(({ tiles, seed }) => {
+          const { game } = IT;
+          Object.assign(game.settings, { players: 4, map: 'custom', tiles, wrecks: true, opening: 'quick' });
+          game.nextSeed = seed;
+          game.newGame();
+          game.hold(true);
+          const s = game.state, topo = IT.Board.topoOf(s);
+          s.ports.forEach(({ edge }, i) => { const { a, b } = topo.edges[edge]; if (!s.buildings[a] && !s.buildings[b]) s.buildings[i % 2 ? a : b] = { player: i % 4, type: i % 3 ? 'outpost' : 'haven' }; s.roads[edge] = i % 4; });
+          s.wrecks.forEach(({ edge }, i) => { s.roads[edge] = i % 4; });
+          IT.UI.newBoard();
+          const box = n => n.getBoundingClientRect(), map = box(document.querySelector('.board-map')), all = [];
+          document.querySelectorAll('.port, .wreck').forEach((n, i) => {
+            all.push(['ship', i, box(n.querySelector('.port-ship'))], ['sign', i, box(n.querySelector('.port-plate'))]);
+            const dock = n.querySelector('[href="#pt-dock"]');
+            if (dock) all.push(['dock', i, box(dock)]);
+          });
+          for (const n of document.querySelectorAll('.map-buildings > *')) all.push(['building', -1, box(n)]);
+          for (const n of document.querySelectorAll('.map-roads > *')) all.push(['road', -1, box(n)]);
+          const wrong = [];
+          for (const [what, i, r] of all) {
+            if (what !== 'ship' && what !== 'sign') continue;
+            if (r.left < map.left || r.right > map.right || r.top < map.top || r.bottom > map.bottom) wrong.push(what + ' off the map');
+            for (const [other, j, q] of all) {
+              if (r === q || (what === 'sign' && other === 'dock' && i === j)) continue;      // it hangs at the end of its dock
+              const over = Math.min(r.right, q.right) - Math.max(r.left, q.left), down = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+              // The corners of a slanting road or dock are empty, and two signs may touch.
+              if (Math.min(over, down) > (what === 'ship' && other !== 'road' && other !== 'dock' ? 1.5 : 4)) wrong.push(`${what} ${i} on ${other} ${j}: ${Math.min(over, down).toFixed(1)}`);
+            }
+          }
+          return wrong;
+        }, { tiles, seed });
+        assert.deepEqual(found, [], `${tiles} tiles, island ${seed}`);
+      }
     });
   }
 

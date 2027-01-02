@@ -390,7 +390,7 @@
    * map goes back to where it was, unless the player has moved it. */
   let home = null;
   const coarse = matchMedia('(pointer: coarse)');
-  const tiny = () => coarse.matches && MOST > CLOSE && scale(goal) < TINY;      // the small island is fine on every phone
+  const tiny = () => coarse.matches && LAND.right > SMALL.wide / 2 && scale(goal) < TINY;      // the small island is fine on every phone
   function approach(places) {
     if (!measure()) return;
     if (!places.length) {
@@ -441,17 +441,34 @@
     if (done) settleSoon();
   }
 
-  /* A new game: the whole island. `more` is what lies further out than the surf: { x, y } from the middle. */
-  function reset(topo, more = { x: 0, y: 0 }) {
-    COAST = coastOf(topo);
-    LAND = edgesOf(COAST);
+  /* How much sea there is round the island. `beyond` tells how far the ports reach from the middle, { x, y }. Their signs are
+   * larger where the map is smaller, and the map is smaller where the signs reach further, so this takes a few rounds. */
+  let beyond = null, fitted = '';
+  function fit() {
+    const at = svg.getBoundingClientRect(), shore = svg.querySelector('.map-shore'), sizes = Math.round(at.width) + ' ' + Math.round(at.height);
+    if (fitted === sizes) return;
+    fitted = sizes;
     WIDE = Math.round(2 * Math.max(-LAND.left, LAND.right)) + 92;
     TALL = 2 * Math.max(-LAND.top, LAND.bottom) + 84;
-    // On a large island the signs of the ports are larger, compared with the land.
-    WIDE = Math.max(WIDE, Math.ceil(2 * more.x + (more.x && Math.max(0, LAND.right - 260) * .3)));
-    TALL = Math.max(TALL, Math.ceil(2 * more.y + (more.y && Math.max(0, LAND.bottom - 240) * .35)));
-    MOST = CLOSE * Math.max(WIDE / SMALL.wide, TALL / SMALL.tall, 1);
+    for (let round = 0; round < 8; round++) {
+      if (at.width && at.height) shore.style.setProperty('--sign', IT.PortArt.signSize(Math.min(at.width / WIDE, at.height / TALL)));
+      const { x, y } = beyond(), wide = Math.ceil(2 * x), tall = Math.ceil(2 * y);
+      if (wide <= WIDE + 1 && tall <= TALL + 1) break;
+      WIDE = Math.max(WIDE, wide);
+      TALL = Math.max(TALL, tall);
+    }
+    const { width, height } = at.width && at.height ? at : { width: 1, height: 1 };
+    MOST = CLOSE * Math.max(1, Math.min(width / SMALL.wide, height / SMALL.tall) / Math.min(width / WIDE, height / TALL));
     STEP = MOST ** (1 / Math.round(Math.log(MOST) / Math.log(1.6)));
+  }
+
+  /* A new game: the whole island. */
+  function reset(topo, reach = () => ({ x: 0, y: 0 })) {
+    COAST = coastOf(topo);
+    LAND = edgesOf(COAST);
+    beyond = reach;
+    fitted = '';
+    fit();
     home = null;
     down.clear();
     gesture = wanted = kept = lastTap = null;
@@ -463,6 +480,7 @@
   /* The window has another size, or other words lie over the map. What was in the middle stays there. */
   function resized() {
     const before = box;
+    if (beyond) fit();
     if (!measure()) return;
     if (Math.abs(box.k - before.k) > .001) { view = limit(goal); settle(); }
     if (kept) makeRoom(kept);

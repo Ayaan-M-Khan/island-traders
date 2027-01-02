@@ -589,7 +589,7 @@
   /* How far what is drawn here lies from the middle, so that the map has room for it. */
   function reachOf(node) {
     const { x, y, width, height } = node.getBBox();
-    return width ? { x: Math.max(-x, x + width) + 6, y: Math.max(-y, y + height) + 6 } : undefined;
+    return width ? { x: Math.max(-x, x + width) + 6, y: Math.max(-y, y + height) + 6 } : { x: 0, y: 0 };
   }
 
   /* The tiles. Those of one terrain take turns with its pictures, so that two alike are rarely close. */
@@ -620,10 +620,9 @@
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
     aim(null);
-    layer.shore.style.setProperty('--sign', 1);
     drawShore(state);
     IT.Minimap.board(state);
-    IT.Camera.reset(topo, reachOf(layer.shore));
+    IT.Camera.reset(topo, () => reachOf(layer.shore));
   }
 
   /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.

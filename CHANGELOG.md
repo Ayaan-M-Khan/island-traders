@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.1
+
+### Fixed
+- **Trading ships and shipwrecks no longer cover what matters.** From the land outwards there now come the dock, the sign and the ship. Their places follow the direction of the coast and keep clear of buildings, roads, docks, other signs and other ships, on every size of island. In narrow bays a ship lies further out.
+- All ships and signs stay on the map, also after a phone is turned.
+
+### Changed
+- A rope ties each sign to its dock. The numbers on the signs are larger on computers.
+- Ships keep the smaller size (72%) that Ayaan gave them, with the same pictures, colors and motion.
+
 ## 3.0.0 — Larger Islands, Ports and Shipwrecks
 
 ### Added

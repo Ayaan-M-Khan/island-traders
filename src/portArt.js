@@ -1,14 +1,15 @@
 /* portArt.js: how ports and shipwrecks look on the map, and how to point at one.
  *
  * Units are those of boardArt.js. Every port has three parts: a dock with a pier to each of its two
- * corners, a ship that floats in front of it, and a sign with the rate. A wreck has a sign with its offer.
+ * corners, a sign with the rate at its end, and a ship that floats further out. A wreck has a sign with its offer.
  *
  * Whoever has a building at a port can be seen from afar: the ship sets its sails and the sign turns, both in the
  * color of that player. (Two buildings never stand on neighboring corners, so a port has one owner at most.) A
  * wreck has a small flag for every player who reaches it.
  *
  * Signs are as large on a small map as on a large one. camera.js says how much larger than the drawing
- * around them in --sign. They then grow towards the open sea and not over the land.
+ * around them in --sign. They then grow towards the open sea and not over the land,
+ * and the ships make room for them.
  *
  * 1 places   2 pictures, stored once in defs()   3 one port or wreck   4 words   5 keeping the map up to date
  * 6 pointing at one
@@ -22,16 +23,95 @@
 
   /* ---- 1. Places ------------------------------------------------------------------------------ */
 
-  /* The middle of the path, the way to the sea from there, and where the keel and the sign go. `half` is half the
-   * size of the sign, and `grow` the way it has to go as it gets larger. */
-  function berth(topo, edge, half) {
+  /* From the land outwards come the dock, then the sign, then the ship, and nothing may cover anything else: not a place for
+   * a building, a road, or another ship. Where the sea lies at the side, a ship behind the sign would take too much room from
+   * the island, so there it lies above or below the sign.
+   *
+   * Signs and ships have a place { x, y } from the middle of their path, and { gx, gy } is how far that moves when the signs
+   * get larger. places() tries several for each and takes the first good one. In a narrow bay that may be further out. */
+  const SHIP_SCALE = .72;              // ships are small, so that the signs stand out
+  const SHIP = { left: -21, right: 21, top: -29, bottom: 5 };      // what a floating ship takes up, from its keel
+  const HOME = { left: -21, right: 18, top: -29, bottom: 12 };     // and a building, from its corner
+  const SPOT = { left: -6, right: 6, top: -6, bottom: 6 };         // and a piece of a road or a dock
+  const GAP = 3;
+
+  function shoreOf(topo, edge) {
     const e = topo.edges[edge], a = topo.vertices[e.a], b = topo.vertices[e.b], sea = IT.Ports.water(topo, edge);
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, far = Math.hypot(sea.x - x, sea.y - y), out = { x: (sea.x - x) / far, y: (sea.y - y) / far };
-    // Ships lie as close to the land as they can, because on a small screen the sea takes its room from the island.
-    const aside = Math.abs(out.y) < .1, keel = { x: out.x * (aside ? 35 : 42), y: aside ? 8 : out.y * 42 + (out.y < 0 ? 3 : 2) };
-    // On an upper or lower shore two signs may come close to each other, so there they also move towards their paths.
-    const grow = { x: aside ? out.x * half.x * .3 : out.x * -8, y: out.y * half.y * .7 };
-    return { x, y, out, keel, sign: { x: aside ? out.x * 29 : keel.x, y: keel.y + half.y }, grow, turn: Math.atan2(out.y, out.x) * 180 / Math.PI - 90 };
+    return { x, y, out, aside: Math.abs(out.y) < .1, turn: Math.atan2(out.y, out.x) * 180 / Math.PI - 90 };
+  }
+  /* Where a sign may go: at the end of the dock, then further out, or a little along the coast. If only the large signs of a
+   * small map need that, it grows with them, and close up every sign is at its dock. */
+  function signsFor({ out, aside, half, dock }, most) {
+    const east = Math.sign(out.x), south = Math.sign(out.y), grow = dock ? .75 : 1, all = [];
+    for (const more of [0, 7, 14, 24, 36, 52]) for (const slide of [0, -8, 8, -18, 18, -28, 28, -42, 42]) for (const late of most > 1 && (more || slide) ? [1, 0] : [0]) {
+      const now = 1 - late, then = late / (most - 1 || 1), cost = (more * .1 + Math.abs(slide) * .05) * (late ? 1 : 5);
+      all.push({ cost, ...(aside ? { x: east * ((dock ? 35 : 21) + half.x + more * now), y: slide * now, gx: east * (grow * half.x + more * then), gy: slide * then }
+        : { x: out.x * 42 + slide * now, y: south * ((dock ? 40 : 19) + half.y + more * now), gx: out.x * -8 + slide * then, gy: south * (grow * half.y + more * then) }) });
+    }
+    return all;
+  }
+  /* Where its ship may go: beyond the sign, seen from the land, or beside it. */
+  function shipsFor({ out, aside, half, sign }) {
+    const east = Math.sign(out.x), all = [];
+    const lie = (cost, x, y, side, down) => all.push({ cost, x: sign.x + x, y: sign.y + y, gx: sign.gx + side * half.x, gy: sign.gy + down * half.y });
+    for (const more of [0, 8, 18, 30, 44]) {
+      for (const slide of [0, 12, 24, -12, -24]) {
+        const cost = more * .1 + Math.abs(slide) * .04, above = -half.y - SHIP.bottom - GAP - more, below = half.y - SHIP.top + GAP + more;
+        if (aside || out.y < 0) lie(cost, east * slide, above, 0, -1);
+        if (aside || out.y > 0) lie(cost + (aside ? .5 : 0), east * slide, below, 0, 1);
+      }
+      lie(3 + more * .1, east * (half.x + SHIP.right + GAP + more), 12, east, 0);
+    }
+    return all;
+  }
+
+  let known = { key: '' };
+  /* The places of all ports, and then of all wrecks. The same island always has the same ones. */
+  function places(state, topo) {
+    const key = [topo.hexes.length, ...topo.hexes.map(h => Math.round(h.x + h.y * 31)), ...state.ports.map(p => p.edge), 'w', ...state.wrecks.map(w => w.edge)].join();
+    if (known.key === key) return known.list;
+    const list = [...state.ports.map(p => ({ ...shoreOf(topo, p.edge), half: SIGN, dock: true })), ...state.wrecks.map(w => ({ ...shoreOf(topo, w.edge), half: BOARD, dock: false }))];
+    // The signs as large as close up, and as on a phone that shows the whole island.
+    const most = Math.max(1, .15 + .31 * Math.sqrt(topo.hexes.length)), sizes = [1, .6 + .4 * most, .25 + .75 * most, most], taken = sizes.map(() => []);
+    const put = (x, y, r) => ({ left: x + r.left, right: x + r.right, top: y + r.top, bottom: y + r.bottom });
+    const fixed = (x, y, r) => taken.forEach(t => t.push(put(x, y, r)));
+    for (const { a, b } of topo.edges.filter(e => e.hexes.length === 1)) {
+      const p = topo.vertices[a], q = topo.vertices[b];
+      fixed(p.x, p.y, HOME);
+      fixed(q.x, q.y, HOME);
+      for (const t of [.3, .5, .7]) fixed(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, SPOT);
+    }
+    for (const { x, y, out, dock } of list) if (dock) for (const [u, v] of [[-12, 26], [0, 26], [12, 26], [-18, 16], [18, 16]]) fixed(x + out.x * v - out.y * u, y + out.y * v + out.x * u, SPOT);
+
+    const boxAt = (b, it, shape, i) => put(b.x + it.x + it.gx * (sizes[i] - 1), b.y + it.y + it.gy * (sizes[i] - 1), shape(sizes[i]));
+    // What lies far out at the side makes the whole island smaller on a phone.
+    const side = 40 + Math.max(...topo.vertices.map(v => Math.abs(v.x))), wide = r => Math.max(0, r.right - side, -side - r.left);
+    const over = (r, s) => Math.max(0, Math.min(Math.min(r.right, s.right) - Math.max(r.left, s.left), Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top)));
+    function choose(b, all, shape) {
+      let best = null, least = Infinity;
+      for (const it of all) {
+        let cost = it.cost;
+        for (let i = 0; i < sizes.length && cost < least; i++) { const r = boxAt(b, it, shape, i); cost += .1 * wide(r); for (const s of taken[i]) cost += 8 * over(r, s); }
+        if (cost < least) { best = it; least = cost; }
+      }
+      return best;
+    }
+    /* One after the other, and then once more, because the first did not know where the others would go. */
+    function settle(name, options, shape) {
+      const first = taken[0].length;
+      list.forEach((b, n) => { b[name] = choose(b, options(b), k => shape(b, k)); taken.forEach((t, i) => { t[first + n] = boxAt(b, b[name], k => shape(b, k), i); }); });
+      const away = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+      list.forEach((b, n) => {
+        taken.forEach(t => { t[first + n] = away; });
+        b[name] = choose(b, options(b), k => shape(b, k));
+        taken.forEach((t, i) => { t[first + n] = boxAt(b, b[name], k => shape(b, k), i); });
+      });
+    }
+    settle('sign', b => signsFor(b, most), ({ half }, k) => ({ left: -half.x * k - 2, right: half.x * k + 2, top: -half.y * k - 2, bottom: half.y * k + 2 }));
+    settle('ship', shipsFor, () => SHIP);
+    known = { key, list };
+    return list;
   }
   const SIGN = { x: 22.5, y: 9.5 }, BOARD = { x: 16.5, y: 17 };      // half a sign of a port, and of a wreck
 
@@ -93,32 +173,41 @@
   const plate = ({ x, y }, more = '') => `<rect class="port-ring" x="${-x - 2.5}" y="${-y - 2.5}" width="${2 * x + 5}" height="${2 * y + 5}" rx="8.5"/>` +
     `<rect class="port-plate" x="${-x}" y="${-y}" width="${2 * x}" height="${2 * y}" rx="6.5"/>${more}`;
   /* The custom properties are numbers, because styles.css multiplies them. */
-  const sign = ({ sign: s, grow }, inside) => `<g class="port-sign" style="--x:${n(s.x)};--y:${n(s.y)};--gx:${n(grow.x)};--gy:${n(grow.y)}">${inside}</g>`;
-  // Shrink only the floating artwork, leaving the trade signs and their hit targets full size.
-  const SHIP_SCALE = 0.72;
+  const spot = ({ x, y, gx, gy }) => `style="--x:${n(x)};--y:${n(y)};--gx:${n(gx)};--gy:${n(gy)}"`;
+  const sign = (b, inside) => `<g class="port-sign" ${spot(b.sign)}>${inside}</g>`;
+  /* A rope from the end of the dock to its sign, for when that had to go further away. */
+  const rope = ({ out, sign: s }) => {
+    const x = out.x * 30, y = out.y * 30, flat = v => (Math.abs(v) < .5 ? .5 : v);
+    return `<g transform="${at({ x, y })}"><path class="port-rope" d="M0 0L1 1" style="--x:${n(flat(s.x - x))};--y:${n(flat(s.y - y))};--gx:${n(s.gx)};--gy:${n(s.gy)}"/></g>`;
+  };
+  // Only the floating picture is smaller. The sign, and what a finger can hit, keep their full size.
+  const ship = (b, inside) => `<g class="port-keel" ${spot(b.ship)}><g transform="scale(${SHIP_SCALE})">${inside}</g></g>`;
   const float = (i, inside) => `<g class="port-ship" style="--d:${-(i * 1.7 % 6).toFixed(1)}s">${inside}</g>`;      // not all in step
   const box = (kind, i, b, { look, color, ink, label, tip }, inside) =>
     `<g class="${kind}${look}" data-${kind}="${i}" data-x="${n(b.x + b.sign.x)}" data-y="${n(b.y + b.sign.y)}" data-tip="${tip}" role="button" tabindex="-1" aria-haspopup="dialog" aria-label="${label}"${
       color ? ` style="--pc:${color};--ink:${ink}"` : ''} transform="${at(b)}">${inside}</g>`;
 
-  function port(state, topo, seat, { edge, kind }, i) {
-    const b = berth(topo, edge, SIGN), id = ownerOf(state, topo, edge), owned = id !== undefined, ship = kind === 'any' ? 'brig' : 'sloop';
+  function port(state, topo, seat, b, { edge, kind }, i) {
+    const id = ownerOf(state, topo, edge), owned = id !== undefined, hull = kind === 'any' ? 'brig' : 'sloop';
     return box('port', i, b, { look: (owned ? ' is-open' : '') + (owned && id === seat ? ' is-mine' : ''), ...(owned ? IT.SEATS[id] : {}), label: label(state, 'port', i, seat), tip: tip(state, 'port', i, seat) },
-      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g><g transform="${at(b.keel, ` scale(${SHIP_SCALE})`)}">${float(i, use(ship) + use(ship + (owned ? '-sails' : '-furled'), ' class="port-sails"'))}</g>` +
+      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g>${rope(b)}${ship(b, float(i, use(hull) + use(hull + (owned ? '-sails' : '-furled'), ' class="port-sails"')))}` +
       sign(b, plate(SIGN) + text(-8.2, 4.8, IT.PORT_RATE[kind === 'any' ? 'any' : 'own'] + ':1') + (kind === 'any' ? icon('any', 12.8, 0) : `<circle class="port-disc" cx="12.800" r="8"/>${icon(kind, 12.8, 0, 14)}`)));
   }
 
-  function wreck(state, topo, seat, { edge, give, get, done }, i) {
-    const b = berth(topo, edge, BOARD), ids = reachOf(state, i), mine = ids.includes(seat), used = mine && done.includes(seat);
+  function wreck(state, seat, b, { give, get, done }, i) {
+    const ids = reachOf(state, i), mine = ids.includes(seat), used = mine && done.includes(seat);
     const flag = (id, k) => `<g transform="translate(${n((k - (ids.length - 1) / 2) * 9)} -12)"><path d="M0 0V-13" stroke="${DARK}" stroke-width="1.600"/><path d="M0-13.500L8.500-10.500L0-7.500z" fill="${IT.SEATS[id].color}" stroke="#14262b" stroke-width=".9"/></g>`;
     const row = (y, { res, n }) => text(-8.500, y + 4.6, n) + icon(res, 5.5, y, 14);
     return box('wreck', i, b, { look: (mine ? ' is-open is-mine' : '') + (used ? ' is-used' : ''), ...(mine ? IT.SEATS[seat] : {}), label: label(state, 'wreck', i, seat), tip: tip(state, 'wreck', i, seat) },
-      `<g transform="${at(b.keel, ` scale(${SHIP_SCALE})`)}">${float(i + 3, use('wreck') + ids.map(flag).join(''))}</g>` +
+      ship(b, float(i + 3, use('wreck') + ids.map(flag).join(''))) +
       sign(b, plate(BOARD, '<path class="port-half" d="M-13.500 0H-5.500M5.500 0H13.500"/><path class="port-arrow" d="M-4-1.800L0 2L4-1.800"/>') + row(-8.6, give) + row(8.8, get)));
   }
 
   /* Everything there is, as markup: first the ports and then the wrecks, in the order of the state. */
-  const layer = (state, topo, seat) => [...state.ports.map((p, i) => port(state, topo, seat, p, i)), ...state.wrecks.map((w, i) => wreck(state, topo, seat, w, i))];
+  function layer(state, topo, seat) {
+    const all = places(state, topo), ports = state.ports.length;
+    return [...state.ports.map((p, i) => port(state, topo, seat, all[i], p, i)), ...state.wrecks.map((w, i) => wreck(state, seat, all[ports + i], w, i))];
+  }
 
   /* ---- 4. Words ------------------------------------------------------------------------------------------- */
 
@@ -173,9 +262,10 @@
     }
   }
 
-  /* How large the signs should be where the map has so many pixels per unit: the numbers are never
-   * smaller than 10 pixels, and close up they do not grow as fast as the map. */
-  const signSize = pixels => Math.max(10 / 13.5 / pixels, Math.min(1, Math.sqrt(1.5 / pixels))).toFixed(3);
+  /* How large the signs should be where the map has so many pixels per unit: the numbers are never smaller than
+   * 12 pixels, or 10 on a small screen, and close up they do not grow as fast as the map. */
+  const small = matchMedia('(max-width: 999px), (max-height: 520px)');
+  const signSize = pixels => Math.max((small.matches ? 10 : 12) / 13.5 / pixels, Math.min(1, Math.sqrt(1.5 / pixels))).toFixed(3);
 
   /* inspect(kind, index) comes from portDialog.js. */
   IT.PortArt = { defs, layer, animate, signSize, words, usersOf, opened };

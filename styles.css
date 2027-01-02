@@ -2728,8 +2728,10 @@ section > .share p { flex-basis: 100%; }
 .port, .wreck { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .port:focus, .wreck:focus { outline: none; box-shadow: none; }
 
-/* Each keeps its distance from the land, however large camera.js wants the signs to be. */
+/* Each keeps its distance from the land, however large camera.js wants the signs to be. The ships make room for them. */
+.port-keel { transform: translate(calc(1px * (var(--x) + var(--gx) * (var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * (var(--sign) - 1)))); }
 .port-sign { transform: translate(calc(1px * (var(--x) + var(--gx) * (var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * (var(--sign) - 1)))) scale(var(--sign)); }
+.port-rope { fill: none; stroke: #3d2817; stroke-width: 1.6px; stroke-dasharray: 3 1.5; vector-effect: non-scaling-stroke; transform: scale(calc(var(--x) + var(--gx) * (var(--sign) - 1)), calc(var(--y) + var(--gy) * (var(--sign) - 1))); }
 .port-sign text { fill: #213c3d; font: 800 13.5px/1 var(--sans); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .port-plate { fill: #fff6dd; stroke: #3d2817; stroke-width: 1.4; }
 .port-disc { fill: #fff6dd; }
