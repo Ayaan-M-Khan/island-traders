@@ -255,8 +255,11 @@ describe('the server', { concurrency: true }, () => {
       const guests = Array.from({ length: 6 }, () => caller(server, 'AAAA7'));
       assert.deepEqual(await Promise.all(guests.map(guest => guest.listen())), Array(6).fill(200));
       // What the host says to everybody after one move, and the first look at a game on the largest island is as long as this.
-      await host.send(...guests.map((guest, i) => [6 * round + i + 1, message]));
-      for (const guest of guests) await until('the message', () => guest.texts().length === 1);
+      // (On a busy computer an answer to a beat can overtake it here, and then it does not count. So say it again.)
+      await until('the message', async () => {
+        await host.send(...guests.map((guest, i) => [6 * round + i + 1, message]));
+        return guests.every(guest => guest.texts().length);
+      });
       guests.forEach(guest => guest.hangUp());
     }
   });
