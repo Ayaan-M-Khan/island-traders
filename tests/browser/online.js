@@ -404,6 +404,8 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     await stage(ayla, middle(1));
     await ben.prompt('Build, trade or end your turn');
 
+    await ben.run(() => { IT.game.state.ports = []; });      // like the scene. Hosts send the shore only once
+
     // A reload in the middle of the turn loses nothing.
     const before = await text(ben);
     await ben.page.reload();
