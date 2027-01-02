@@ -1016,7 +1016,13 @@ test('the keyboard of a phone covers neither the field nor its button', PHONE, a
       await keyboard(tall, offset);
       assert.deepEqual(await seen('#room-name'), [], `the name at ${size}`);
       await g.page.focus('#room-code');
-      assert.deepEqual(await seen('#room-code', '[data-do="room-join"]'), [], `the code at ${size}`);
+      const lost = await seen('#room-code', '[data-do="room-join"]');
+      if (lost.length) assert.fail(`the code at ${size}, offset ${offset}: ` + await g.page.evaluate(() => {
+        const body = document.querySelector('dialog .dialog-body'), at = q => { const { top, bottom } = document.querySelector(q).getBoundingClientRect(); return [top, bottom].map(Math.round); };
+        const c = document.querySelector('#room-code').getBoundingClientRect(), there = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+        return JSON.stringify({ front: document.hasFocus(), focus: document.activeElement.id, typing: !!document.querySelector('.typing'), scroll: [body.scrollTop, body.clientHeight, body.scrollHeight], body: at('dialog .dialog-body'), code: at('#room-code'),
+          view: [visualViewport.offsetTop, visualViewport.height, innerHeight], keyboard: document.querySelector('.typing, dialog').style.cssText, there: there && there.outerHTML.slice(0, 90) });
+      }));
       await keyboard(0);
     }
     assert.ok(await g.page.evaluate(() => Math.abs(document.querySelector('dialog').getBoundingClientRect().bottom - innerHeight) < 1), 'and down again');

@@ -287,6 +287,7 @@ test('large labels and high contrast work at once, and are remembered', {}, asyn
   await show(g, 'settings');
   await g.pick('bigLabels');
   await g.pick('contrast');
+  await g.page.waitForFunction(h => document.querySelector('.ba-token text').getBoundingClientRect().height > h * 1.25, before.number).catch(() => { /* the next line says what is wrong */ });
   const now = await size();
   assert.ok(now.number > before.number * 1.25 && now.sign > before.sign * 1.25, JSON.stringify([before, now]));
   assert.notEqual(now.ink, before.ink);
