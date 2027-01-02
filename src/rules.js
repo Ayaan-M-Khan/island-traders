@@ -357,6 +357,10 @@
       state.answers = {};
       state.tradedThisTurn = {};
       emit('turn', { player: state.current });
+      if (state.current === 0 && state.wrecks.length) {      // a new round
+        state.wrecks = IT.Ports.tide(state.wrecks, state.rng);
+        log(state, null, 'The tide brings new offers to the shipwrecks.', 'trade');
+      }
     }
   };
 

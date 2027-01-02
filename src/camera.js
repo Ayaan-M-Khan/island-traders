@@ -152,6 +152,7 @@
     svg.style.transform = '';
     // Only for those who need it: the browser would go through the whole drawing otherwise.
     for (const layer of svg.querySelectorAll('.map-shore, .map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
+    svg.querySelector('.map-shore').style.setProperty('--sign', IT.PortArt.signSize(scale(view)));
     panel.classList.remove('is-moving');
     panel.classList.toggle('is-close', z > 1);
     label();
@@ -446,16 +447,17 @@
     LAND = edgesOf(COAST);
     WIDE = Math.round(2 * Math.max(-LAND.left, LAND.right)) + 92;
     TALL = 2 * Math.max(-LAND.top, LAND.bottom) + 84;
+    // On a large island the signs of the ports are larger, compared with the land.
+    WIDE = Math.max(WIDE, Math.ceil(2 * more.x + (more.x && Math.max(0, LAND.right - 260) * .3)));
+    TALL = Math.max(TALL, Math.ceil(2 * more.y + (more.y && Math.max(0, LAND.bottom - 240) * .35)));
     MOST = CLOSE * Math.max(WIDE / SMALL.wide, TALL / SMALL.tall, 1);
-    WIDE = Math.max(WIDE, Math.ceil(2 * more.x));
-    TALL = Math.max(TALL, Math.ceil(2 * more.y));
     STEP = MOST ** (1 / Math.round(Math.log(MOST) / Math.log(1.6)));
     home = null;
     down.clear();
     gesture = wanted = kept = lastTap = null;
     view = WHOLE;
     settle();
-    measure();
+    if (measure()) settle();      // once more: the marks and signs depend on how large the new map is here
   }
 
   /* The window has another size, or other words lie over the map. What was in the middle stays there. */

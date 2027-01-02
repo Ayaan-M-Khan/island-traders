@@ -300,13 +300,17 @@
     const terrain = terrains(count, stream(0)), rng = stream(1);
     if (wish.fair) spread(shape.hexes, terrain, stream(2));
     const order = ranking(shape, terrain, wish, rng), steps = ladder(order.length, wish.abundance, wish.apart);
-    const tiles = terrain.map(t => ({ terrain: t, token: null }));
     // Ranks come in pairs, one for the numbers below 7 and one for those above, so both sides stay even.
-    for (let r = 0, low; r < order.length; r++) {
-      low = r % 2 ? !low : nextRandom(rng) < 0.5;
-      tiles[order[r]].token = low ? 1 + steps[r] : 13 - steps[r];
-    }
-    return { tiles, ...IT.Ports.place(shape, tiles, settings, stream(3)) };
+    const low = [];
+    for (let r = 0; r < order.length; r++) low.push(r % 2 ? !low[r - 1] : nextRandom(rng) < 0.5);
+    const number = steps => {
+      const tiles = terrain.map(t => ({ terrain: t, token: null }));
+      order.forEach((id, r) => { tiles[id].token = low[r] ? 1 + steps[r] : 13 - steps[r]; });
+      return tiles;
+    };
+    // Ports keep away from the best tiles of their own resource. Those of Classic decide, or the ships would sail about with the slider.
+    const usual = wish.abundance === 25 ? steps : ladder(order.length, 25, wish.apart);
+    return { tiles: number(steps), ...IT.Ports.place(shape, number(usual), settings, stream(3)) };
   }
 
   IT.Board = { topo, topoFor, topoOf, tilesFor, generate, plenty, pips, nextRandom, shuffle };

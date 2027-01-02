@@ -29,6 +29,7 @@ function check(name, options, play) {
     const b = await browser;
     if (typeof b === 'string') return t.skip(b);
     const g = await open(b, options);
+    if (options.bare) await g.page.evaluate(() => { IT.game.state.ports = []; IT.UI.newBoard(); });      // no ships in the way
     try { await play(Object.assign(g, await tools(g))); } finally { await g.close(); }
     assert.deepEqual(g.problems, [], 'the console stays empty');
   });
@@ -138,7 +139,7 @@ const spots = { vertex: topo.vertices, hex: topo.hexes, edge: topo.edges.map(e =
 describe('The map', { concurrency: 2 }, () => {
   /* ---- Looking closer ---- */
 
-  check('two fingers zoom around the point between them, and take it along', PHONE, async g => {
+  check('two fingers zoom around the point between them, and take it along', { ...PHONE, bare: true }, async g => {
     const whole = await g.frame();
     const c = await g.centre(), from = [{ x: c.x - 40, y: c.y }, { x: c.x + 40, y: c.y }], point = await g.under(c);
     const to = [{ x: c.x - 70, y: c.y + 30 }, { x: c.x + 110, y: c.y + 30 }];
@@ -208,7 +209,7 @@ describe('The map', { concurrency: 2 }, () => {
     assert.equal(await g.bar(), false, 'that tap only stopped the map');
   });
 
-  check('buttons, keys, wheel and mouse', {}, async g => {
+  check('buttons, keys, wheel and mouse', { bare: true }, async g => {
     assert.equal(await g.page.isVisible('[data-do="zoom:all"]'), false);
     await g.key('+');
     assert.ok(Math.abs(await g.zoom() - 1.587) < .01);
@@ -354,7 +355,7 @@ describe('The map', { concurrency: 2 }, () => {
     assert.equal((await g.state()).roads[path(18, 9)], 0);
   });
 
-  check('fingers that move, or are too many, or are far from any place, choose nothing', { ...PHONE, settings: { confirm: false } }, async g => {
+  check('fingers that move, or are too many, or are far from any place, choose nothing', { ...PHONE, bare: true, settings: { confirm: false } }, async g => {
     const at = await g.spot(topo.vertices[25]), other = await g.spot(topo.vertices[36]);
     await g.fingers([at], [{ x: at.x + 40, y: at.y }]);
     await g.fingers([at, other], [at, other], { steps: 1 });
@@ -614,7 +615,7 @@ describe('The map', { concurrency: 2 }, () => {
       IT.PortArt.layer = (state, topo) => ['port', 'wreck'].map(kind => state[kind + 's'].map(({ edge }, i) => {
         const a = topo.vertices[topo.edges[edge].a], b = topo.vertices[topo.edges[edge].b], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
         return `<g class="${kind}" role="button" aria-label="${kind} ${i}" data-${kind}="${i}" transform="translate(${x + x * .1} ${y + y * .1})"><circle r="26" fill="#fff"/></g>`;
-      }).join('')).join('');
+      })).flat();
       IT.PortArt.inspect = (kind, i) => window.asked.push([kind, i]);
       IT.UI.newBoard();
     });

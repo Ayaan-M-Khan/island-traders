@@ -51,14 +51,12 @@
    * everything in it is at a place that this island has. */
   const few = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
   const full = (list, test, most = 400) => Array.isArray(list) && list.length <= most && list.every(x => !!x && test(x));
-  const cards = (c, most) => !!c && IT.RESOURCES.includes(c.res) && few(c.n, most);
 
   function soundLand({ tiles, ports, wrecks, raider, players }) {
     if (!full(tiles, t => !!IT.TERRAIN_NAMES[t.terrain] && (t.token === null || few(t.token, 12)), TILES.most) || tiles.length < TILES.least) return false;
     const { coast } = IT.Board.topoOf({ tiles }), shore = [...ports || [], ...wrecks || []].map(p => p && p.edge);
     return few(raider, tiles.length - 1) && shore.every(edge => coast.includes(edge)) && new Set(shore).size === shore.length &&
-      full(ports, p => p.kind === 'any' || IT.RESOURCES.includes(p.kind)) &&
-      full(wrecks, w => cards(w.give, 9) && cards(w.get, 9) && Array.isArray(w.done) && w.done.length <= players.length && w.done.every(id => !!players[id]));
+      IT.Ports.sound({ tiles, ports, wrecks, players });
   }
   function soundLimits({ limits }) {
     return !!limits && few(limits.goal, 20) && limits.goal > 0 && few(limits.supply, 400) &&

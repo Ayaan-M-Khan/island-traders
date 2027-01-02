@@ -795,6 +795,8 @@
       const loot = e.res && '1 ' + low(e.res);
       if (e.type === 'steal' && e.victim === ME) toast(`${nameOf(e.player)} took ${loot} from you`, 'bad', 'raider', told(loot));
       if (e.type === 'steal' && e.player === ME) toast(`You took ${loot} from ${nameOf(e.victim)}`, 'good', e.res, told(loot));
+      const port = e.type === 'build' && e.piece === 'outpost' && e.player === ME && IT.PortArt.opened(state, e.vertex);
+      if (port) toast(port, 'good', 'trade');
       if (e.type === 'buyCard' && e.player === ME) toast('You drew ' + IT.CARDS[e.card].name, 'good', 'card');
       if (e.type === 'raiderRoll') toast('A 7! The raider is on the move', '', 'raider', true);
       if (e.type === 'trade' && e.with === ME) toast('You traded with ' + nameOf(e.player), 'good', 'trade', true);

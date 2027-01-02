@@ -280,9 +280,10 @@
     tiny = IT.Camera.tiny();
     const here = under(x, y), berth = berthUnder(x, y, here);
     if (berth) { inspect(berth); return true; }
-    if (here && here !== aimed) IT.Camera.magnify(x, y);
-    if (here) here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
-    return Boolean(here);
+    if (!here) return nearBerth(x, y);
+    if (here !== aimed) IT.Camera.magnify(x, y);
+    here.node.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, pointerType }));
+    return true;
   }
 
   const coarse = matchMedia('(pointer: coarse)');
@@ -353,6 +354,14 @@
     return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) < distance(pick, at) * IT.Camera.pixels() ? node : null;
   }
 
+  /* Nothing to choose here, but perhaps a ship within reach of the finger. */
+  function nearBerth(x, y) {
+    const far = node => { const r = node.getBoundingClientRect(); return Math.hypot(Math.max(0, r.left - x, x - r.right), Math.max(0, r.top - y, y - r.bottom)); };
+    const [near] = berths().sort((a, b) => far(a) - far(b));
+    if (!near || far(near) > REACH / 2) return false;
+    inspect(near);
+    return true;
+  }
   function onBerthKey(e, berth) {
     const all = berths(), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
     if (step) all[(all.indexOf(berth) + step + all.length) % all.length].focus();
@@ -361,15 +370,19 @@
     e.preventDefault();
   }
 
-  let shore = null;                  // the markup that lies there
+  let shore = null;                  // the markup of everything that lies there
   function drawShore(state) {
-    const markup = IT.PortArt.layer(state, topo, you);
-    if (markup === shore) return;
-    shore = markup;
-    const held = layer.shore.contains(document.activeElement) ? berths().indexOf(document.activeElement) : -1;
-    layer.shore.innerHTML = markup;
-    berths().forEach((node, i) => node.setAttribute('tabindex', i === Math.max(0, held) ? 0 : -1));
-    if (held >= 0 && berths()[held]) berths()[held].focus({ preventScroll: true });
+    const now = IT.PortArt.layer(state, topo, you);
+    // Only what looks different is drawn again, so that the other ships go on floating.
+    now.forEach((markup, i) => {
+      if (shore && markup === shore[i]) return;
+      const node = make(markup), old = berths()[i], held = old && old === document.activeElement;
+      node.setAttribute('tabindex', old ? old.getAttribute('tabindex') : i ? -1 : 0);      // one stop for all of them
+      if (old) old.replaceWith(node); else layer.shore.append(node);
+      if (held) node.focus({ preventScroll: true });
+    });
+    for (const old of berths().slice(now.length)) old.remove();
+    shore = now;
   }
 
   /* ---- 6. Motion ------------------------------------------------------------------------------------ */
@@ -549,7 +562,7 @@
     const wx = IT.Weather ? IT.Weather.createPlan({ seed: 17 }) : null;
     const weather = where => (wx ? `<g class="map-weather">${IT.Weather[`render${where}Markup`](wx)}</g>` : '');
     svg.innerHTML = Art.defs() + (wx ? IT.Weather.renderDefs() : '') + '<defs id="map-ghosts"></defs><defs id="map-pictures"></defs>' +
-      `<defs>${IT.PortArt.defs()}</defs>` +
+      IT.PortArt.defs() +
       '<g class="map-sea"></g>' + weather('Sea') + '<g class="map-ground"></g>' +
       // The clouds pass over the land, but never over numbers and pieces.
       LAYERS.map(name => `<g class="map-${name}"${['picks', 'shore'].includes(name) ? '' : ' aria-hidden="true"'}></g>${name === 'tiles' ? weather('Sky') : ''}`).join('');
@@ -607,6 +620,7 @@
     layer.raider.innerHTML = Art.raider(0, 0);
     raider = { node: layer.raider.firstElementChild, hex: null, from: null };
     aim(null);
+    layer.shore.style.setProperty('--sign', 1);
     drawShore(state);
     IT.Minimap.board(state);
     IT.Camera.reset(topo, reachOf(layer.shore));
@@ -630,6 +644,7 @@
   function animate(state, events) {
     if (document.hidden) return;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!calm) IT.PortArt.animate(layer.shore, events);
     for (const e of events) {
       if (e.type === 'build' && !calm) {
         lend(e.piece === 'road' ? 'roads' + e.edge : 'buildings' + e.vertex, 'is-new', e.piece === 'haven' ? 700 : 580);

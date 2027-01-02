@@ -16,10 +16,10 @@ const { topo } = B;
 
 /* ---- Setting a scene ---------------------------------------------------------------------- */
 
-/* A game past the opening: player 0 is in the main phase and the map is still empty. */
+/* A game past the opening: player 0 is in the main phase and the map is still empty. Ports have tests of their own. */
 function scene({ players = 4, phase = 'main', turn = 9, seats, settings } = {}) {
   const s = S.create({ ...IT.DEFAULT_SETTINGS, players, board: 'charted', ...settings }, 1, 1, seats);
-  return Object.assign(s, { phase, turn });
+  return Object.assign(s, { phase, turn, ports: [] });
 }
 
 /* The seats of an online game. The computer plays for the names with a star. */
@@ -992,7 +992,7 @@ test('a saved game goes on exactly as it would have', () => {
 
 test('blind but legal play never breaks the game, and a computer could take over at any moment', () => {
   const game = load(), moments = new Set();
-  for (let seed = 1; seed <= 11; seed++) {
+  for (let seed = 1; seed <= 16; seed++) {
     const s = S.create({ ...IT.DEFAULT_SETTINGS, players: 2 + seed % 3, ...WILD }, seed, seed * 77), random = game.AI.random = seeded(IT, seed);
     for (let i = 0; i < 700 && s.phase !== 'over'; i++) {
       const id = pickFrom(S.waitingOn(s), random), { proposal: o } = s;
