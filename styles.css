@@ -1144,7 +1144,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   .dock .turn-row .btn { grid-row: 1 / 3; padding: 4px; font-size: 16px; gap: 6px; }
   .dock .turn-row .icon { width: 21px; height: 21px; }
 }
-@media (max-width: 359px) and (min-height: 521px) { .brand-word { display: none; } }
+@media (max-width: 383px) and (min-height: 521px) { .brand-word { display: none; } }
 @media (max-width: 399px) and (min-height: 521px) { .prompt:has(.turn-clock) h2 { padding-left: 0; } }
 @media (max-width: 359px) { .dock .dash-turn { grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; } .dock .dash-turn .rolled { font-size: 11px; } .plaque .marks .icon { width: 13px; height: 13px; } .plaque .marks { gap: 0; right: 3px; } .dock .turn-row .icon { display: none; } .tab { gap: 4px; font-size: 14px; } }
 /* Where a phone is tall, everything gets a little larger. */
@@ -2798,7 +2798,7 @@ section > .share p { flex-basis: 100%; }
 /* ---- 1. The logo ------------------------------------------------------------------------ */
 .brand-logo { display: flex; align-items: center; gap: 11px; }
 .brand-mark { width: 44px; height: 44px; }
-.brand-word { display: block; width: auto; height: 31px; }
+.brand-word { width: auto; height: 31px; }
 .menu h1 { width: min(560px, 86vw, 62vh); text-shadow: none; }
 .menu h1 svg { display: block; width: 100%; height: auto; }
 @media (max-aspect-ratio: 4 / 5) { .menu h1 { width: min(560px, 84vw); } }
@@ -2808,3 +2808,59 @@ section > .share p { flex-basis: 100%; }
   .brand-word { height: 21px; }
 }
 @media (max-height: 480px) and (orientation: landscape) { .menu h1 { width: 236px; } }
+
+/* ---- 2. The tutorial: a card on the map, or inside a dialog, and a mark round what it is about ---------- */
+.coach {
+  position: fixed; z-index: 40; left: 0; top: 0; width: min(370px, calc(100vw - 20px)); padding: 10px 14px 14px;
+  border: 2px solid var(--gold); border-radius: 18px; background: var(--panel-hi); box-shadow: 0 8px 24px rgba(10, 30, 34, .4);
+}
+.coach[hidden], .coach-ring[hidden], .coach-next[hidden] { display: none; }
+.coach-head { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.coach-head i { flex: 1; height: 5px; border-radius: 9px; background: var(--line); overflow: hidden; }
+.coach-head i b { display: block; height: 100%; border-radius: inherit; background: var(--jungle); transform: scaleX(var(--done, 0)); transform-origin: 0 50%; transition: transform .3s; }
+.coach-head .btn { min-height: 44px; margin: -6px -8px -4px 0; padding: 0 12px; background: none; box-shadow: none; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.coach h2 { font-size: 20px; }
+.coach-say p { margin-top: 4px; font-size: 15px; line-height: 1.4; }
+.coach-say .explain-art { display: block; width: 168px; margin-top: 9px; }
+.coach-next { width: 100%; min-height: 44px; margin-top: 11px; }
+.coach.is-inside { position: static; flex: none; width: auto; margin: 10px var(--pr, 28px) 0 var(--pl, 28px); padding: 2px 12px 10px; box-shadow: none; }
+.coach.is-inside .coach-head .btn { margin-block: 0; }
+.coach-ring { position: fixed; z-index: 39; border: 4px solid #fff3b8; border-radius: 50%; box-shadow: 0 0 0 3px #8a5a12, inset 0 0 0 2px #8a5a12; pointer-events: none; }
+.coach ~ .dialog-body .reason { display: none; }       /* the card says what to do, so the other rows need not say why not */
+/* What these say is on the card already, and they would lie over the map. */
+:root:has(.coach) .toast:not(.bad) { display: none; }
+[data-coach] { scroll-margin: 16px 0 44px; outline: 4px solid #b9770e !important; outline-offset: 2px; box-shadow: 0 0 0 2px #fff3b8 !important; border-radius: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .coach-ring { animation: coach-ring 1.3s ease-in-out infinite; }
+  [data-coach] { animation: coach-mark 1.3s ease-in-out infinite; }
+  @keyframes coach-ring { 50% { transform: scale(1.14); } }
+  @keyframes coach-mark { 50% { outline-offset: 5px; } }
+}
+@media (max-width: 999px), (max-height: 520px) {
+  .coach { padding: 4px 12px 11px; }
+  .coach h2 { font-size: 18px; }
+  .coach-say p { margin-top: 2px; font-size: 14px; line-height: 1.35; }
+  .coach-say .explain-art { width: 128px; }
+  .coach-next { margin-top: 8px; }
+  /* A sheet has no room to spare: the words, and the way out beside them. */
+  .coach.is-inside { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; margin-top: 8px; padding: 3px 12px; }
+  .coach.is-inside .coach-head { order: 1; }
+  .coach.is-inside .coach-head > :not(.btn) { display: none; }
+  .coach.is-inside .coach-next { order: 2; grid-column: 1 / -1; margin: 2px 0 7px; }
+}
+@media (max-height: 520px) { .coach { width: min(262px, 31vw); } .coach-say .explain-art { display: none; } .coach-head i { visibility: hidden; } }
+
+/* ---- 3. Pictures that explain ports and trade links ------------------------------------------ */
+.explain-art { display: block; width: 180px; height: auto; flex: none; }
+.figures-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 12px; }
+.figures-row > :only-child { display: flex; align-items: center; gap: 16px; }
+.explain { margin: 0; }
+.explain figcaption { margin-top: 7px; font-size: 14px; line-height: 1.4; }
+.explain-all { margin-top: 10px; border-top: 1px solid var(--line); }
+.explain-all summary { padding: 12px 2px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.quay-access .explain-art { width: 150px; }
+@media (max-width: 480px) { .figures-row .explain { display: flex; align-items: center; gap: 12px; } .figures-row .explain-art { width: 124px; } .figures-row { grid-template-columns: 1fr; } .quay-access .explain-art { width: 128px; } }
+
+/* ---- 4. The offer in the start menu ------------------------------------------------------------ */
+.menu-more .invite { background: #fff3cf; color: var(--ink); box-shadow: 0 0 0 2.5px var(--gold), var(--shadow-sm); }
+@media (max-width: 480px) { .menu-more { gap: 8px; } .menu-more .btn { min-width: 0; padding-inline: 12px; } }

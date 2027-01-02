@@ -1,13 +1,16 @@
-# Island Traders
+# Khantan
 
 **[Play it at khantan.ai.studio](https://khantan.ai.studio/)**
 
 A browser strategy game about settling a hex-tile island. Play alone against one to six computer rivals, or online with friends who join your room with a code. Collect resources from dice rolls, build roads, outposts and havens, trade, and be the first to reach 10 victory points, or the goal you choose.
 
+Up to version 3.1 the game was called **Island Traders**. The repository still has that name, and games saved back then still open.
+
 ![A game for five on a large island with ports and a shipwreck, with the island, the players, the log and the dashboard](docs/screenshots/game.jpg)
 
 ## Features
 
+- A tutorial that you play: a small practice game with the real rules, which shows each step on the real screen and never touches your own game
 - Illustrated islands of 19, 37, 61 or 91 tiles, or any number in between, with a live preview before you start
 - A Resource Abundance slider from Scarce to Crazy, switches that keep strong numbers apart and share them out fairly, and a charted (fixed) island
 - Trading ports on the coast, and optional Shipwreck Traders with new offers every round
@@ -28,6 +31,8 @@ A browser strategy game about settling a hex-tile island. Play alone against one
 - Nothing to install and no build step
 
 ## How to play
+
+The quickest way in is the **Tutorial**, in the start menu and on phones also under **More**. It takes a few minutes. In short:
 
 Each turn, roll the dice, then build, trade and play cards as you like, and end your turn. Every tile with the rolled number pays each neighbouring outpost 1 card and each haven 2 cards. The supply holds 19 cards of each resource, and more with five or more players. If it cannot pay everyone owed a resource, nobody receives it, unless only one player is owed, who takes what is left.
 
@@ -100,11 +105,12 @@ When a 7 is rolled, every unguarded player holding more than 7 cards discards ha
 ### Trading and trade links
 
 - The market trades 4:1. With 3 or more trade links it trades 3:1, and with Market Day 2:1.
-- A building at a port improves your rate for good: 3:1 for everything at a general port, 2:1 for one resource at a special port. You always get the best rate that you have.
+- A port belongs to whoever builds an outpost or a haven at one of its two corners. A road is not enough, and nobody else can use it.
+- **3:1** means: give 3 cards of one kind, whichever you like, and take 1 of your choice. **2:1** is cheaper, but only for the resource on the sign of that port. You always get the best rate that you have.
 - With Shipwreck Traders switched on, a road or building beside a wreck lets you take its offer once a round. The tide brings new offers every round.
 - Tap or click a port or a wreck to see what it does and who uses it.
 - You can also offer cards to rivals on your turn.
-- Your first market trade of a turn earns 1 trade link. Your first trade with each rival in a turn earns 1 link for both of you.
+- A trade link is a point of contact that you keep for good. Your first market trade of a turn earns 1. Your first trade with each rival in a turn earns 1 link for both of you.
 - The largest trading network award needs at least 5 links, and changes hands only when a rival has more links than the holder.
 
 ### Controls
@@ -250,6 +256,7 @@ src/
   portArt.js        Docks, ships, wrecks and their signs
   preview.js        The picture of an island before the game, and the minimap
   cardArt.js        Development card pictures and dice
+  logo.js           The name as a picture, and the sign
   scenes.js         Menu, harbour and victory scenes
   celebration.js    Confetti and sparkles for the result
   weather.js        Clouds and showers over the sea
@@ -268,6 +275,7 @@ src/
   ui.js             Panels, buttons, tooltips, log and shortcuts
   device.js         Installing, sleeping phones and what an app remembers
   sheets.js         The sheets of the small screen: building, cards, log, players, more
+  tutorial.js       Learning the game by playing it
   main.js           Game loop, computer turns, saving and startup
 sw.js               Starts the installed game without a network, and updates it
 manifest.webmanifest, icons/   What a phone needs to install the game
@@ -303,6 +311,7 @@ node --test tests/browser/flows.js      # the ten main gameplay flows, and a who
 node --test tests/browser/screen.js     # the game screen on phones, tablets and computers, keyboard, tooltips
 node --test tests/browser/board.js      # the map under fingers, mouse and keys
 node --test tests/browser/ports.js      # ports and shipwrecks on the map, in trades and online
+node --test tests/browser/tutorial.js   # the tutorial from the first step to the last, on phones, a laptop and by keyboard
 node --test tests/browser/dialogs.js    # trading, results, settings and the waiting room
 node --test tests/browser/seats.js      # every mix of people and bots, levels, and rooms from version 1
 node --test tests/browser/online.js     # rooms with several browsers: reloads, lost connections, whole games
@@ -315,4 +324,4 @@ HTML, CSS, vanilla JavaScript, inline SVG and WebAudio, with no framework and no
 
 ## Copyright and originality
 
-Island Traders is an original, non-commercial project inspired by the genre of hex-tile trading and settlement games. Its names, artwork, rules wording and code are original. It is not affiliated with or endorsed by the makers of any commercial board game.
+Khantan is an original, non-commercial project inspired by the genre of hex-tile trading and settlement games. Its names, logo, artwork, rules wording and code are original. It is not affiliated with or endorsed by the makers of any commercial board game.

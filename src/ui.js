@@ -103,8 +103,9 @@
     }
   }
 
-  /* The places you may choose right now, for render.js to light up. */
-  function targets() {
+  /* The places you may choose right now, for render.js to light up. The tutorial wants only some of them. */
+  const targets = () => (state.lesson ? IT.Tutorial.narrow(open()) : open());
+  function open() {
     if (sending || state.proposal || !myMove() || trouble()) return null;
     const spots = (kind, piece, ids) => (ids.length ? { kind, piece, ids, color: IT.SEATS[ME].color } : null);
     if (state.phase === 'setup') {
@@ -126,7 +127,9 @@
 
   /* Why is a command not possible now? null means go ahead. */
   function why(command) {
-    const [verb, arg] = command.split(':');
+    const [verb, arg] = command.split(':'), lesson = state.lesson ? IT.Tutorial.why(verb) : null;
+    if (lesson) return lesson;
+    if (verb === 'tutorial') return IT.Tutorial.blocked();
     if (guest() && FOR_THE_HOST[verb]) return `Only ${nameOf(0)}, the host, can ${FOR_THE_HOST[verb]}.`;
     if (!MOVES.includes(verb)) return null;
     if (state.phase === 'over') return 'The game is over.';
@@ -195,6 +198,7 @@
       }
       case 'log': IT.Audio.playUI('click'); return small.matches ? IT.Dialogs.open('log') : toggleLog();
       case 'back': IT.Audio.playUI('click'); return IT.Room.back();
+      case 'tutorial': IT.Audio.playUI('click'); return IT.Tutorial.start();
       case 'online': case 'rules': case 'settings': case 'audio': case 'menu': case 'result':
       case 'build': case 'cards': case 'hand': case 'players': case 'more':
         IT.Audio.playUI('click'); return IT.Dialogs.open(verb);
@@ -1050,6 +1054,7 @@
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
+    if (state.lesson) IT.Tutorial.look();
     sending = !!(room && room.pending);           // what comes in meanwhile may be somebody else's move
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;

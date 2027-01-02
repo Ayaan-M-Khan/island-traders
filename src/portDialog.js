@@ -1,7 +1,8 @@
 /* portDialog.js: what a port or a shipwreck on the map has to say when you point at it.
  *
  * It explains the rate, who has access and how to get it. At a wreck you can trade right here. The trade
- * dialog borrows wrecks() to list the offers in reach.
+ * dialog borrows wrecks() to list the offers in reach, and explain() for the small pictures that say what ports and trade
+ * links are. The rules and the tutorial show the same pictures.
  */
 (function (IT) {
   'use strict';
@@ -27,6 +28,44 @@
       <g class="port-ship">${pictures.map(id => `<use href="#pt-${id}"/>`).join('')}</g></svg>`;
   }
 
+  /* ---- Small pictures that explain. They hang on words, so they are hidden from screen readers ---------- */
+
+  const at = (r, x, y, size) => `<use href="#i-${r}" x="${x}" y="${y}" width="${size}" height="${size}"/>`;
+  const drawing = (w, h, inside, color = IT.SEATS[seat()].color) => `<svg class="explain-art" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false" style="--pc:${color}">${inside}</svg>`;
+  const words = (x, y, text) => `<text x="${x}" y="${y}" text-anchor="middle" fill="#213c3d" font-family="Georgia, serif" font-weight="700" font-size="17">${text}</text>`;
+
+  /* A port from above: its two corners, a building at one of them, the dock and the ship. */
+  /* owner: a seat, or null for nobody. */
+  function reach({ kind = 'sheep', owner = seat(), color } = {}) {
+    const nobody = owner === null, free = (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="#fffdf7" stroke="#213c3d" stroke-width="2" stroke-dasharray="3.500 2.500"/>`;
+    return drawing(180, 112, `<rect width="180" height="112" rx="12" fill="#7cc4da"/><path d="M0 0H180V12L120 34H60L0 12z" fill="#f2dfae" stroke="#fffdf7" stroke-width="4"/><path d="M14 0H166L116 25H64z" fill="#8fc06a"/>
+      <use href="#pt-dock" x="90" y="31"/><g transform="translate(64 99)"><use href="#pt-${kind === 'any' ? 'brig' : 'sloop'}"/><use href="#pt-${kind === 'any' ? 'brig' : 'sloop'}-${nobody ? 'furled' : 'sails'}"/></g>
+      <g transform="translate(132 82)"><rect x="-27" y="-14" width="54" height="28" rx="9" fill="#fff6dd" stroke="${nobody ? '#3d2817' : 'var(--pc)'}" stroke-width="3"/>
+      ${words(-9, 6, IT.PORT_RATE[kind === 'any' ? 'any' : 'own'] + ':1')}${kind === 'any' ? '<use href="#pt-any" x="15" y="0"/>' : at(kind, 6, -9, 18)}</g>
+      ${nobody ? free(60, 34) : at('outpost', 43, 13, 34)}${free(120, 34)}`, color || (nobody ? undefined : IT.SEATS[owner].color));
+  }
+  /* What the two kinds of port take: three of the same, or two of the one they want. */
+  const sheet = (x, y, inside) => `<rect x="${x}" y="${y}" width="27" height="36" rx="5" fill="#fffdf7" stroke="#b79f72" stroke-width="1.500"/>${inside}`;
+  const any = (x, y) => sheet(x, y, `<text x="${x + 13.5}" y="${y + 25}" text-anchor="middle" fill="#4a6062" font-family="Georgia, serif" font-weight="700" font-size="20">?</text>`);
+  const row = (y, rate, r, n) => words(23, y + 24, rate + ':1') + [...Array(n)].map((_, i) => sheet(46 + i * 24, y, at(r, 50 + i * 24, y + 9, 19))).join('') +
+    `<path d="M127 ${y + 18}h13m-5-5l5 5-5 5" fill="none" stroke="#213c3d" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>` + any(147, y);
+  const rates = () => drawing(180, 112, `<rect width="180" height="112" rx="12" fill="#e7f3ed"/>${row(14, IT.PORT_RATE.any, 'timber', 3)}${row(62, IT.PORT_RATE.own, 'sheep', 2)}`);
+  /* A link joins you and whoever you have traded with: the market, or a rival, who then gets one too. */
+  function link() {
+    const chain = (y, end) => `${at('outpost', 14, y, 32)}<path d="M52 ${y + 17}H128" stroke="#213c3d" stroke-width="2.500" stroke-dasharray="5 4"/><circle cx="90" cy="${y + 17}" r="16" fill="#fffdf7" stroke="#e5b85f" stroke-width="2.500"/><g color="#213c3d">${at('link', 79, y + 6, 22)}</g>${end}`;
+    return drawing(180, 112, `<rect width="180" height="112" rx="12" fill="#e7f3ed"/>${chain(12, `<g color="#213c3d">${at('trade', 136, 13, 30)}</g>`)}${chain(64, `<g style="--pc:${IT.SEATS[seat() === 1 ? 0 : 1].color}">${at('outpost', 135, 64, 32)}</g>`)}`);
+  }
+  const art = { reach, rates, link };
+
+  const SAY = {
+    reach: '<b>Whose port is it?</b> It belongs to whoever builds an outpost or a haven at one of its two corners. Nobody else can use it.',
+    rates: () => `<b>${IT.PORT_RATE.any}:1</b> means: give ${IT.PORT_RATE.any} cards of one kind, whichever you like, and take 1 of your choice. <b>${IT.PORT_RATE.own}:1</b> is cheaper, but only for the resource on its sign.`,
+    link: () => `<b>A trade link</b> is a point of contact that you keep for good. The first market trade of your turn earns one, and the first trade with each rival earns one for both of you. ${IT.LINKS_FOR_RATE} links: the market takes ${IT.MARKET_RATE_LINKED}:1.`
+  };
+  const figure = name => `<figure class="explain">${art[name]()}<figcaption>${typeof SAY[name] === 'function' ? SAY[name]() : SAY[name]}</figcaption></figure>`;
+  /* For the trade dialog, folded up. It stays as it is when the dialog is painted again, or it would close each time. */
+  const explain = () => `<details class="explain-all" data-still="explain"><summary>How ports and trade links work</summary><div class="figures-row">${['reach', 'rates', 'link'].map(figure).join('')}</div></details>`;
+
   function whereabouts({ a, b }) {
     const [one, other] = [a, b].map(v => IT.Render.describe(game(), 'outpost', v).replace('Outpost ', ''));
     return `One corner is ${one}, the other ${other}.`;
@@ -44,8 +83,8 @@
           : 'Nobody trades here, and the buildings next to it leave no room for one more.';
     return head('port', name) + body(scene([ship, ship + (mine || owner !== undefined ? '-sails' : '-furled')], owner === undefined ? null : IT.SEATS[owner].color),
       swap(pile(rate, kind === 'any' ? null : kind), '<div class="quay-pile"><b>1</b><span>of your choice</span></div>'),
-      access(owner === undefined ? [] : [owner], who),
-      note(`${whereabouts(ends)} Without a port the market takes ${IT.MARKET_RATE} ${kind === 'any' ? 'of a kind' : low(kind)} for 1 other card.`)) +
+      `<div class="quay-access">${reach({ kind, owner: owner ?? null })}<p>${who}</p></div>`,
+      note(`<b>${rate}:1</b> means: ${rate} ${kind === 'any' ? 'cards of one kind' : low(kind)} for 1 card of your choice. Without a port the market takes ${IT.MARKET_RATE}. ${whereabouts(ends)}`)) +
       (mine ? foot(line('progress', not ? escape(not) : `You can trade ${own} now.`, 'port'), button('go:trade', 'Open trade', 'deep2', off(not))) : '');
   }
 
@@ -88,5 +127,5 @@
     }).join('')}</ul></div>`;
   }
 
-  IT.PortDialog = { wrecks };
+  IT.PortDialog = { wrecks, art, figure, explain };
 })(globalThis.IT = globalThis.IT || {});

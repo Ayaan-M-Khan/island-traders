@@ -5,7 +5,7 @@
  *   hand      your resources, the hand limit and the two awards
  *   log       everything that has happened
  *   players   everything about everybody at the table
- *   more      pause, new game, rules, settings, the room and the sound
+ *   more      pause, new game, rules, settings, the tutorial, the room and the sound
  *
  * They are dialogs like any other and are painted again after every move, see dialogs.js. The rivals do not
  * wait while one is open. ui.js lends its words and its answer to why(), so that a sheet can never disagree
@@ -130,7 +130,7 @@
   function more() {
     const room = IT.Room.info(), { sound } = IT.game.settings, { master } = IT.Audio.getSettings(), [fresh, again, pause, ...rest] = menuItems();
     const way = ([command, icon, text, hint]) => button('go:' + command, `${svg(icon)}<span>${text}<small>${escape(why(command) || hint)}</small></span>`, 'quiet', off(why(command)));
-    return sheet('more', 'More', `<div class="ways">${[pause, fresh, again, ...rest,
+    return sheet('more', 'More', `<div class="ways">${[pause, fresh, again, ...rest, ['tutorial', 'learn', 'Tutorial', 'A small practice game, step by step'],
       room ? ['online', 'people', `Room ${escape(room.code)}`, 'Who is here, and the way out'] : ['online', 'people', 'Play Online', 'With friends and a room code']].map(way).join('')}</div>`,
     `<label class="field switch"><span class="field-name">Sound</span><span class="field-hint">Dice, building and trading effects</span>
       <input type="checkbox" role="switch" name="sound"${sound ? ' checked' : ''}></label>
