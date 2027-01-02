@@ -13,7 +13,7 @@
  *                                              Another id means another game, and `done` is the last
  *                                              move of theirs that is in it. Of the log, only the lines
  *                                              after number `since` are sent, for it is most of the view.
- *                                              What never changes in a game, see LAND, comes only with a whole log
+ *                                              What never changes in a game, see LAND, comes only with the first look
  *                   no    { n, error }         a move was refused
  *                   bye   { reason }           no seat here, or the room has closed
  *
@@ -229,7 +229,7 @@
     const seat = seatOf(peer);
     if (seat < 1) { if (msg.t === 'hello') welcome(peer, msg); return; }
     const s = room.seats[seat];
-    if (msg.t === 'hello') { s.told = 0; takeBack(seat); shareRoom(); if (room.started) sendGame(seat, [], null); return; }      // we were away
+    if (msg.t === 'hello') { s.told = null; takeBack(seat); shareRoom(); if (room.started) sendGame(seat, [], null); return; }      // we were away
     if (msg.t === 'bye') return gone(seat, true);
     if (msg.t === 'back' || msg.t === 'act') takeBack(seat);
     if (msg.t !== 'act') return;
@@ -269,7 +269,7 @@
     clearTimeout(s.timer);
     if (s.peer) dismiss(s.peer, 'You have joined this room again in another window, so it has closed here.');
     if (!known) s.name = unused(name);
-    Object.assign(s, { kind: 'human', place: null, peer, token, connected: true, away: false, done: 0, told: 0 });
+    Object.assign(s, { kind: 'human', place: null, peer, token, connected: true, away: false, done: 0, told: null });
     if (!room.started) arrange();
     const seat = room.seats.indexOf(s), player = room.started && game.state.players[seat], missed = player && !player.human;
     if (player) Object.assign(player, { name: s.name, human: true, level: 'normal' });
@@ -455,10 +455,10 @@
     const s = room.seats[seat], { peer, done } = s;
     if (!peer) return;
     const view = S.viewFor(game.state, seat), newest = view.log.length ? view.log[view.log.length - 1].id : 0;
-    const since = s.told > newest ? 0 : s.told;      // a log that begins again is sent in full
+    const first = s.told === null, since = first || s.told > newest ? 0 : s.told;      // a log that begins again is sent in full
     view.log = view.log.filter(line => line.id > since);
     s.told = newest;
-    if (since) for (const key of LAND) delete view[key];
+    if (!first) for (const key of LAND) delete view[key];
     link.send(peer, {
       t: 'game', id: room.id, paused: game.paused, done, since, news: news || '', clock: IT.Clock.tell(), view, events: S.eventsFor(events, seat),
       action: action ? { type: action.type, player: action.player } : null
@@ -470,7 +470,7 @@
     if (!isHost() || !room.started) return;
     if (another) {
       room.id = secret();
-      for (const s of room.seats) s.told = 0;
+      for (const s of room.seats) s.told = null;
       shareRoom();
     }
     room.seats.forEach((s, i) => sendGame(i, events, action));
@@ -554,7 +554,7 @@
       Object.assign(room, { started: true, status: 'playing', id: msg.id });
       if (another) game.enter(msg.view, room.seat, msg.paused);
       else {
-        if (msg.since) for (const key of LAND) msg.view[key] = game.state[key];
+        for (const key of LAND) if (!(key in msg.view)) msg.view[key] = game.state[key];
         msg.view.log = [...game.state.log.filter(line => line.id <= msg.since), ...msg.view.log].slice(-LOG_LINES);
         game.receive(msg.view, msg.events || [], msg.action, msg.paused);
       }

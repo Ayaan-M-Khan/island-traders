@@ -277,7 +277,7 @@ function autopilot() {
 /* ---- The stories ------------------------------------------------------------------------------------------------ */
 
 /* seats.js tells stories of its own with all of this. */
-module.exports = { story, stage, middle, text, facts, takeNotes, autopilot };
+module.exports = { story, stage, middle, text, wire, facts, takeNotes, autopilot };
 if (require.main === module) describe('Playing together', { concurrency: 4 }, () => {
   story('a whole game for three people and a computer: everybody sees the same, and nobody sees too much', async ({ visit, note }) => {
     // Ayla opens a room. Ben gets the link, and Cleo is told the code.
@@ -962,6 +962,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       'an offer to nobody': [room, game({ proposal: { from: 9, to: 'x' } })],
       'an end without a winner': [room, game({ phase: 'over' })],
       'strange events': [room, game(), game({}, { events: [null, 5, { type: 'build', piece: 'road', edge: 900 }] })],
+      // This is what version 3 has added. None of it may even get as far as the map.
       'an island without tiles': [room, game({ tiles: [] })],
       'an island of a thousand tiles': [room, game({ tiles: Array(1000).fill(view.tiles[0]) })],
       'a port in the middle of the land': [room, game({ ports: [{ edge: inland, kind: 'any' }] })],
@@ -985,7 +986,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
         onMessage(guest, m) { if (m.t === 'hello') messages.forEach(x => line.send(guest, x)); }
       });
     }));
-    const alone = await text(vic);
+    const alone = await text(vic), names = Object.keys(cases), added = names.slice(names.indexOf('an island without tiles'), names.indexOf('a strange goodbye'));
     for (const [name, messages] of Object.entries(cases)) {
       await evil.run(messages => { window.messages = messages; }, messages);
       await vic.run(code => { wire.length = 0; IT.Room.join(code, 'Vic'); }, code);
@@ -1000,6 +1001,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       });
       assert.deepEqual([after.hit, after.images], [undefined, 0], name);
       assert.equal(after.status === 'playing', after.online, name);
+      if (added.includes(name)) assert.equal(after.status, 'failed', name);
       if (after.status !== 'playing') assert.match(after.error, /^The host’s page has sent something|^The host has closed the room/, name);
       await vic.run(() => IT.Room.leave());
       while (await vic.run(() => IT.Dialogs.isOpen())) await vic.page.keyboard.press('Escape');
