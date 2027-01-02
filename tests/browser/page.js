@@ -318,7 +318,15 @@ async function open(browser, { settings = {}, speed = 0.02, seed = 1, ...more } 
     return s;
   }
 
-  const point = (x, y) => (more.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  // The game takes two taps in the same place as one if they are as quick as a double tap. A fast computer is quicker than that.
+  let last = { x: 0, y: 0, at: 0 };
+  async function point(x, y) {
+    if (!more.hasTouch) return page.mouse.click(x, y);
+    const since = Date.now() - last.at;
+    if (since < 380 && Math.hypot(x - last.x, y - last.y) < 30) await page.waitForTimeout(380 - since);
+    last = { x, y, at: Date.now() };
+    return page.touchscreen.tap(x, y);
+  }
   const click = async (q, grey) => point(...await page.evaluate(onControl, [q, grey]));
   async function press(command, grey) {
     const way = await page.evaluate(wayTo, command), last = way.pop();

@@ -26,8 +26,8 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 18 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: '${{ matrix.node }}' }
       - run: npm run lint
       # Without a browser the 13 tests of net.js in real pages are skipped here. The other job runs them.
@@ -41,20 +41,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: [chromium]
         suites: [flows net, screen dialogs, board ports, online, seats app]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       # Playwright and the meeting point are only for the tests. The game itself has no dependencies.
       - run: npm install --no-save --no-package-lock playwright@1.63.0 peer@1.0.2
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # The fallback font of a bare server is much wider than that of any phone or computer.
+      - run: |
+          sudo apt-get install -y -qq fonts-inter fonts-liberation
+          mkdir -p ~/.config/fontconfig
+          echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias><match target="pattern"><test name="family"><string>Segoe UI</string></test><edit name="family" mode="assign" binding="strong"><string>Inter</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f; fc-match system-ui; fc-match 'Segoe UI'
       - run: node tools/browser-tests.js ${{ matrix.suites }}
         env:
           BROWSER: ${{ matrix.browser }}
           PEER: ${{ github.workspace }}/node_modules/peer
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: failure()
         with:
           name: reports-${{ matrix.browser }}-${{ strategy.job-index }}

@@ -1443,7 +1443,7 @@ test('every mix of people and bots plays whole games, and only those at the tabl
         inside([s.current, ...S.waitingOn(s), ...Object.keys(s.discards), ...s.stealFrom], 'a turn');
       }
     });
-    assert.deepEqual(landed, [...all, ...all.toReversed()], 'the landing runs forward and back: ' + label);
+    assert.deepEqual(landed, [...all, ...[...all].reverse()], 'the landing runs forward and back: ' + label);
     assert.deepEqual(turns, turns.map((_, n) => n % all.length), 'the turns go round: ' + label);
     inside([winner], 'a victory');
     for (const id of all) {

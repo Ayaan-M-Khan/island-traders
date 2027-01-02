@@ -191,7 +191,7 @@
   const resume = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') quietly(ctx.resume()); };
   function end() {
     stopAmbienceNodes();
-    if (ctx && ctx.state !== 'closed') quietly(ctx.close());
+    if (ctx && ctx.close && ctx.state !== 'closed') quietly(ctx.close());
     ctx = buses = null;
   }
 
