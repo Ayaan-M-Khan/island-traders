@@ -8,7 +8,10 @@
  * Part F  Audio settings
  * Part G  Large maps: preview, minimap, movement
  * Part H  Ports and shipwrecks
- * Part K  The logo, the tutorial, and the pictures that explain ports and trade links
+ * Part K  Online rooms at the server
+ * Part L  The logo, the tutorial, and the pictures that explain ports and trade links
+ * Part M  The map: ships near and far, and the narrow dashboard
+ * Part N  Themes, player marks, statistics, history and easier reading
  */
 
 /* ---- 1. Tokens ---------------------------------------------------------------------- */
@@ -2798,18 +2801,18 @@ section > .share p { flex-basis: 100%; }
 /* ---- Part K: online rooms at the server ---- */
 
 .wait-clock { font-size: 44px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.games { margin-top: 16px; padding: 14px 16px; }
-.games h3 { font-size: 21px; }
-.games ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
-.games li { display: flex; align-items: center; gap: 8px; }
-.games li > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.games li b { margin-right: 6px; letter-spacing: .08em; }
-.games small { display: block; color: var(--ink-soft); font-size: 14px; }
+.kept-rooms { margin-top: 16px; padding: 14px 16px; }
+.kept-rooms h3 { font-size: 21px; }
+.kept-rooms ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.kept-rooms li { display: flex; align-items: center; gap: 8px; }
+.kept-rooms li > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kept-rooms li b { margin-right: 6px; letter-spacing: .08em; }
+.kept-rooms small { display: block; color: var(--ink-soft); font-size: 14px; }
 .room-cols .field + .room-note { margin-top: 10px; }
 @media (max-height: 520px) { .wait-clock { font-size: 28px; } }
 
 /* ==============================================================================
- * Part K: the logo, the tutorial, and the pictures that explain ports and trade links
+ * Part L: the logo, the tutorial, and the pictures that explain ports and trade links
  * ============================================================================================ */
 
 /* ---- 1. The logo ------------------------------------------------------------------------ */
@@ -2881,9 +2884,8 @@ section > .share p { flex-basis: 100%; }
 /* ---- 4. The offer in the start menu ------------------------------------------------------------ */
 .menu-more .invite { background: #fff3cf; color: var(--ink); box-shadow: 0 0 0 2.5px var(--gold), var(--shadow-sm); }
 @media (max-width: 480px) { .menu-more { gap: 8px; } .menu-more .btn { min-width: 0; padding-inline: 12px; } }
-=======
 /* ============================================================================================
- * Part K: The map, 4.0
+ * Part M: the map, ships near and far, and the narrow dashboard
  * ============================================================================================ */
 
 /* ---- 1. Ships, near and far ------------------------------------------------------------------- */
@@ -2975,9 +2977,8 @@ section > .share p { flex-basis: 100%; }
   .is-slim .dash-stats { padding-top: 5px; }
   .is-slim .stat { font-size: 0; }                /* the picture and the numbers */
 }
-=======
 /* ======================================================================================
- * Part K: themes, player marks, statistics, history and easier reading
+ * Part N: themes, player marks, statistics, history and easier reading
  *
  * themes.js puts data-theme, .high-contrast and .big-labels on the page, and --badge on whoever has a player colour.
  * ====================================================================================== */

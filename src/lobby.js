@@ -72,7 +72,7 @@
   /* Games at a table of the server in which this browser took part. */
   function earlier() {
     const all = IT.Room.games();
-    return !all.length ? '' : `<section class="tray games"><h3>Continue an online game</h3><ul>${all.map(({ code, players, at }) =>
+    return !all.length ? '' : `<section class="tray kept-rooms"><h3>Continue an online game</h3><ul>${all.map(({ code, players, at }) =>
       `<li><span><b>${escape(code)}</b> ${escape(list.format(players.filter(Boolean)))}<small>Last played ${ago(at)}</small></span>
         ${button('room-continue:' + code, 'Continue', 'jungle', ` aria-label="Continue the game in room ${escape(spelled(code))}"`)}${
         button('room-forget:' + code, svg('close'), 'quiet tiny', ` aria-label="Remove room ${escape(spelled(code))} from this list"`)}</li>`).join('')}</ul></section>`;
@@ -120,7 +120,7 @@
       : 'Your seat is kept for a moment.'}</p>
       ${room.error ? `<p>${escape(room.error)}</p>` : ''}`, button('room-leave', 'Leave the Room', 'quiet'), button('room-retry', 'Try Again', 'jungle'));
 
-  const failed = room => pause(room, room.role === 'host' && !room.seats.length ? 'The room is not open' : 'Connection lost',
+  const failed = room => pause(room, room.role === 'host' && (!room.table || !room.seats.length) ? 'The room is not open' : 'Connection lost',
     `<p>${escape(room.error || 'There is no connection.')}</p>
       ${(room.role === 'guest' || room.table) && underway() && room.seats.length && !room.lost ? '<p>The game goes on without you, and the computer plays in your seat. You can come back at any time.</p>' : ''}`,
     button('room-leave', room.role === 'host' ? 'Back' : 'Leave the Room', 'quiet'), room.lost ? '' : button('room-retry', 'Try Again', 'jungle'));

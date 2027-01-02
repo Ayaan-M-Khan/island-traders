@@ -70,7 +70,7 @@ function test(name, play, { noise = false, needs } = {}) {
 async function publishSite(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'island-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
-  for (const name of [...PUBLIC, 'server.js']) fs.cpSync(path.join(ROOT, name), path.join(folder, name), { recursive: true });
+  for (const name of [...PUBLIC, 'server.js', 'server']) fs.cpSync(path.join(ROOT, name), path.join(folder, name), { recursive: true });
   const game = require(path.join(folder, 'server.js')).create();
   const site = { asked: [], refuse: () => false, server: null };
   async function open(port) {
@@ -395,7 +395,7 @@ async function phones({ visit, t }, direct) {
     night.asleep();
   });
   const dormitory = `http://127.0.0.1:${await listen(beds)}`;
-  const game = create({ ...NET, away: 60000, joins: 1000 }), port = await listen(game);
+  const game = create({ ...NET, away: 60000, joins: 1000, tables: false }), port = await listen(game);
   let broker = null;
   if (direct) {
     const { PeerServer } = require(PEER);

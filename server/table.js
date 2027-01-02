@@ -22,10 +22,10 @@ const vm = require('node:vm');
 const zlib = require('node:zlib');
 
 const SRC = path.join(__dirname, '..', 'src');
-const SHARED = ['config', 'board', 'ports', 'gameState', 'migrate', 'rules', 'trading', 'cards', 'ai'];
+const SHARED = ['config', 'board', 'ports', 'gameState', 'migrate', 'stats', 'themes', 'rules', 'trading', 'cards', 'ai'];
 const OWN = ['room', 'clock', 'main'];
 /* The names that these scripts may use, beside the language itself. */
-const WORLD = ['globalThis', 'window', 'document', 'location', 'history', 'navigator', 'localStorage', 'crypto', 'console', 'setTimeout', 'clearTimeout', 'addEventListener'];
+const WORLD = ['globalThis', 'window', 'document', 'location', 'history', 'navigator', 'localStorage', 'crypto', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'addEventListener'];
 const ROOM = 'island-traders-room', CLOCK = 'island-traders-clock';      // where room.js and clock.js keep things
 const DAY = 86400000;
 const FILE = /^([A-Z0-9]{5})\.json$/;
@@ -67,12 +67,16 @@ function begin({ net, kept, chance, report, moved }) {
       timers.add(timer);
       return timer;
     },
+    setInterval: nothing,      // only the clock that tells how long this screen has played
     clearTimeout(timer) { timers.delete(timer); clearTimeout(timer); }
   };
   const { IT } = world.globalThis;
   IT.UI = { init: nothing, update: nothing, newBoard: nothing, toast: nothing };
   IT.Audio = { setEnabled: nothing, beginSession: nothing, play: nothing, unlock: nothing };
   IT.Dialogs = { open: nothing };
+  IT.Themes = { ...library.Themes, apply: nothing };      // the colours are for eyes, and all rooms share the list of seats
+  IT.History = { add: nothing };
+  IT.Tutorial = { greet: nothing };
   IT.Device = { memory: () => store, isApp: () => false };
   IT.Net = net;
   // The seed of the dice has 31 bits, so from enough rolls somebody could work out all that follow. Not if it is a new one each time.

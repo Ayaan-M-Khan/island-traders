@@ -44,7 +44,7 @@ function cardboard() {
   addEventListener('submit', note('submit'), true);      // a frame around the page may forbid forms, so there should be none
   Object.assign(IT.Room, {
     info: () => structuredClone(room), invite: () => invited, savedName: () => 'Ayla', share() {},
-    isHost: () => !!room && room.role === 'host', isGuest: () => !!room && room.role === 'guest'
+    isHost: () => !!room && room.role === 'host', leads: () => !!room && room.role === 'host', isGuest: () => !!room && room.role === 'guest'
   });
 }
 

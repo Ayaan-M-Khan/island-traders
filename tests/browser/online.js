@@ -1103,7 +1103,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     await cleo.veil('Waiting for Ayla');
     await other.press('online');
     await other.sees('Play online');
-    assert.match(await other.run(() => document.querySelector('.games').textContent.replace(/\s+/g, ' ')), new RegExp(`${code} Ayla, Ben, Cleo and Mako ?Last played just now`));
+    assert.match(await other.run(() => document.querySelector('.kept-rooms').textContent.replace(/\s+/g, ' ')), new RegExp(`${code} Ayla, Ben, Cleo and Mako ?Last played just now`));
     await other.press('room-continue:' + code);
     await other.is('playing');
     assert.deepEqual([(await other.room()).seat, (await other.room()).role], [0, 'host'], 'back in time, with everything');

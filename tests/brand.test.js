@@ -34,7 +34,7 @@ test('the old name is gone from the page, but not from what machines read', () =
     assert.doesNotMatch(read(name), /Island Traders/, name);
   }
   assert.ok(read('src/main.js').includes("'island-traders-game'") && read('src/main.js').includes("'island-traders-settings'"), 'or old saves would be lost');
-  assert.ok(read('server.js').includes('{"relay":"island-traders"}'));
+  assert.ok(read('server.js').includes("relay: 'island-traders'"));
   assert.equal(JSON.parse(read('manifest.webmanifest')).id, 'island-traders', 'or phones would take it for another app');
 });
 
