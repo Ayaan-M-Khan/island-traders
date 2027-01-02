@@ -89,14 +89,15 @@
     for (const { x, y, out, dock } of list) if (dock) for (const [u, v] of [[-12, 26], [0, 26], [12, 26], [-18, 16], [18, 16]]) fixed(x + out.x * v - out.y * u, y + out.y * v + out.x * u, SPOT);
 
     const boxAt = (b, it, shape, i) => put(b.x + it.x + it.gx * (sizes[i] - 1), b.y + it.y + it.gy * (sizes[i] - 1), shape(sizes[i]));
-    // What lies far out at the side makes the whole island smaller on a phone.
+    // What lies far out at the side makes the whole island smaller on a phone, and what lies far up or down on a desk.
     const side = 40 + Math.max(...topo.vertices.map(v => Math.abs(v.x))), wide = r => Math.max(0, r.right - side, -side - r.left);
+    const end = 60 + Math.max(...topo.vertices.map(v => Math.abs(v.y))), tall = r => Math.max(0, r.bottom - end, -end - r.top);
     const over = (r, s) => Math.max(0, Math.min(Math.min(r.right, s.right) - Math.max(r.left, s.left), Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top)));
     function choose(b, all, shape) {
       let best = null, least = Infinity;
       for (const it of all) {
         let cost = it.cost;
-        for (let i = 0; i < sizes.length && cost < least; i++) { const r = boxAt(b, it, shape, i); cost += .1 * wide(r); for (const s of taken[i]) cost += 30 * over(r, s); }
+        for (let i = 0; i < sizes.length && cost < least; i++) { const r = boxAt(b, it, shape, i); cost += .1 * wide(r) + .15 * tall(r); for (const s of taken[i]) cost += 30 * over(r, s); }
         if (cost < least) { best = it; least = cost; }
       }
       return best;
