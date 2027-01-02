@@ -3,7 +3,8 @@
  * A room has one host and up to six guests, and every message goes from the host to one guest or back.
  * There are two ways to connect them:
  *
- *   relay    server.js passes the messages on. It is there when the page came from that server.
+ *   relay    server.js passes the messages on. It is there when the page came from that server. Mostly the host
+ *            is a table in that server then (server/table.js), and everybody here is a guest.
  *   direct   From browser to browser, with WebRTC. A free public meeting point (PeerJS) introduces
  *            the two, and sees none of their messages. This works from any page, even from one
  *            that was opened straight from a folder.
@@ -48,6 +49,8 @@
     net: 'The meeting point for online games does not answer. Check your connection and try again in a minute.',
     lost: 'The connection is gone. Trying to get it back.',
     asleep: 'The host does not answer. They have probably switched to another app. As soon as they are back, you get in by yourself.',
+    forgotten: 'The server does not have this game any more. It has probably been restarted, or nobody has played for a long time.',
+    server: 'The server cannot be reached any more. Check your connection, and try again in a minute.',
     gone: 'The host cannot be reached any more. Ask if their page is still open, then try again.'
   };
 
@@ -146,15 +149,20 @@
   /* ---- Way 1: through the relay ------------------------------------------------------------------------ */
 
   let relay = false;                    // is there one where this page came from?
+  let tables = null;                    // does it run games itself? { keeps } says if they survive a restart
   async function findRelay() {
     // A page from a folder has no server at all, and GitHub Pages has nothing but files.
     if (relay || !/^http/.test(location.protocol) || /\.github\.io$/.test(location.hostname)) return relay;
     try {
       const answer = await fetch('rooms/health', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
-      relay = answer.ok && (await answer.json()).relay === 'island-traders';
+      const said = answer.ok && await answer.json();
+      relay = !!said && said.relay === 'island-traders';
+      tables = relay && said.tables ? { keeps: !!said.keeps } : null;
     } catch (e) { /* some other server */ }
     return relay;
   }
+
+  const findTables = async () => await findRelay() && tables;
 
   const REFUSED = { 404: 'none', 409: 'taken', 429: 'full', 503: 'full' };
 
@@ -317,7 +325,7 @@
   const callRelay = (code, on) => new Promise(done => {
     const line = { asleep: false, send: data => now.send(0, data), close: () => now.close() };
     let open = false;
-    const now = session(code, { role: 'guest' }, {
+    const now = session(code, { role: 'guest', ...(on.hello && on.hello()) }, {
       open() { open = true; done(line); },
       beat() {},
       message: (from, data) => on.message(line, data),
@@ -544,11 +552,13 @@
 
   /* ---- A guest ----------------------------------------------------------------------------------------------------- */
 
-  /* Goes into a room. onStatus says 'open', 'lost' while it looks for the host again, or 'failed'. */
-  function join({ code, onStatus, onMessage }) {
+  /* Goes into a room. `hello()` is what the relay should know about us beside the code, and `table()` says if the game
+   * runs in the server, which then is the only way. onStatus says 'open', 'lost' while it looks for the host again, or 'failed'. */
+  function join({ code, onStatus, onMessage, hello, table = () => false }) {
     let line = null, closed = false, been = false, searches = 0;
 
     const on = {
+      hello,
       message(from, data) { if (from === line && !closed) onMessage(data); },
       gone(from) {
         if (from !== line || closed) return;
@@ -567,16 +577,16 @@
     async function search(time) {
       // A line can break while the slower way is still trying. Then there is a new search, and this one is over.
       const me = ++searches, over = () => line || closed || me !== searches;
-      const ways = await findRelay() ? [callRelay, callDirect] : [callDirect];
+      const ways = table() ? [callRelay] : await findRelay() ? [callRelay, callDirect] : [callDirect];
       const why = await Promise.all(ways.map((call, i) => keepCalling(call, i * 700, time, over)));
       if (over()) return;
       close();
-      giveUp(onStatus, been ? 'gone' : ['full', 'blocked', 'none', 'old', 'walled'].find(w => why.includes(w)));
+      giveUp(onStatus, table() && why.includes('none') ? 'forgotten' : been ? (table() ? 'server' : 'gone') : ['full', 'blocked', 'none', 'old', 'walled'].find(w => why.includes(w)));
     }
 
     async function keepCalling(call, wait, time, over) {
       if (wait) await pause(wait);
-      for (let n = 0, spent = 0, told = false; ; n++) {
+      for (let n = 0, spent = 0, told = false, never = 0; ; n++) {
         if (over()) return '';
         const began = Date.now(), answer = await call(code, on);
         if (answer.send) {
@@ -591,7 +601,9 @@
         // Count the time by what was done in it, because this tab may have slept in between.
         spent += Math.min(Date.now() - began, times.dial) + pauseAfter(n);
         if (spent > time) return answer;
-        if (been && answer === 'none' && spent > times.dial && !told) { told = true; onStatus('lost', SAY.asleep, 'asleep'); }
+        // The server is there and has no such room. Nobody will open it again, so there is no use in waiting.
+        if (table() && answer === 'none' && ++never > 2) return answer;
+        if (been && !table() && answer === 'none' && spent > times.dial && !told) { told = true; onStatus('lost', SAY.asleep, 'asleep'); }
         await pause(pauseAfter(n));
       }
     }
@@ -614,7 +626,7 @@
   }
 
   IT.Net = {
-    makeCode, cleanCode, host, join, times, SAY,
+    makeCode, cleanCode, host, join, findTables, times, SAY,
     /* PeerJS options for the meeting point: null means the free public one. To use your own PeerServer,
      * set for example { host: 'peer.example.org', port: 443, path: '/', secure: true }. */
     broker: null

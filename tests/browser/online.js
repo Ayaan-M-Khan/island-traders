@@ -30,7 +30,7 @@ const NET = { beat: 400, quiet: 6000, away: 20000 };          // like in net.js,
 /* Starts to listen on a port that is free, and returns its number. */
 const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)));
 
-const browser = launch(), server = create({ ...NET, joins: 1000 });
+const browser = launch(), server = create({ ...NET, joins: 1000, tables: false });
 const address = listen(server).then(port => `http://127.0.0.1:${port}/`);
 
 /* The meeting point, or null when the relay is used. */

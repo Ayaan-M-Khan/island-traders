@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { create, choosePort, PUBLIC } = require('../server.js');
+const { create, choosePort, PUBLIC, PRIVATE } = require('../server.js');
 
 const ROOT = path.join(__dirname, '..');
 const SHORT = { beat: 400, quiet: 2400, away: 6000 };          // for the server
@@ -139,7 +139,7 @@ describe('the server', { concurrency: true }, () => {
 
   it('hands out nothing else', async () => {
     const server = await serve(create());
-    for (const address of ['/server.js', '/package.json', '/README.md', '/metadata.json', '/.gitignore', '/.git/config', '/tests/net.test.js', '/src', '/src/', '/src/nothing.js', '/icons', '/icons/', '/icons/nothing.png', '/docs/mockups/1-main-board.jpg', '/AGENTS.md', '/package-lock.json',
+    for (const address of ['/server.js', '/server', '/server/table.js', '/src/../server/table.js', '/dist/server.js', '/data/AAAAA.json', '/package.json', '/README.md', '/metadata.json', '/.gitignore', '/.git/config', '/tests/net.test.js', '/src', '/src/', '/src/nothing.js', '/icons', '/icons/', '/icons/nothing.png', '/docs/mockups/1-main-board.jpg', '/AGENTS.md', '/package-lock.json',
       '/src/../server.js', '/src/%2e%2e/server.js', '/src/%2e%2e%2fserver.js', '/src/..%5cserver.js', '/%2e%2e/%2e%2e/etc/passwd', '/../../../../etc/passwd', '//etc/passwd', '/src/.%00', '/src/main.js%00.html', '/src/.env']) {
       assert.equal((await raw(server, address)).status, 404, address);
     }
@@ -314,13 +314,13 @@ describe('the server', { concurrency: true }, () => {
   it('can be built into a folder of its own', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'island-'));
     after(() => fs.rmSync(copy, { recursive: true, force: true }));
-    for (const name of [...PUBLIC, 'server.js']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+    for (const name of [...PUBLIC, ...PRIVATE]) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
     execFileSync(process.execPath, ['server.js', '--build'], { cwd: copy, stdio: 'pipe' });
     const server = await serve(require(path.join(copy, 'dist', 'server.js')).create());
     const page = (await raw(server, '/')).body.toString();
     for (const [, file] of page.matchAll(/(?:src|href)="([\w./-]+\.\w+)"/g)) assert.equal((await raw(server, '/' + file)).status, 200, file);
     for (const file of ['manifest.webmanifest', 'sw.js']) assert.equal((await raw(server, '/' + file)).status, 200, file);
-    assert.equal((await raw(server, '/rooms/health')).body.toString(), '{"relay":"island-traders"}');
+    assert.equal((await raw(server, '/rooms/health')).body.toString(), '{"relay":"island-traders","tables":true,"keeps":false}');
   });
 
   it('finds the port that it is meant to use', () => {

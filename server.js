@@ -1,29 +1,34 @@
 /* server.js: a small server for playing online from a place of your own, such as Google AI Studio.
  * On GitHub Pages, or with the page opened from a folder, the game does not need it.
  *
- * It needs nothing but Node 18 or later, and does two things:
+ * It needs nothing but Node 18 or later, and does three things:
  *   1. It hands out the files of the game. Only what is listed in PUBLIC can be fetched.
- *   2. It is the relay that src/net.js looks for. It passes messages between the browsers in a room.
+ *   2. It carries the messages of online rooms, between the browsers and whoever runs the game.
+ *   3. It runs the games of the rooms that are opened here. That part is server/table.js.
  *
- * The relay knows nothing about the game. To it a message is a piece of text, which it keeps in
- * memory until the other side has confirmed it, and never writes down. A browser in a room is a line:
+ * To part 2 a message is a piece of text, which it keeps in memory until the other side has confirmed it.
+ * There are two kinds of rooms. In one, a table of server/table.js is the host, and all browsers are guests.
+ * In the other a browser is the host, as on a page without a server. Pages of earlier versions open these, and
+ * so does a page that comes back to such a room. A browser in a room is a line:
  *
- *   GET  rooms/health        tells net.js that there is a relay here
- *   POST rooms/CODE/listen   { line, got, role, key, resume }  opens a line, or picks it up again.
- *                            The answer never ends. It brings one event per message, and a beat
+ *   GET  rooms/health        tells net.js that there is a relay here, and if it runs games and keeps them
+ *   POST rooms/CODE/listen   { line, got, role, key, resume, open, seal }  opens a line, or picks it up again.
+ *                            With `open` it makes a room here, if there is none with this code. `seal` is a copy
+ *                            of the room from before a restart. The answer never ends. It brings one event per message, and a beat
  *                            every few seconds.
  *   POST rooms/CODE/send     { line, got, n, out }  brings messages, and answers a beat
  *   POST rooms/CODE/leave    the same, and then the line is closed
  *
  * `line` is a secret that the browser made up, and `got` is the number of the last message it has.
  * So when an answer breaks off, asking again brings whatever was missed. A line that says nothing
- * for a while is cut. When the host says goodbye, the room goes with it.
+ * for a while is cut. When a browser that is the host says goodbye, the room goes with it. A table stays
+ * for those who want to go on later, in memory or where table.js keeps it.
  *
  * A host who only falls silent has probably switched to another app, for instance to send somebody the
  * code. Phones put a page to sleep then, and its connections die. So the room waits, and so do the guests
  * in it. They are told { host: 'away' } and { host: 'back' }, and what they say meanwhile is kept.
  *
- * Rooms live in the memory of this process. Run one copy of the server (on Cloud Run: at most one
+ * Rooms live in the memory of this process, and table.js can bring them back after a restart. Run one copy of the server (on Cloud Run: at most one
  * instance), because two players who reach different copies cannot find each other here.
  */
 'use strict';
@@ -34,9 +39,13 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { openTables } = require('./server/table.js');
 
 /* Nothing else can be fetched, whatever the address says. */
 const PUBLIC = ['index.html', 'styles.css', 'src', 'vendor', 'icons', 'manifest.webmanifest', 'sw.js'];
+
+/* What the server needs for itself. No browser gets it. */
+const PRIVATE = ['server.js', 'server'];
 
 const LIMITS = {
   beat: 4000,               // milliseconds between two beats
@@ -49,7 +58,17 @@ const LIMITS = {
   backlog: 3000000,         // characters waiting for one browser
   memory: 50000000,         // characters waiting for all of them together
   posts: 400,               // from one browser between two beats
-  joins: 200                // new lines from one address in a minute. There are ten million codes
+  joins: 200,               // new lines from one address in a minute. There are ten million codes
+  // For the rooms whose games run here
+  tables: true,             // false leaves every game to the browsers
+  opens: 30,                // new rooms from one address in a minute
+  misses: 40,               // different wrong codes from one address in a minute
+  word: 20000,              // characters in one message to a table
+  rest: 24,                 // hours that a room without people stays in memory, if it is kept nowhere else
+  days: 14,                 // and so long in a file or a sealed copy
+  files: 2000,              // rooms in the folder
+  seal: 3000,               // milliseconds after a change until everybody gets a new sealed copy
+  dir: null, secret: null   // DATA_DIR and ROOM_SECRET, see start()
 };
 
 /* ---- 1. The files of the game --------------------------------------------------------------- */
@@ -100,6 +119,9 @@ function openRelay(limit) {
   const rooms = new Map();    // code -> { code, key, host, guests, next, since }
   const lines = new Map();    // secret -> line
   const joins = new Map();    // address -> new lines in this minute
+  const opens = new Map();    // address -> new rooms in this minute
+  const misses = new Map();   // address -> the wrong codes of this minute
+  const tables = limit.tables ? openTables({ limit, tell, hangUp: line => drop(line) }) : null;
   let waiting = 0, beats = 0; // characters in all the queues together, and beats so far
 
   function newLine(room, number, secret) {
@@ -135,7 +157,10 @@ function openRelay(limit) {
       answer.end(why ? event({ why }) : undefined);
       setTimeout(() => answer.destroy(), limit.quiet).unref();     // whoever does not read would keep it all in memory
     }
-    if (line === room.host) {
+    if (room.table) {
+      room.guests.delete(line.number);
+      room.table.left(line);
+    } else if (line === room.host) {
       rooms.delete(room.code);
       room.guests.forEach(guest => drop(guest));
     } else {
@@ -157,15 +182,52 @@ function openRelay(limit) {
     room.asleep = false;
     room.guests.forEach(guest => tell(guest, { host: 'back' }));
   }
-  /* A new room is worth more than one whose host may never come back. */
+  /* A new room is worth more than one whose host may never come back, or a table where nobody sits. */
   function makeRoom() {
-    const asleep = [...rooms.values()].filter(room => room.asleep).sort((a, b) => a.host.heard - b.host.heard)[0];
-    if (asleep && rooms.size >= limit.rooms) drop(asleep.host);
+    if (rooms.size < limit.rooms) return true;
+    const since = room => (room.table ? room.table.empty : room.asleep && room.host.heard);      // 0 or false: in use
+    const idle = [...rooms.values()].filter(since).sort((a, b) => since(a) - since(b))[0];
+    if (idle && idle.table) putAway(idle); else if (idle) drop(idle.host);
     return rooms.size < limit.rooms;
   }
 
+  /* ---- Rooms with a table ---- */
+
+  function seat(table) {
+    const room = { code: table.code, table, guests: new Map(), next: 1, since: Date.now(), asleep: false };
+    rooms.set(table.code, room);
+    return room;
+  }
+  function putAway(room) {
+    room.table.flush();
+    rooms.delete(room.code);
+    room.table.stop();
+    room.guests.forEach(guest => drop(guest));
+  }
+  const counted = (map, address, most) => { map.set(address, (map.get(address) || 0) + 1); return map.get(address) <= most; };
+
+  /* The room that somebody asks for: a new one, or one that is kept. Or a number, which is the answer if there is none. */
+  function findTable(code, room, { open: key, seal }, address) {
+    if (room && !room.table) return key ? 409 : room;
+    if (room) {
+      if (key && room.table.key !== key) return 409;
+      const better = seal && tables.better(room.table, seal);
+      if (!better) return room;
+      putAway(room);
+      return seat(better);
+    }
+    const wrong = misses.get(address) || misses.set(address, new Set()).get(address);
+    if (!wrong.has(code) && wrong.size >= limit.misses) return 429;
+    const kept = tables.find(code, seal);
+    if (kept && key && kept.key !== key) { kept.stop(); return 409; }
+    if (!kept && !key) { wrong.add(code); return 404; }
+    if (!kept && (!/^\w{16,64}$/.test(key) || !counted(opens, address, limit.opens))) return 429;
+    if (!makeRoom()) { if (kept) kept.stop(); return 503; }
+    return seat(kept || tables.make(code, key));
+  }
+
   /* These three answer with an HTTP status. listen() keeps the answer open instead. */
-  function listen(code, { line: secret, got, role, key, resume }, address, res) {
+  function listen(code, { line: secret, got, role, key, resume, ...wish }, address, res) {
     let line = lines.get(secret), room = rooms.get(code);
     if (line ? line.room !== room : resume) return 404;
     if (!line) {
@@ -173,17 +235,20 @@ function openRelay(limit) {
       joins.set(address, (joins.get(address) || 0) + 1);
       if (joins.get(address) > limit.joins) return 429;
       if (role === 'host') {
-        if (room && room.key !== key) return 409;
+        if (room && (room.table || room.key !== key)) return 409;
         if (room) drop(room.host, 'moved');           // the same host, back after a reload
         if (!makeRoom()) return 503;
         room = { code, key, guests: new Map(), next: 1, since: Date.now(), asleep: false };
         rooms.set(code, room);
         line = room.host = newLine(room, 0, secret);
       } else {
+        if (tables) room = findTable(code, room, wish, address);
         if (!room) return 404;
+        if (typeof room === 'number') return room;
         if (room.guests.size >= limit.guests) return 429;
         line = newLine(room, room.next++, secret);
         room.guests.set(line.number, line);
+        if (room.table) room.table.came(line);
         if (room.asleep) tell(line, { host: 'away' });
       }
     }
@@ -208,6 +273,7 @@ function openRelay(limit) {
     if (!(n > line.seen)) return 204;                 // sent again, because our answer got lost
     line.seen = n;
     for (const [to, text] of Array.isArray(out) ? out : []) {
+      if (room.table) { if (typeof text === 'string' && lines.has(secret)) room.table.hear(line, text); continue; }
       const other = line === room.host ? room.guests.get(to) : room.host;
       if (!other || !lines.has(secret)) continue;
       if (text === null) { if (line === room.host) drop(other); }
@@ -227,14 +293,30 @@ function openRelay(limit) {
     for (const line of lines.values()) {
       line.posts = 0;
       const { room } = line, silent = now - line.heard;
-      if (silent > (line === room.host ? limit.away : limit.quiet) || now - room.since > limit.hours * 3600000) drop(line);
+      if (silent > (line === room.host ? limit.away : limit.quiet) || (!room.table && now - room.since > limit.hours * 3600000)) drop(line);
       else if (silent > limit.quiet) { if (!room.asleep) fallAsleep(room); }
       else if (line.answer) line.answer.write(event({ beat: 1 }));
     }
-    if (++beats % Math.ceil(60000 / limit.beat) === 0) joins.clear();
+    if (++beats % Math.ceil(60000 / limit.beat) === 0) everyMinute(now);
   }, limit.beat);
+  function everyMinute(now) {
+    for (const map of [joins, opens, misses]) map.clear();
+    if (!tables) return;
+    for (const room of [...rooms.values()]) {
+      if (!room.table || !room.table.empty) continue;
+      const idle = now - room.table.empty;
+      // Nobody has ever sat down there, or it is in a file, or it is simply too old.
+      if (idle > (!room.table.IT.Room.begun() ? 60000 : tables.files ? limit.away : limit.rest * 3600000)) putAway(room);
+    }
+    tables.sweep();
+  }
+  if (tables) tables.sweep();
 
-  return { listen, send, leave, close: () => clearInterval(timer) };
+  return {
+    listen, send, leave, rooms, tables,
+    health: JSON.stringify({ relay: 'island-traders', ...(tables && { tables: true, keeps: tables.keeps }) }),
+    close() { clearInterval(timer); if (tables) tables.close(); }
+  };
 }
 
 /* ---- 3. Requests ------------------------------------------------------------------------------- */
@@ -265,7 +347,7 @@ function create(options) {
       return sendFile(req, res, name);
     }
     if (code === 'health' && !verb) {
-      return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"relay":"island-traders"}');
+      return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(relay.health);
     }
     if (!/^[A-Z0-9]{5}$/.test(code) || !['listen', 'send', 'leave'].includes(verb)) throw problem(404);
     if (req.method !== 'POST') throw problem(405);
@@ -288,6 +370,8 @@ function create(options) {
   server.keepAliveTimeout = 65000;      // longer than the proxies in front of us keep a connection
   server.maxConnections = 4000;
   server.on('close', relay.close);
+  server.rooms = relay.rooms;           // for the tests
+  server.flush = () => { if (relay.tables) relay.tables.flush(); };
   return server;
 }
 
@@ -301,7 +385,10 @@ function choosePort(args, env) {
 }
 
 function start(port) {
-  const server = create();
+  const server = create({ dir: process.env.DATA_DIR, secret: process.env.ROOM_SECRET });
+  // Cloud Run and others say so before they stop us. That is time enough to hand out the last copies.
+  const stop = () => { server.flush(); setTimeout(() => process.exit(0), 300); };
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, stop);
   server.on('error', e => {
     if (e.code !== 'EADDRINUSE') throw e;
     server.emit('close');
@@ -321,7 +408,7 @@ function start(port) {
 function build() {
   const dist = path.join(__dirname, 'dist');
   fs.rmSync(dist, { recursive: true, force: true });
-  for (const name of [...PUBLIC, 'server.js']) fs.cpSync(path.join(__dirname, name), path.join(dist, name), { recursive: true });
+  for (const name of [...PUBLIC, ...PRIVATE]) fs.cpSync(path.join(__dirname, name), path.join(dist, name), { recursive: true });
   console.log('The game is ready in dist/');
 }
 
@@ -329,4 +416,4 @@ if (require.main === module) {
   if (process.argv.includes('--build')) build(); else start(choosePort(process.argv, process.env));
 }
 
-module.exports = { create, choosePort, PUBLIC };
+module.exports = { create, choosePort, PUBLIC, PRIVATE };

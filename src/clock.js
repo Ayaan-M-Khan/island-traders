@@ -4,7 +4,7 @@
  * runs while the player whose turn it is has to do something. The other is for a question to other people, an offer
  * or the cards that a raid costs, and the clock of the turn rests until it is answered. Bots have no clock.
  *
- * The clocks are not part of the game. They run where the game runs: in the browser of the host, or of the only player.
+ * The clocks are not part of the game. They run where the game runs: in the server, in the browser of the host, or of the only player.
  * When the time is over, main.js moves for whoever had to, and goes on with that until their turn has passed.
  * Guests are told the time with every message, and count down by themselves until the next one.
  *
@@ -119,7 +119,7 @@
       addEventListener('pagehide', keep);
       document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
     },
-    info, touch, tick, times,
+    info, touch, tick, times, keep,
     tell, hear              // for room.js
   };
 })(globalThis.IT = globalThis.IT || {});

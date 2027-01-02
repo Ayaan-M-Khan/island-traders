@@ -11,7 +11,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const inside = folder => fs.readdirSync(path.join(ROOT, folder), { recursive: true }).map(String)
   .filter(name => name.endsWith('.js')).map(name => path.join(folder, name));
-const files = ['server.js', 'sw.js', ...['src', 'tests', 'tools'].flatMap(inside)];
+const files = ['server.js', 'sw.js', ...['server', 'src', 'tests', 'tools'].flatMap(inside)];
 
 let wrong = 0;
 for (const file of files) {

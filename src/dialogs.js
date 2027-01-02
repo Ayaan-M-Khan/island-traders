@@ -54,8 +54,9 @@
   const nameOf = id => escape(mine(id) ? 'You' : state.players[id].name);
   const names = ids => list.format(ids.map(nameOf));
   const me = () => state.players[game.seat], rivals = () => state.players.filter(p => !mine(p.id));
-  const host = () => nameOf(0);
-  const visiting = () => !!state.online && IT.Room.isGuest();       // the real game is somebody else's
+  /* Who decides in this room. At a table of the server that can be anybody, and change. */
+  const host = () => nameOf(Math.max(0, ((IT.Room.info() || {}).seats || []).findIndex(s => s.host)));
+  const visiting = () => !!state.online && !IT.Room.leads();        // somebody else decides
   /* Is there a game to lose? Not before somebody has landed. */
   const begun = () => state.phase !== 'over' && (!!state.online || Object.keys(state.buildings).length > 0);
 
@@ -341,7 +342,7 @@
 
   /* How well each rival plays, one below the other. In a room these are its bots. */
   function levels() {
-    const { seats } = IT.Room.info() || {}, bots = state.players.slice(1).filter(({ id }) => !state.online || (seats[id] && seats[id].kind === 'computer'));
+    const { seats } = IT.Room.info() || {}, bots = state.players.filter(({ id }) => (state.online ? seats[id] && seats[id].kind === 'computer' : id));
     const row = ({ id, level }) => `<li>${crest(id)}<span class="rival"><b>${nameOf(id)}</b></span>${
       seg('level-' + id, `aria-label="Level of ${nameOf(id)}"`, level, LEVELS, visiting())}</li>`;
     return `<div class="field"><div class="field-name">Difficulty</div>

@@ -29,3 +29,6 @@ Desktop.ini
 *~
 
 reports/
+
+# Online rooms that a server keeps, if DATA_DIR is a folder in here
+data/

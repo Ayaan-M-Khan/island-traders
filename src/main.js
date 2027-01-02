@@ -6,7 +6,7 @@
  * timer, otherwise it waits for a human, and clock.js counts the time. Pausing or opening a menu just holds the timer.
  *
  * Playing online (room.js), the host runs this same loop and every move is also sent to the
- * guests. A guest runs no loop at all: moves go to the host, and receive() shows what comes back.
+ * guests. The host is a browser, or the server: server/table.js runs this file too. A guest runs no loop at all: moves go to the host, and receive() shows what comes back.
  */
 (function (IT) {
   'use strict';
@@ -37,6 +37,7 @@
   };
   const RANGE = { tiles: [TILES.least, TILES.most], abundance: [0, 100] };      // whole numbers
   const OWN = ['sound', 'minimap', 'confirm', 'keys'];      // these concern only the screen in front of you
+  const SHARED = ['pace', 'offers'];      // these apply at once, for everybody in the game
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
     const clean = { ...IT.DEFAULT_SETTINGS }, { levels } = raw || {};
@@ -112,8 +113,8 @@
     },
 
     newGame() {
-      if (visiting()) return;
-      if (hosting()) IT.Room.regroup();
+      if (visiting() && !IT.Room.leads()) return;
+      if (game.state.online) IT.Room.regroup();
       else {
         fresh();
         IT.Audio.play('newGame');
@@ -122,8 +123,8 @@
     /* The same island and seats, with fresh dice and cards. */
     restart() {
       const { settings, boardSeed } = game.state;
-      if (visiting()) return;
-      if (hosting()) IT.Room.again(game.state);
+      if (visiting() && !IT.Room.leads()) return;
+      if (game.state.online) IT.Room.again(game.state);
       else {
         begin({ ...game.settings, ...pickHouse(settings) }, boardSeed, null, game.state);
         IT.Audio.play('newGame');
@@ -143,7 +144,7 @@
     },
 
     setPaused(on) {
-      if (visiting()) return;
+      if (visiting()) return IT.Room.pause(on);      // it asks the server, if this player may do that
       game.paused = on && game.state.phase !== 'over';
       IT.UI.update([]);
       IT.Room.share([], null);
@@ -153,7 +154,7 @@
 
     /* May this setting be changed here and now? A guest plays by the host's settings. */
     canSet(key) {
-      if (visiting()) return OWN.includes(key);
+      if (visiting()) return OWN.includes(key) || (SHARED.includes(key) && IT.Room.leads());
       return !hosting() || ![...HOUSE, 'levels', 'opening'].includes(key);
     },
     /* Players, board and opening wait for the next game. The rest applies at once. `levels` are those of the
@@ -162,11 +163,12 @@
       if (!game.canSet(key)) return;
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
-      if (['pace', 'offers', ...OWN].includes(key) && !visiting()) {
+      if ([...SHARED, ...OWN].includes(key) && !visiting()) {
         game.state.settings[key] = game.settings[key];
         save();
         IT.Room.share([], null);
       }
+      if (SHARED.includes(key) && visiting()) IT.Room.option(key, value);
       if (key === 'levels') {
         for (const p of game.state.players.slice(1)) p.level = game.settings.levels[p.id - 1];
         save();
@@ -193,7 +195,7 @@
     },
     /* A move that arrived from a guest. They can only ever move for their own seat. */
     actFor(seat, action) {
-      return game.paused ? refused('The host has paused the game.') : commit({ ...action, player: seat });
+      return game.paused ? refused('The game is paused.') : commit({ ...action, player: seat });
     },
     /* Show a game from somewhere else: a guest's first look, or the host's own after a reload. */
     enter(state, seat, paused) {

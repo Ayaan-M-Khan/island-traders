@@ -41,29 +41,42 @@
   const nameOf = id => (id === ME ? 'You' : state.players[id].name);
   const online = () => !!state.online && !!room;              // the game on the table is an online one
   const guest = () => online() && room.role === 'guest';
+  const atTable = () => online() && !!room.table;             // the game runs in the server
+  const leader = () => { const s = room && room.seats.find(s => s.host); return s ? nameOf(s.seat) : 'the host'; };
   const seatOf = id => (online() && room.seats[id]) || {};    // who sits there, and are they still with us?
 
   /* Why nobody can play on this screen just now, and the way out. null while all is well. */
   function trouble() {
     if (state.phase === 'over') return null;
     const gone = 'The connection is gone. Trying to get it back.';
-    if (guest() && room.status === 'failed') {
+    if ((guest() || atTable()) && room.status === 'failed') {
       return { title: 'The connection is lost', text: room.error || 'The game goes on without you for now.', reason: gone, button: ['online', 'people', 'See what you can do'] };
     }
     if (guest() && room.status === 'reconnecting' && room.asleep) {
-      return { title: nameOf(0) + ' is away for a moment', text: 'They have probably switched to another app. The game goes on as soon as they are back.', reason: 'The host is away for a moment.', button: ['online', 'people', 'Open the room'] };
+      return { title: leader() + ' is away for a moment', text: 'They have probably switched to another app. The game goes on as soon as they are back.', reason: 'The host is away for a moment.', button: ['online', 'people', 'Open the room'] };
     }
-    if (guest() && room.status === 'reconnecting') {
-      return { title: 'Reconnecting…', text: 'The line to the host has dropped. Your seat is kept for you.', reason: gone, button: ['online', 'people', 'Open the room'] };
+    if ((guest() || atTable()) && room.status === 'reconnecting') {
+      return { title: 'Reconnecting…', text: `The line to the ${atTable() ? 'server' : 'host'} has dropped. Your seat is kept for you.`, reason: gone, button: ['online', 'people', 'Open the room'] };
     }
+    if (game.paused && atTable() && !room.pause) return missing();
     if (game.paused) {
-      return guest() ? { title: nameOf(0) + ' has paused the game', text: 'Only the host can carry on. Nothing moves until then.', reason: 'The game is paused.' }
+      return guest() ? { title: (room.pause || leader()) + ' has paused the game', text: 'Only the host can carry on. Nothing moves until then.', reason: 'The game is paused.' }
         : { title: 'Game paused', text: 'Nothing moves until you resume.', reason: 'The game is paused.', button: ['pause', 'play', 'Resume'] };
     }
     if (seatOf(ME).away) {
       return { title: 'The computer plays for you', text: 'It took over while you were away.', reason: 'The computer plays for you. Take your seat back first.', button: ['back', 'play', 'Take my seat back'] };
     }
     return null;
+  }
+
+  /* The game waits for people whose line has dropped: who it is, for how long, and what comes then. */
+  function missing() {
+    const away = room.seats.filter(s => s.kind === 'human' && !s.connected && !s.away), until = Math.max(0, ...away.map(s => s.until)), them = list.format(away.map(s => s.name));
+    const reason = 'The game waits for somebody.', bots = IT.Room.fills();
+    if (!away.length) return { title: 'One moment', text: 'The game goes on right away.', reason };
+    const then = bots ? `Then a bot plays until ${away.length > 1 ? 'they are' : them + ' is'} back.` : 'There are no bots in this room, so after that the host decides.';
+    const text = until > Date.now() ? `The line has dropped. The game waits for them. ${then}` : `The game stays paused until they are back${guest() ? `, or until ${leader()} goes on without them` : ''}.`;
+    return { title: 'Waiting for ' + them, text, until, reason, button: guest() ? null : ['goon', 'play', 'Go On Without Them'] };
   }
 
   /* The headline over the map: what to do now, and why. */
@@ -127,7 +140,7 @@
   /* Why is a command not possible now? null means go ahead. */
   function why(command) {
     const [verb, arg] = command.split(':');
-    if (guest() && FOR_THE_HOST[verb]) return `Only ${nameOf(0)}, the host, can ${FOR_THE_HOST[verb]}.`;
+    if (guest() && FOR_THE_HOST[verb]) return `Only ${leader()}, the host, can ${FOR_THE_HOST[verb]}.`;
     if (!MOVES.includes(verb)) return null;
     if (state.phase === 'over') return 'The game is over.';
     if (trouble()) return trouble().reason;
@@ -194,6 +207,7 @@
         return;
       }
       case 'log': IT.Audio.playUI('click'); return small.matches ? IT.Dialogs.open('log') : toggleLog();
+      case 'goon': IT.Audio.playUI('click'); return IT.Room.goOn();
       case 'back': IT.Audio.playUI('click'); return IT.Room.back();
       case 'online': case 'rules': case 'settings': case 'audio': case 'menu': case 'result':
       case 'build': case 'cards': case 'hand': case 'players': case 'more':
@@ -311,6 +325,7 @@
     document.title = (myMove() && !stop ? title + ' | ' : '') + 'Island Traders';
     el('veil').hidden = !stop;
     setHTML(el('veil'), !stop ? '' : `<h2>${escape(stop.title)}</h2><p>${escape(stop.text)}</p>` +
+      (stop.until > Date.now() ? `<b class="wait-clock" role="timer" aria-label="Time that is left">${timeLeft(stop.until - Date.now())}</b>` : '') +
       (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
   }
 
@@ -329,7 +344,8 @@
   const HURRY = 'Ten seconds left.';
   let hurried = false;                // has that been said in this turn?
   function tick() {
-    const time = IT.Clock.info(), shown = [...document.querySelectorAll('.turn-clock')];
+    const time = IT.Clock.info(), shown = [...document.querySelectorAll('.turn-clock')], wait = state && document.querySelector('.wait-clock');
+    if (wait) drawBoardTexts();
     if (!time || time.seat !== ME || time.left > SHORT) hurried = false;
     else if (!hurried && time.total > SHORT) {
       hurried = true;

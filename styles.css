@@ -2788,3 +2788,16 @@ section > .share p { flex-basis: 100%; }
 .wreck-offers li > span { display: inline-flex; align-items: center; gap: 3px; }
 .wreck-offers li .icon { width: 20px; height: 20px; }
 @media (max-height: 520px) { .quay-scene { height: 84px; } }
+
+/* ---- Part K: online rooms at the server ---- */
+
+.wait-clock { font-size: 44px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.games { margin-top: 16px; }
+.games h3 { font-size: 21px; }
+.games ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.games li { display: flex; align-items: center; gap: 8px; }
+.games li > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.games li b { margin-right: 6px; letter-spacing: .08em; }
+.games small { display: block; color: var(--ink-soft); font-size: 14px; }
+.room-cols .field + .room-note { margin-top: 10px; }
+@media (max-height: 520px) { .wait-clock { font-size: 28px; } }
