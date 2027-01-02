@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium]
+        browser: [chromium, firefox, webkit]
         suites: [flows net, screen dialogs, board ports, online, seats app]
     steps:
       - uses: actions/checkout@v5
@@ -56,6 +56,13 @@ jobs:
           mkdir -p ~/.config/fontconfig
           echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias><match target="pattern"><test name="family"><string>Segoe UI</string></test><edit name="family" mode="assign" binding="strong"><string>Inter</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf
           fc-cache -f; fc-match system-ui; fc-match 'Segoe UI'
+      # A server has no loudspeaker, and without one Firefox never starts to play. This one plays to nobody.
+      - if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y -qq pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nobody
+          pactl set-default-sink nobody
       - run: node tools/browser-tests.js ${{ matrix.suites }}
         env:
           BROWSER: ${{ matrix.browser }}

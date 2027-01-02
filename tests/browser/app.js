@@ -20,7 +20,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { create, PUBLIC } = require('../../server.js');
-const { launch, watched } = require('./page.js');
+const { launch, missing, watched } = require('./page.js');
+const { ENGINE, mortal } = require('./engines.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -35,11 +36,12 @@ after(async () => {
 
 const listen = (server, port = 0) => new Promise(done => server.listen(port, '127.0.0.1', () => { servers.push(server); done(server.address().port); }));
 
-/* A test with a browser. Whatever the pages that it opens have to complain about ends up in `problems`. */
-function test(name, play, { noise = false } = {}) {
+/* A test with a browser. Whatever the pages that it opens have to complain about ends up in `problems`. `needs` is something
+ * that not every engine has: see engines.js. */
+function test(name, play, { noise = false, needs } = {}) {
   it(name, { timeout: 90000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(needs)) return t.skip(missing(needs) || b);
     const contexts = [], problems = [];
     async function visit(url, options = {}) {
       const context = options.context || await b.newContext(options);
@@ -48,16 +50,17 @@ function test(name, play, { noise = false } = {}) {
       page.setDefaultTimeout(20000);
       page.on('pageerror', e => problems.push(e.stack));
       // Inside a page of somebody else, Chromium does not let a dialog take the keyboard, and says so.
-      // And when the relay no longer knows somebody, that is an answer and not a failure.
+      // And when the relay no longer knows somebody, that is an answer and not a failure. Firefox has an opinion about
+      // the way in which these tests put a page to sleep.
       page.on('console', m => {
         const text = `${m.text()} ${m.location().url}`;
-        if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation|404 .*\/rooms\//.test(text)) problems.push(text);
+        if (['error', 'warning'].includes(m.type()) && !/focus-without-user-activation|404 .*\/rooms\/|Synchronous XMLHttpRequest/.test(text)) problems.push(text);
       });
       if (options.before) await page.addInitScript(options.before);
       if (url) await page.goto(url);
       return page;
     }
-    try { await watched(name, () => contexts.flatMap(c => c.pages()), () => play({ visit, t })); } finally { await Promise.all(contexts.map(c => c.close())); }
+    try { await watched(name, () => contexts.flatMap(c => c.pages()), () => play({ visit, t })); } finally { await Promise.all(contexts.map(c => Promise.race([c.close(), sleep(5000)]))); }        // one that is still asleep does not answer
     if (!noise) assert.deepEqual(problems, [], 'the console stays empty');
   });
 }
@@ -113,7 +116,7 @@ describe('the page as an app', () => {
     assert.equal(JSON.parse(data).display, 'standalone');
     const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
     assert.deepEqual(installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);      // every test window is one
-  });
+  }, { needs: 'installing' });
 
   test('the start menu offers to install the game, as long as that is possible', async ({ visit, t }) => {
     const site = await publishSite(t), page = await visit(site.url), button = page.locator('[data-do="install"]');
@@ -142,10 +145,10 @@ describe('the page as an app', () => {
   test('from a folder and inside another page nothing of this happens, and nothing goes wrong', async ({ visit, t }) => {
     const site = await publishSite(t), nothing = () => [document.querySelectorAll('link[rel="manifest"]').length, !!IT.game.state, IT.Device.offer()];
     assert.deepEqual(await (await visit(pathToFileURL(path.join(ROOT, 'index.html')).href)).evaluate(nothing), [0, true, '']);
-    const around = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(`<link rel="icon" href="data:,"><iframe src="${site.url}"></iframe>`));
+    const around = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!DOCTYPE html><link rel="icon" href="data:,"><iframe src="${site.url}"></iframe>`));
     for (const sandbox of ['', ' sandbox="allow-scripts"']) {
       const port = await listen(around.listening ? http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html' })
-        .end(`<link rel="icon" href="data:,"><iframe${sandbox} src="${site.url}"></iframe>`)) : around);
+        .end(`<!DOCTYPE html><link rel="icon" href="data:,"><iframe${sandbox} src="${site.url}"></iframe>`)) : around);
       const page = await visit(`http://127.0.0.1:${port}/`), [, frame] = page.frames();
       await frame.waitForFunction(() => window.IT?.game?.state);
       assert.deepEqual(await frame.evaluate(nothing), [0, true, ''], sandbox);
@@ -162,7 +165,10 @@ describe('without a network, and with a new version', () => {
     const site = await publishSite(t), page = await visit(site.url);
     await hasCopies(page, { 1: true });
     site.stop();
-    await page.context().setOffline(true);
+    // Playwright's WebKit loads nothing at all while it is offline, not even what the service worker has. But the
+    // server is gone, so it is enough if the page believes that the network is as well.
+    if (ENGINE === 'webkit') await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { value: false }));
+    else await page.context().setOffline(true);
     for (const address of ['', 'index.html', '?x=1']) {
       await page.goto(site.url + address);
       await page.waitForFunction(() => IT.game.state);
@@ -349,7 +355,7 @@ describe('sound', () => {
       let context;
       window.AudioContext = function () {
         context = new OfflineAudioContext(1, 44100 * 3, 44100);
-        return Object.defineProperty(context, 'state', { value: 'running' });
+        return Object.defineProperties(context, { state: { value: 'running' }, close: { value: async () => {} } });
       };
       const all = {};
       IT.Audio.setVolume('master', 1);
@@ -376,10 +382,19 @@ const PEER = process.env.PEER;
 
 /* A phone with its own way to the server. While it sleeps its page stands still, and every connection that
  * it had is dead afterwards without a word, which is what happens to phones. (Chromium can freeze a page, but
- * not one that Playwright looks at. So the page waits for an answer that only comes when it is to wake up.) */
+ * not one that Playwright looks at. So the page waits for an answer that only comes when it is to wake up. In
+ * Firefox such a page still hears from others. There each phone is a browser of its own, and all of it stands still.) */
 async function phones({ visit, t }, direct) {
-  const beds = http.createServer((req, res) => beds.emit('asleep', () => res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end()));
-  const bed = `http://127.0.0.1:${await listen(beds)}/`;
+  const nights = new Map();              // for each phone, { up, say }
+  const beds = http.createServer((req, res) => {
+    const night = nights.get(req.url), say = word => { clearTimeout(timer); if (!res.writableEnded) res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' }).end(word); };
+    // WebKit waits ten seconds for an answer and then gives up. So the phone is told to sleep on, and asks again at once.
+    const timer = setTimeout(say, 4000, 'sleep on');
+    night.say = say;
+    if (night.up) say('get up');
+    night.asleep();
+  });
+  const dormitory = `http://127.0.0.1:${await listen(beds)}`;
   const game = create({ ...NET, away: 60000, joins: 1000 }), port = await listen(game);
   let broker = null;
   if (direct) {
@@ -403,7 +418,9 @@ async function phones({ visit, t }, direct) {
 
   return async function phone() {
     const ways = [await tunnel(port), ...(direct ? [await tunnel(broker)] : [])];
-    const page = await visit(null);
+    const own = ENGINE === 'firefox' && await mortal();
+    if (own) t.after(() => own.kill());
+    const page = await visit(null, own ? { context: await own.browser.newContext() } : {});
     await page.addInitScript(({ times, broker }) => {
       localStorage.setItem('island-traders-settings', '{"pace":"fast","sound":false}');
       window.locks = [];
@@ -424,7 +441,8 @@ async function phones({ visit, t }, direct) {
     else await page.routeWebSocket(/peerjs/, ws => ws.close());
     await page.goto(`http://127.0.0.1:${ways[0].port}/`);
 
-    let rise = null;
+    const bed = '/' + nights.size, night = { up: true, say() {}, asleep() {} };
+    nights.set(bed, night);
     const run = (fn, arg) => page.evaluate(fn, arg);
     return {
       page, run,
@@ -432,12 +450,17 @@ async function phones({ visit, t }, direct) {
       is: (status, most) => until(status, async () => (await run(() => (IT.Room.info() || {}).status)) === status, most),
       until: (fn, arg, most) => until(String(fn), () => run(fn, arg), most),
       async fallAsleep() {
-        const asleep = new Promise(done => beds.once('asleep', done));
-        await run(bed => { setTimeout(() => { const wait = new XMLHttpRequest(); wait.open('GET', bed, false); wait.send(); }); }, bed);
-        rise = await asleep;
+        if (own) { own.freeze(); return ways.forEach(way => way.kill()); }
+        const asleep = new Promise(done => { Object.assign(night, { up: false, asleep: done }); });
+        await run(bed => {
+          setTimeout(() => {
+            for (let word = 'sleep on'; word === 'sleep on';) { const wait = new XMLHttpRequest(); wait.open('GET', bed, false); wait.send(); word = wait.responseText; }
+          });
+        }, dormitory + bed);
+        await asleep;
         ways.forEach(way => way.kill());
       },
-      wakeUp: () => rise()
+      wakeUp() { if (own) return own.thaw(); night.up = true; night.say('get up'); }
     };
   };
 }
@@ -445,6 +468,7 @@ const same = async (a, b) => assert.equal(await a.run(() => JSON.stringify(IT.ga
 
 for (const direct of [false, true]) {
   describe(`phones that sleep, ${direct ? 'from browser to browser' : 'through the relay'}`, { skip: direct && !PEER && 'PEER does not say where the peer package is' }, () => {
+    const needs = direct ? 'webrtc' : undefined;
     async function room(tools) {
       const phone = await phones(tools, direct), ayla = await phone(), ben = await phone();
       await ayla.run(() => IT.Room.open('Ayla'));
@@ -479,7 +503,7 @@ for (const direct of [false, true]) {
       await ayla.run(() => IT.Room.start());
       await ben.is('playing');
       await same(ayla, ben);
-    });
+    }, { needs });
 
     test('the host sleeps in the middle of a game, and it goes on', async tools => {
       const { ayla, ben } = await room(tools);
@@ -492,7 +516,7 @@ for (const direct of [false, true]) {
       await ben.is('playing', 8000);
       await here(ayla, 1);
       await same(ayla, ben);
-    });
+    }, { needs });
 
     test('a guest is back in the seat within two seconds, whatever the computer did in the meantime', async tools => {
       const { ayla, ben } = await room(tools);
@@ -509,7 +533,7 @@ for (const direct of [false, true]) {
         assert.ok(Date.now() - woken < 2500, `after ${nap} ms it took ${Date.now() - woken} ms`);
         await same(ayla, ben);
       }
-    });
+    }, { needs });
   });
 }
 

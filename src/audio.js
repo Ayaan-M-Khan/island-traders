@@ -116,6 +116,9 @@
     shelf.type = 'highshelf';
     shelf.frequency.value = 5200;
     shelf.gain.value = -2.2;
+    // Always stereo. Otherwise it starts afresh whenever only mono sounds are left, and Firefox warns that this can click.
+    shelf.channelCount = 2;
+    shelf.channelCountMode = 'explicit';
 
     const master = c.createGain();
     master.gain.value = 0;

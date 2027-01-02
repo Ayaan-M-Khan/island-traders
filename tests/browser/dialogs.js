@@ -12,15 +12,16 @@
 
 const { it, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { IT, launch, open, watched } = require('./page.js');
+const { IT, launch, missing, open, watched } = require('./page.js');
 
 const { State: S, Rules: R, RESOURCES: RES } = IT;
 const browser = launch();
 
-function test(name, options, play) {
+/* `needs` is something that not every engine has: see engines.js. */
+function test(name, { needs, ...options }, play) {
   it(name, { timeout: 30000 }, async t => {
     const b = await browser;
-    if (typeof b === 'string') return t.skip(b);
+    if (typeof b === 'string' || missing(needs)) return t.skip(missing(needs) || b);
     const g = await open(b, options);
     try {
       await watched(name, () => [g.page], async () => {
@@ -671,7 +672,9 @@ async function turn(g, [width, height]) {
 
 /* Runs in the page. What is wrong with the dialog on top, for an eye and for a thumb? */
 function inspect(safe) {
-  const box = all('dialog', document).pop(), body = box.querySelector('.dialog-body') || box, wrong = [], at = node => node.getBoundingClientRect();
+  const box = all('dialog', document).pop(), body = box.querySelector('.dialog-body') || box, wrong = [];
+  // Firefox adds up positions in steps of a sixtieth of a pixel, and ends at 568.00003.
+  const at = node => { const { left, right, top, bottom, width, height } = node.getBoundingClientRect(), round = n => Math.round(n * 100) / 100; return { left: round(left), right: round(right), top: round(top), bottom: round(bottom), width: round(width), height: round(height) }; };
   const say = (what, node) => wrong.push(`${what}: ${node.className || node.localName} "${words(node).slice(0, 24)}"`);
   const upright = innerWidth < innerHeight, sheet = at(box), full = box.matches('.full, .result');
   if (sheet.left < 0 || sheet.right > innerWidth || sheet.top < safe.top && !full && upright || sheet.bottom > innerHeight) say('leaves the window', box);
@@ -925,7 +928,7 @@ test('a finger on the slider: the island follows, and neither a repaint nor the 
   }
 });
 
-test('swiping does not get in the way of scrolling', PHONE, async g => {
+test('swiping does not get in the way of scrolling', { ...PHONE, needs: 'scrolling' }, async g => {
   await turn(g, [390, 664]);
   await show(g, 'rules');
   const [x, y] = await g.page.evaluate(() => { const r = document.querySelector('.dialog-body').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), home = await places(g);

@@ -13,12 +13,13 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, execSync, spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { create, choosePort, PUBLIC, PRIVATE } = require('../server.js');
+const { launch, mortal, missing } = require('./browser/engines.js');
 
 const ROOT = path.join(__dirname, '..');
 const SHORT = { beat: 400, quiet: 2400, away: 6000 };          // for the server
@@ -382,13 +383,13 @@ function load(...places) {
   }
   return null;
 }
-const playwright = load(() => 'playwright', () => path.join(execSync('npm root -g', { stdio: 'pipe' }).toString().trim(), 'playwright'));
 const peer = load(() => process.env.PEER || 'peer');
 
 /* Runs in the page: everything that net.js says is written down in `seen`. */
 function prepare({ times, broker }) {
   if (location.protocol === 'about:') return;
   addEventListener('DOMContentLoaded', () => {
+    if (location.protocol === 'about:') return;             // in Firefox the first page is an empty one under this address
     Object.assign(IT.Net.times, times);
     IT.Net.broker = broker;
   });
@@ -417,8 +418,8 @@ describe('net.js', { concurrency: 4 }, () => {
   let browser, relay, folder, broker = null;
 
   before(async () => {
-    if (!playwright) return;
-    browser = await playwright[process.env.BROWSER || 'chromium'].launch().catch(e => { if (!/Executable doesn't exist/.test(e.message)) throw e; });
+    browser = await launch();
+    if (typeof browser === 'string') return;
     relay = await serve(bare(create({ ...SHORT, joins: 5000 })));
     folder = await serve(bareFolder());
     if (!peer) return;
@@ -426,15 +427,15 @@ describe('net.js', { concurrency: 4 }, () => {
     const meeting = await new Promise(done => peer.PeerServer({ ...place, port: 0, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
     broker = { ...place, port: meeting.address().port, secure: false, config: { iceServers: [] } };
   });
-  after(() => browser && browser.close());
+  after(() => browser.close && browser.close());
 
   const problems = [];
   /* A page that has loaded nothing but net.js, in a browser window of its own. */
-  async function open(server) {
-    const context = await browser.newContext();
+  async function open(server, where = browser) {
+    const context = await where.newContext();
     await context.addInitScript(prepare, { times: TIMES, broker: broker || { host: '127.0.0.1', port: 9, secure: false } });
     const page = await context.newPage();
-    page.on('pageerror', e => problems.push(e.message));
+    page.on('pageerror', e => { if (e.message !== 'WebSocket port 9 blocked') problems.push(e.message); });      // what WebKit says about the port where nobody is
     await page.goto(server.url);
     return {
       page, context,
@@ -450,7 +451,8 @@ describe('net.js', { concurrency: 4 }, () => {
   const LETTERS = 'CDFGHJKMNPQRTVWXY';
   function scene(name, needs, play) {
     it(name, { timeout: 60000 }, async t => {
-      if (!browser) return t.skip('Playwright with Chromium is not installed');
+      if (typeof browser === 'string') return t.skip(browser);
+      if (needs.includes('direct') && missing('webrtc')) return t.skip(missing('webrtc'));
       if (needs.includes('direct') && !peer) return t.skip('No meeting point. Set PEER, see the top of this file');
       const code = 'TEST'.replace(/[ES]/g, '5').slice(0, 3) + LETTERS[Math.floor(rooms / 17)] + LETTERS[rooms++ % 17];
       await play(code, t);
@@ -543,20 +545,21 @@ describe('net.js', { concurrency: 4 }, () => {
     });
 
     scene(way + ': a browser dies without a goodbye', [way], async code => {
-      const [host, one, two] = await Promise.all([open(at()), open(at()), open(at())]);
+      const [first, second] = await Promise.all([mortal(), mortal()]);
+      const [host, one, two] = await Promise.all([open(at(), first.browser), open(at(), second.browser), open(at())]);
       await host.run('host', code);
       await host.status('open');
       await Promise.all([one.run('join', code), two.run('join', code)]);
       await Promise.all([one.status('open'), two.status('open')]);
       await one.run('tell', { one: 1 });
       await host.got(1);
-      one.page.goto('chrome://crash').catch(() => {});
+      await second.kill();
       await until('the host to notice', async () => (await host.seen()).left.length === 1, 8000);
-      host.page.goto('chrome://crash').catch(() => {});
+      await first.kill();
       await two.status('lost');
       await two.status('failed');
       assert.match((await two.seen()).errors.at(-1), /host cannot be reached/);
-      await Promise.all([host, one, two].map(p => p.close()));
+      await two.close();
     });
 
     scene(way + ': two rooms with the same code', [way], async code => {

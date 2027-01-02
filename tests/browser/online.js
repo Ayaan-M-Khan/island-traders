@@ -26,7 +26,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { create } = require('../../server.js');
-const { IT, launch, points, scene, HOMES, watched } = require('./page.js');
+const { IT, launch, missing, points, scene, HOMES, watched } = require('./page.js');
 
 const { State: S, RESOURCES: RES } = IT;
 const SEED = Number(process.env.SEED) || 5;      // a short game
@@ -57,8 +57,9 @@ async function startHome() {
   return home;
 }
 
-/* The meeting point, or null when the relay is used. */
-const broker = process.env.PEER ? meetingPoint(require(process.env.PEER)) : null;
+
+/* The meeting point, or null when the relay is used. Without WebRTC there is only the relay. */
+const broker = process.env.PEER && !missing('webrtc') ? meetingPoint(require(process.env.PEER)) : null;
 async function meetingPoint({ PeerServer }) {
   const place = { host: '127.0.0.1', path: '/' };
   const open = await new Promise(done => PeerServer({ ...place, port: 0, expire_timeout: 600, cleanup_out_msgs: 200 }, done));
@@ -87,6 +88,7 @@ function prepare({ speed, seed, net, fresh, broker }) {
   window.wire = [];                              // every message from the host, just as it came
   window.said = [];                              // every note that popped up
   document.addEventListener('DOMContentLoaded', () => {
+    if (location.protocol === 'about:') return;  // in Firefox the first page is an empty one under this address
     // Everything is where it belongs and can be clicked. Only the painting is saved: two thirds of the work.
     document.documentElement.style.opacity = 0;
     Object.assign(IT.Net.times, net);
@@ -109,6 +111,7 @@ function hands(page) {
     press: command => page.click(`${command.startsWith('room') || command.includes(':') ? 'dialog ' : ''}[data-do="${command}"]`),
     /* A move, as the page would make it after a click. It has to be allowed, as far as the page knows. */
     async move(action) {
+      await until(() => !(IT.Room.info() || {}).pending);       // the host may still be busy with the last one
       const { ok, error } = await run(action => IT.game.act({ player: IT.game.seat, ...action }), action);
       assert.ok(ok, `${action.type}: ${error}`);
     },
@@ -150,11 +153,14 @@ function story(name, play, { noise = false, limit = 90000, table: served = false
       }
       const page = await context.newPage();
       page.setDefaultTimeout(limit / 3);
-      page.on('pageerror', e => problems.push(e.stack));
+      // WebKit says this whenever a request breaks off, for instance because a page closes or hangs up. It is not an error
+      // of the page, which goes on, but arrives as one.
+      page.on('pageerror', e => { if (!/^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks/.test(e.message)) problems.push(e.stack); });
       // A refused code is an answer like any other, but Chromium reports it as a resource that is missing.
       // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
-      const fine = /^Failed to load resource|WebSocket is closed before the connection is established/;
+      // Firefox recommends a public helper where a direct line has broken.
+      const fine = /^Failed to load resource|WebSocket is closed before the connection is established|WebRTC: ICE failed, add a STUN server/;
       page.on('console', m => { if (!noise && ['error', 'warning'].includes(m.type()) && !fine.test(m.text())) problems.push(m.text()); });
       await page.goto(await (served ? home.url : address) + hash);
       return hands(page);
