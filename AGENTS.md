@@ -8,6 +8,7 @@ Island Traders is a finished game in plain HTML, CSS and JavaScript. Please keep
 - `src/audio.js` keeps iPhones working: only `wake()` and `unlock()`, inside a touch, click or key, may create the AudioContext, and it replaces one that is dead. Keep that when you change sounds.
 - Screens up to 999 pixels wide, or 520 high, have a layout of their own in `styles.css` and sheets in `src/sheets.js`. Check changes at 390x844 and 844x390 too.
 - A saved game has a `version`. If its form changes, add a step to `src/migrate.js`.
+- Islands have 19 to 91 tiles and games 2 to 7 players. Ask `IT.Board.topoOf(state)` for the geometry and `state.limits` for supply, pieces and goal, and never count on 19 tiles or four seats.
 - `src/rules.js` is the only door through which a game changes. Everything else reads the state and sends actions.
 - `server.js` needs nothing but Node.js 18 or later. It serves the files and passes on the messages of online rooms. It listens on port 3000, or on `PORT`. Run one copy of it, because rooms live in its memory.
 - The game needs no API key, no database and no sign-in. Do not put secrets in the repository.

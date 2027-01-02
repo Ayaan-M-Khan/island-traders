@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.0.0 — Larger Islands, Ports and Shipwrecks
+
+### Added
+- **Two to seven players** in any mix of people and bots, alone or online. Seats five to seven are lilac, orange and turquoise. The supply, the deck and the pieces grow with the table and the goal. A game for two to four to 10 points keeps its numbers.
+- **Islands of 19, 37, 61 or 91 tiles**, or a number of your own, with a recommendation for the number of players and a live preview.
+- **Resource Abundance**, a slider with five presets. It changes the numbers on the tiles, never the odds of the dice. Two switches keep 6 and 8 apart and share good numbers fairly.
+- **Trading ports** on every coast: general ports at 3:1 and special ports at 2:1. The best rate counts by itself, and ports in use show the color of their owner.
+- **Shipwreck Traders**, if you switch them on: wrecks with an offer for everybody who reaches them, new every round.
+- **Goals** of 10, 12, 15 or 20 points, and **time limits** of 30 to 120 seconds for a turn.
+- **A minimap** on large islands. On phones the first tap on a large island zooms in to aim.
+- The host sets all of this in the waiting room, and everybody sees it there.
+
+### Changed
+- Computer players know ports, wrecks, larger islands and other goals. The hard level is stronger than before.
+- The choices of a balanced and a random island are one kind of island with switches now. Saved games, settings and rooms of versions 1 and 2 are converted when they are opened.
+- Google AI Studio is the main way to publish the game in the README.
+
+### Kept
+- Gemini's sound, weather and confetti, and its new groups for the fish and the leaping dolphins.
+
 ## 2.0.1
 
 ### Fixed

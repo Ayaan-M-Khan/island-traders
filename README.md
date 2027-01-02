@@ -2,15 +2,18 @@
 
 <!-- demo-link -->
 
-A browser strategy game about settling a small hex-tile island. Play alone against one to three computer rivals, or online with friends who join your room with a code. Collect resources from dice rolls, build roads, outposts and havens, trade, and be the first to reach 10 victory points.
+A browser strategy game about settling a hex-tile island. Play alone against one to six computer rivals, or online with friends who join your room with a code. Collect resources from dice rolls, build roads, outposts and havens, trade, and be the first to reach 10 victory points, or the goal you choose.
 
-![The game board in round 12, with the island, the players, the log and the dashboard](docs/screenshots/game.jpg)
+![A game for five on a large island with ports and a shipwreck, with the island, the players, the log and the dashboard](docs/screenshots/game.jpg)
 
 ## Features
 
-- A 19-tile illustrated island with balanced, random or charted (fixed) layouts
-- 2 to 4 players in any mix of people and bots. Every bot has its own level: easy, normal or hard
+- Illustrated islands of 19, 37, 61 or 91 tiles, or any number in between, with a live preview before you start
+- A Resource Abundance slider from Scarce to Crazy, switches that keep strong numbers apart and share them out fairly, and a charted (fixed) island
+- Trading ports on the coast, and optional Shipwreck Traders with new offers every round
+- 2 to 7 players in any mix of people and bots. Every bot has its own level: easy, normal or hard
 - Online rooms with a five-character code or a link, a waiting room where the host fills empty seats with bots or leaves them out, hidden hands, and trades between people. No account needed
+- Games to 10, 12, 15 or 20 points, with or without a limit of 30 to 120 seconds for a turn
 - Opening placement you choose yourself, or a quick start
 - Five resources: timber, grain, clay, ore and sheep
 - Trading with the market, offers to rivals, and offers from them
@@ -19,16 +22,38 @@ A browser strategy game about settling a small hex-tile island. Play alone again
 - Pause, restart on the same island, adjustable pace, and a tactile Web Audio sound system with optional ocean ambience and a dedicated Audio Settings mixer
 - The game saves itself in the browser, so you can close the page and carry on later
 - Playable with a mouse, by touch or entirely from the keyboard
-- On phones and tablets one screen that does not scroll, upright or on its side: pinch to zoom, drag to move the map, sheets for building, trading and cards
+- On phones and tablets one screen that does not scroll, upright or on its side: pinch to zoom, drag to move the map, a minimap for large islands, sheets for building, trading and cards
 - Installs as an app on phones and computers, and then plays alone without a network
 - Dice with bounce and dust, drifting clouds and showers over the sea, and confetti for the winner. All of it rests if your device asks for less motion
 - Nothing to install and no build step
 
 ## How to play
 
-Each turn, roll the dice, then build, trade and play cards as you like, and end your turn. Every tile with the rolled number pays each neighbouring outpost 1 card and each haven 2 cards. The supply holds 19 cards of each resource. If it cannot pay everyone owed a resource, nobody receives it, unless only one player is owed, who takes what is left.
+Each turn, roll the dice, then build, trade and play cards as you like, and end your turn. Every tile with the rolled number pays each neighbouring outpost 1 card and each haven 2 cards. The supply holds 19 cards of each resource, and more with five or more players. If it cannot pay everyone owed a resource, nobody receives it, unless only one player is owed, who takes what is left.
 
 In the opening, each player places two outposts, each with an adjoining road, in forward and then reverse order. The second outpost collects one card from each neighbouring resource tile. Buildings need at least one empty corner between them.
+
+### The island
+
+You choose the island when you start a game, or the host does in the waiting room.
+
+| Map | Tiles | Suggested for | Ports |
+| --- | :-: | :-: | :-: |
+| Small | 19 | 2 or 3 players | 9 |
+| Standard | 19 | 3 or 4 players | 9 |
+| Large | 37 | 4 or 5 players | 12 |
+| Huge | 61 | 5 or 6 players | 16 |
+| Massive | 91 | 6 or 7 players | 20 |
+
+**Resource Abundance** changes which numbers lie on the tiles. The dice stay the same two dice. Compared with Classic, an average tile pays about this often:
+
+| Scarce (0) | Classic (25) | Abundant (50) | Frenzy (75) | Crazy (100) |
+| :-: | :-: | :-: | :-: | :-: |
+| 0.76 times | 1 | 1.16 times | 1.29 times | 1.40 times |
+
+These values are for islands where a 6 and an 8 may touch. Keeping them apart lowers the last three to about 1.14, 1.24 and 1.32.
+
+With more players a game to 10 points takes fewer rounds. For six or seven, 12 or 15 points make a longer game.
 
 ### Building costs
 
@@ -39,9 +64,11 @@ In the opening, each player places two outposts, each with an adjoining road, in
 | Haven (upgrades an outpost) | | | 2 | | 3 | 4 |
 | Development card | | | 1 | 1 | 1 | |
 
+Games to more points come with more pieces: 17 roads, 6 outposts and 5 havens for 12 points, 20, 7 and 6 for 15 points, and 25, 9 and 8 for 20 points.
+
 ### Scoring
 
-The first player to reach 10 points on their own turn wins.
+The first player to reach the goal, normally 10 points, on their own turn wins.
 
 | Source | Points |
 | --- | :-: |
@@ -55,7 +82,7 @@ A rival's building breaks a road at that corner. An award holder keeps it on a t
 
 ### Development cards
 
-You may play one card per turn, and not on the turn you bought it.
+You may play one card per turn, and not on the turn you bought it. With five or more players the deck grows from 27 cards to 34, 41 or 48.
 
 | Card | In deck | Effect |
 | --- | :-: | --- |
@@ -73,6 +100,9 @@ When a 7 is rolled, every unguarded player holding more than 7 cards discards ha
 ### Trading and trade links
 
 - The market trades 4:1. With 3 or more trade links it trades 3:1, and with Market Day 2:1.
+- A building at a port improves your rate for good: 3:1 for everything at a general port, 2:1 for one resource at a special port. You always get the best rate that you have.
+- With Shipwreck Traders switched on, a road or building beside a wreck lets you take its offer once a round. The tide brings new offers every round.
+- Tap or click a port or a wreck to see what it does and who uses it.
 - You can also offer cards to rivals on your turn.
 - Your first market trade of a turn earns 1 trade link. Your first trade with each rival in a turn earns 1 link for both of you.
 - The largest trading network award needs at least 5 links, and changes hands only when a rival has more links than the holder.
@@ -100,8 +130,8 @@ On a touch screen the first tap on the map shows the piece, and a bar asks befor
 ![The waiting room with its code, two people and two bots](docs/screenshots/waiting-room.jpg)
 
 1. Choose **Play Online**, type your name and press **Open a Room**.
-2. Send the code or the link to up to three friends. They type the code under **Join a room**, or just open the link.
-3. Choose how many play, and press **Start Game** when everybody is there.
+2. Send the code or the link to up to six friends. They type the code under **Join a room**, or just open the link.
+3. Choose how many play, the island, the goal and the time for a turn. Everybody sees the choice. Press **Start Game** when everybody is there.
    - With **Fill empty seats with AI** switched on, bots take every free seat.
    - With it switched off, only the people in the room play, and there must be at least two of you. You can still add bots one at a time, remove them, and choose a level for each.
 
@@ -118,7 +148,7 @@ Good to know:
 The game tries two ways at once, so one code works for everybody, wherever they opened the page:
 
 - **Through the game's own server**, when the page comes from `npm start`, Google AI Studio or Cloud Run. The server passes the messages on and never writes them down.
-- **Directly, from browser to browser**, for example on GitHub Pages. A free public service, [PeerServer Cloud](https://peerjs.com/server/cloud), introduces the browsers to each other. The game's messages [do not pass through a server](https://peerjs.com/client/faq) unless there is no direct way. Then a PeerJS relay passes them on, encrypted.
+- **Directly, from browser to browser**, when the page comes from a plain file server or a folder. A free public service, [PeerServer Cloud](https://peerjs.com/server/cloud), introduces the browsers to each other. The game's messages [do not pass through a server](https://peerjs.com/client/faq) unless there is no direct way. Then a PeerJS relay passes them on, encrypted.
 
 Neither way needs an account or a key. The free service comes without a promise: it can be down ([status page](https://status.peerjs.com)), and some school or company networks block it.
 
@@ -140,7 +170,7 @@ Open the page in Safari or Chrome. To have it on the home screen like an app:
 - **Android:** use **Install** in the menu of the game, or **Install app** in the browser's menu.
 - **Computer:** Chrome and Edge show an install button in the address bar.
 
-Installing needs a page that comes from `https://`, such as GitHub Pages or a published AI Studio app.
+Installing needs a page that comes from `https://`, such as the app you publish from Google AI Studio.
 
 On an iPhone the game's sound starts with your first tap, mixes with your music, and is silent while the phone is muted.
 
@@ -154,25 +184,18 @@ On an iPhone the game's sound starts with your first tap, mixes with your music,
 npm start
 ```
 
-Open <http://localhost:3000>. For friends in the same Wi-Fi, the server also prints an address that starts with the number of your computer. Open the room at that address yourself, so that the invitation link works for them too. If your firewall asks about Node.js, allow it. To try online play alone, use up to five tabs of one browser.
+Open <http://localhost:3000>. For friends in the same Wi-Fi, the server also prints an address that starts with the number of your computer. Open the room at that address yourself, so that the invitation link works for them too. If your firewall asks about Node.js, allow it. To try online play alone, use several tabs of one browser.
 
 ## Deploying
 
-### GitHub Pages
-
-There is no build step, so any static host works. For GitHub Pages:
-
-1. Push the repository to GitHub.
-2. Open **Settings > Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**.
-4. Select the `main` branch and the `/ (root)` folder, then save.
-
 ### Google AI Studio
+
+This is the main way to put the game on the web, and online rooms use the app's own server there.
 
 These steps follow Google's documentation. The import has not been tried with this repository yet.
 
 1. Open [Google AI Studio](https://aistudio.google.com), sign in and go to **Build**.
-2. In the prompt box, open the **Add files** (**+**) menu and choose [**Import from GitHub**](https://ai.google.dev/gemini-api/docs/aistudio-build-mode). Connect GitHub if it asks, and pick `island-traders`.
+2. If the app is there already, pull the newest version from GitHub in it before you change or publish anything. Otherwise, in the prompt box, open the **Add files** (**+**) menu and choose [**Import from GitHub**](https://ai.google.dev/gemini-api/docs/aistudio-build-mode). Connect GitHub if it asks, and pick `island-traders`.
 3. Paste this text into the prompt box before you start:
 
    > This is a finished game in plain HTML, CSS and JavaScript, with a small Node.js server and no dependencies. Keep it exactly as it is. Do not convert it to React, TypeScript, Vite, Express or ES modules, and do not move, rename, merge or rewrite any file. To start the preview, run `npm run dev`. It runs `node server.js`, which serves index.html and the online rooms on port 3000. For publishing, use `npm run build` and `npm start` from package.json. The game needs no API key, no Gemini, no database and no sign-in. Change a file only when I ask for something specific.
@@ -202,6 +225,10 @@ gcloud run deploy island-traders --source . --allow-unauthenticated --max-instan
 
 Keep `--max-instances 1`, for the reason above. After a restart of the server, rooms come back by themselves as long as the host's page is open.
 
+### Any other web host
+
+There is no build step, so any host for static files works, GitHub Pages included. Online play then connects the browsers directly.
+
 ## Project structure
 
 ```text
@@ -209,7 +236,8 @@ index.html          Page shell
 styles.css          Theme and responsive layout
 src/
   config.js         Names, costs and tunable numbers
-  board.js          Hex geometry and board generation
+  board.js          Hex geometry and islands of 19 to 91 tiles
+  ports.js          Where ports and wrecks lie, and what wrecks offer
   migrate.js        Opens games and rooms that earlier versions have saved
   gameState.js      The central game state, read-only queries, and what each player may see
   rules.js          Every action: validate, then apply. Dice, building, raider, victory
@@ -218,6 +246,8 @@ src/
   ai.js             Computer players
   icons.js          Small icons
   boardArt.js       Terrain, pieces and sea, drawn in SVG
+  portArt.js        Docks, ships, wrecks and their signs
+  preview.js        The picture of an island before the game, and the minimap
   cardArt.js        Development card pictures and dice
   scenes.js         Menu, harbour and victory scenes
   celebration.js    Confetti and sparkles for the result
@@ -229,6 +259,9 @@ src/
   net.js            Carries messages between the browsers in a room
   room.js           Online rooms: seats, codes, coming back, and who may see what
   dialogs.js        Trading, settings, rules, menu and result dialogs
+  clock.js          The time for a turn
+  house.js          The choices about the island and the rules
+  portDialog.js     What a port or a wreck says when you point at it
   lobby.js          The dialog for playing online
   audioDialog.js    Dedicated Audio Settings mixer, category toggles and previews
   ui.js             Panels, buttons, tooltips, log and shortcuts
@@ -249,8 +282,9 @@ Every move, by you, a friend or a computer player, is an action passed to `IT.Ru
 ## Tests
 
 ```sh
-npm test                     # rules, trading, cards, scoring, saves, audio, effects, whole simulated games, and the server
+npm test                     # rules, maps, ports, trading, cards, scoring, saves, audio, effects, whole simulated games, and the server
 node tests/simulate.js       # average game length and win rates by difficulty
+node tests/balance.js        # the same for player counts, map sizes, goals and abundance, see --help
 ```
 
 The browser tests need [Playwright](https://playwright.dev) (`npm install --no-save playwright`, then `npx playwright install chromium`). Without it they are skipped.
@@ -259,6 +293,7 @@ The browser tests need [Playwright](https://playwright.dev) (`npm install --no-s
 node --test tests/browser/flows.js      # the ten main gameplay flows, and a whole game on a tablet
 node --test tests/browser/screen.js     # the game screen on phones, tablets and computers, keyboard, tooltips
 node --test tests/browser/board.js      # the map under fingers, mouse and keys
+node --test tests/browser/ports.js      # ports and shipwrecks on the map, in trades and online
 node --test tests/browser/dialogs.js    # trading, results, settings and the waiting room
 node --test tests/browser/seats.js      # every mix of people and bots, levels, and rooms from version 1
 node --test tests/browser/online.js     # rooms with several browsers: reloads, lost connections, whole games

@@ -1,6 +1,6 @@
 {
   "name": "island-traders",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
   "description": "An original hex-tile trading and settlement game for the browser, against the computer or with friends online.",
   "type": "commonjs",
