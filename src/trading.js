@@ -22,6 +22,7 @@
 
   /* What has this player said to these very terms before in this turn? undefined means nothing
    * yet. Computer players stick to it, so asking again does not change their mind. */
+  const MOST = 30;        // offers in one turn. Every answer is remembered, so there has to be an end
   const answerTo = (state, id, offer) => state.answers?.[id]?.[terms(offer)];
 
   function earnLink(state, key, ids) {
@@ -95,6 +96,7 @@
     validate(state, a) {
       const gate = mainPhase(state, a);
       if (gate) return gate;
+      if (state.proposalsMade >= MOST) return `You have made ${MOST} offers in this turn. That has to be enough.`;
       const g = bundleSize(a.give), t = bundleSize(a.get);
       if (!(g > 0) || !(t > 0)) return 'Put at least one card on each side.';
       if (IT.RESOURCES.some(r => a.give[r] && a.get[r])) return 'The same resource cannot be on both sides.';

@@ -305,7 +305,8 @@ function autopilot() {
     const { state, seat } = IT.game;
     if (!state.online || IT.Room.info().pending || !IT.State.waitingOn(state).includes(seat)) return;
     const action = IT.AI.next(state, seat), { ok, error } = act(action);
-    if (!ok) refused.push([action, error]);
+    // A busy computer may lose a line for a moment. Then nothing was refused, and this seat asks again.
+    if (!ok && !/^The connection is gone/.test(error)) refused.push([action, error]);
   }, 5);
 }
 

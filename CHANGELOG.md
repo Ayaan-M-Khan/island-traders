@@ -9,6 +9,15 @@
 
 ### Fixed
 - In the waiting room the words below the picture of the island no longer run into the settings that scroll past them.
+- A room for seven with six bots can be opened on the server. Before, the page stayed on "Opening your room".
+
+### Security
+An independent review of the online code led to these:
+- Nobody can open a room under the code of a game that is resting on the server, and be told the secret key of whoever comes back.
+- People who look on get their own wording of the log, which never names a stolen card.
+- Lines that stay silent are cut, and people who look on cannot use up the places of the players.
+- At most 30 offers in one turn, so that a game cannot grow without end.
+- When the server has too many rooms, waiting rooms go before games.
 
 ## 4.0.0 (Khantan)
 

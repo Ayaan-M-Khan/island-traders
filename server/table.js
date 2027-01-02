@@ -28,6 +28,7 @@ const OWN = ['room', 'clock', 'main'];
 const WORLD = ['globalThis', 'window', 'document', 'location', 'history', 'navigator', 'localStorage', 'crypto', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'addEventListener'];
 const ROOM = 'island-traders-room', CLOCK = 'island-traders-clock';      // where room.js and clock.js keep things
 const DAY = 86400000;
+const GAME = 3000;      // bytes. The file of a waiting room is smaller, and that of a game is larger
 const FILE = /^([A-Z0-9]{5})\.json$/;
 
 const nothing = () => {};
@@ -150,14 +151,15 @@ function folder(dir) {
       fs.renameSync(draft, at(code));
     },
     remove(code) { fs.rmSync(at(code), { force: true }); },
-    /* Drop what nobody has touched for so long, and the oldest of too many. */
+    /* Drop what nobody has touched for so long, and the oldest of too many. Waiting rooms go before games. They have no
+     * island in their file, so it is much smaller. */
     sweep(age, most) {
       const files = [];
       for (const name of fs.readdirSync(dir)) {
         if (!FILE.test(name)) continue;
-        try { files.push({ code: FILE.exec(name)[1], at: fs.statSync(path.join(dir, name)).mtimeMs }); } catch (e) { /* gone already */ }
+        try { const { size, mtimeMs } = fs.statSync(path.join(dir, name)); files.push({ code: FILE.exec(name)[1], at: mtimeMs, game: size > GAME }); } catch (e) { /* gone already */ }
       }
-      files.sort((a, b) => b.at - a.at).forEach(({ code, at }, i) => { if (i >= most || Date.now() - at > age) this.remove(code); });
+      files.sort((a, b) => b.game - a.game || b.at - a.at).forEach(({ code, at }, i) => { if (i >= most || Date.now() - at > age) this.remove(code); });
     }
   };
 }
@@ -264,6 +266,8 @@ function openTables({ limit, tell, hangUp }) {
   return {
     keeps: !!(files || seals), files: !!files, seals: !!seals, open,
     make: (code, key) => make(code, key),
+    /* Is there a file for this code? */
+    has: code => !!(files && read(code, files.read(code))),
     /* A room that is not in memory: from its file, or from the copy that somebody has brought. */
     find(code, seal) {
       const filed = files && read(code, files.read(code)), brought = unseal(code, seal);

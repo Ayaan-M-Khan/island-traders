@@ -45,6 +45,7 @@
   let code = null, seen = 0;            // the last line that somebody at this screen can have read
   let unread = 0;
   function watch(room, open) {
+    if (room && !room.lines) return;
     if (!room) { code = null; seen = unread = 0; return badge(); }
     const last = room.lines.length ? room.lines[room.lines.length - 1].id : 0;
     if (code !== room.code || last < seen) { code = room.code; seen = last; unread = 0; return badge(); }      // what was said before is no news

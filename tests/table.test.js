@@ -50,14 +50,14 @@ const LETTERS = 'CDFGHJKMNPQRTVWXY';
 const newCode = () => 'T' + [2197, 169, 13, 1].map(n => LETTERS[Math.floor(made / n) % 13]).join('');
 
 /* `url` can change, because a server that starts again may have another port. */
-function person(server, name, { code = (made++, newCode()), token = `token_of_${name}_${++made}`.padEnd(20, '0') } = {}) {
+function person(server, name, { code = (made++, newCode()), token = `token_of_${name}_${++made}`.padEnd(20, '_') } = {}) {
   let line = '', n = 0, got = 0, cut = null, asked = 0;
   const post = (verb, body) => fetch(`${me.url}rooms/${code}/${verb}`, { method: 'POST', body: JSON.stringify({ line, got, ...body }), signal: verb === 'listen' ? cut.signal : undefined });
   const me = {
     url: server.url, name, code, token, heard: [], raw: [], room: null, view: null, rev: 0, seal: null, ended: true,
     /* Opens a line, without a word. Returns the HTTP status. */
     async dial(hello = {}) {
-      line = `line${++made}`.padEnd(20, '0');
+      line = `line${++made}`.padEnd(20, '_');
       n = got = 0;
       cut = new AbortController();
       const answer = await post('listen', { role: 'guest', ...hello });
@@ -212,9 +212,11 @@ describe('a table in the server', { concurrency: 4 }, () => {
     stop();
     assert.equal(dora.seat(), -1);
     assert.deepEqual([...new Set(dora.heard.filter(m => m.t === 'game').flatMap(m => leaks(m, -1)))], []);
+    assert.deepEqual(dora.view.log.filter(l => /\b(you|your)\b/i.test(l.text)), [], 'nobody speaks to them');
     assert.ok(![ayla, ben].some(p => dora.raw.some(text => text.includes(p.token))) && !ayla.raw.some(text => text.includes(dora.token)));
-    await sleep(200);
-    const { state } = game(server, ayla.code).game, before = JSON.stringify(state);
+    const { state } = game(server, ayla.code).game;
+    let before;
+    do { before = JSON.stringify(state); await sleep(700); } while (JSON.stringify(state) !== before);      // until the bots have done what they had to do
     for (const word of [{ t: 'act', n: 1, id: 'x1', rev: dora.rev, action: { type: 'endTurn' } }, { t: 'act', n: 2, action: { type: 'roll', player: 0 } }, { t: 'pause', n: 1, on: true }, { t: 'regroup', n: 2 }, { t: 'vote', yes: true }, { t: 'back' }]) await dora.say(word);
     await sleep(200);
     assert.equal(JSON.stringify(state), before);
@@ -401,6 +403,92 @@ describe('a table in the server', { concurrency: 4 }, () => {
     await until('one to be empty', () => server.rooms.get(one.code).table.empty);
     assert.equal(await person(server, 'Cleo').dial({ open: 'c'.repeat(20) }), 429, 'that was the fourth in this minute');
     assert.equal(two.ended, false);
+  });
+});
+
+/* ---- What a review has found ---------------------------------------------------------------------------- */
+
+describe('found by a review', { concurrency: 3 }, () => {
+  it('a room with six bots can be opened', async () => {
+    const server = await serve(), ayla = await person(server, 'Ayla').open({ players: 7 });
+    assert.deepEqual(ayla.room.seats.map(s => s.kind), ['human', ...Array(6).fill('computer')]);
+  });
+
+  it('nobody can sit down as the host of a table that is resting, and hear who comes back', async () => {
+    for (const keep of [{ dir: folder() }, { secret: SECRET }]) {
+      const server = await serve({ ...keep, rooms: 1 }), [ayla] = await table(server, ['Ayla']), { code } = ayla;
+      await sleep(400);                                   // for a copy of the game, and not only of the waiting room
+      await ayla.vanish();
+      await until('an empty table', () => server.rooms.get(code).table.empty);
+      await person(server, 'Ben').open();                // there is room for one only, so the first has to make way
+      assert.equal(server.rooms.has(code), false);
+      server.rooms.values().next().value.table.empty = 1;
+      const eve = person(server, 'Eve', { code }), status = await eve.dial({ role: 'host', key: 'e'.repeat(20) });
+      assert.equal(status, keep.dir ? 409 : 200);
+      const again = person(server, 'Ayla', { code, token: ayla.token });
+      assert.equal(await again.dial({ table: true, seal: 'nonsense' }), keep.dir ? 200 : 404);
+      if (keep.secret) assert.equal(await again.dial({ table: true, seal: ayla.seal }), 200);
+      await again.say({ t: 'hello', v: 3, name: 'Ayla', token: ayla.token });
+      await until('the game', () => again.view);
+      assert.equal(again.seat(), 0);
+      assert.ok(!eve.raw.some(text => text.includes(ayla.token)));
+    }
+  });
+
+  it('people who look on, and lines that say nothing, leave the players their places', async () => {
+    const server = await serve({ mute: 600 }), [ayla] = await table(server, ['Ayla'], { players: 7 }), { code } = ayla, lookers = [];
+    for (let i = 0; i < 11; i++) { const p = person(server, 'Looker', { code }); await p.join({ watch: true }); lookers.push(p); }
+    assert.ok(lookers[10].heard.some(m => m.t === 'bye'));
+    for (let i = 0; i < 12; i++) await person(server, 'Mute', { code }).dial();
+    await until('the silent ones to go', () => server.rooms.get(code).guests.size === 11, 5000);
+    for (const name of ['Ben', 'Cleo', 'Dov', 'Edda', 'Finn', 'Gus']) { const p = person(server, name, { code }); assert.equal(await p.join(), 200); assert.ok(p.seat() > 0, name); }
+  });
+
+  it('whoever looks on and comes back pushes nobody else out', async () => {
+    const server = await serve(), [ayla] = await table(server, ['Ayla']), { code } = ayla, [dora, egon] = ['Dora', 'Egon'].map(name => person(server, name, { code }));
+    for (const p of [dora, egon]) await p.join({ watch: true });
+    await person(server, 'Dora', { code, token: dora.token }).join({ watch: true });
+    await sleep(200);
+    assert.deepEqual([...ayla.room.watchers].sort(), ['Dora', 'Egon']);
+  });
+
+  it('the vote for another game counts again when somebody leaves, and a seat does not keep the vote of whoever had it', async () => {
+    const server = await serve(), all = await table(server, ['Ayla', 'Ben', 'Cleo', 'Dana']), [ayla, ben, cleo, dana] = all, { code } = ayla, { game: on, Room } = game(server, code);
+    const over = () => { on.state.phase = 'over'; on.state.winner = 0; };
+    over();
+    for (const p of [ayla, dana]) await p.say({ t: 'vote', yes: true });
+    await until('two votes', () => ayla.room.seats.filter(s => s.vote).length === 2);
+    await dana.say({ t: 'bye' });
+    await dana.vanish();
+    const newt = person(server, 'Newt', { code });
+    await newt.join();
+    assert.ok(!ayla.room.seats[newt.seat()].vote);
+    await ben.say({ t: 'vote', yes: true });
+    await sleep(200);
+    assert.equal(on.state.phase, 'over', 'two of four are not enough');
+    await cleo.say({ t: 'bye' });
+    await cleo.vanish();
+    await until('another game', () => Room.playing() && game(server, code).game.state.phase !== 'over');
+  });
+
+  it('a list is no name of a setting', async () => {
+    const server = await serve(), ayla = await person(server, 'Ayla').open({ players: 3 }), { code } = ayla;
+    for (const name of ['Ben', 'Cleo']) await person(server, name, { code }).join();
+    await ayla.order('set', { key: ['players'], value: 2 });
+    await sleep(200);
+    assert.equal(ayla.room.seats.filter(s => s.kind === 'human').length, 3);
+  });
+
+  it('games stay longer than waiting rooms when there are too many', async () => {
+    const dir = folder(), server = await serve({ dir }), [ayla] = await table(server, ['Ayla'], { players: 2, map: 'small' });
+    const waiting = await person(server, 'Ben').open({ players: 7 });
+    await sleep(300);
+    server.close();
+    await sleep(200);
+    const [game, room] = [ayla, waiting].map(p => fs.statSync(path.join(dir, p.code + '.json')).size);
+    assert.ok(game > 4000 && room < 2000, `${game} and ${room} bytes`);
+    await serve({ dir, files: 1 });
+    assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.json')), [ayla.code + '.json']);
   });
 });
 

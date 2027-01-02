@@ -28,7 +28,7 @@
   function log(state, player, text, kind) {
     const last = state.log[state.log.length - 1];
     const entry = { id: (last && last.id || 0) + 1, turn: state.turn, player, text: readAs(text, 0), kind: kind || 'info' };
-    for (const { id } of state.online ? state.players : []) {
+    for (const id of state.online ? [-1, ...state.players.map(p => p.id)] : []) {      // -1 is somebody who looks on
       const words = readAs(text, id);
       if (words !== entry.text) entry.alt = { ...entry.alt, [id]: words };
     }

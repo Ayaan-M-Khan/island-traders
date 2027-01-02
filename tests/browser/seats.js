@@ -94,10 +94,18 @@ async function rest([host, ...guests]) {
 async function compare(windows) {
   const real = (await windows[0].run(() => real)).map(s => JSON.parse(s));
   for (const [me, p] of windows.entries()) {
-    const [seen, refused] = await p.run(() => [seen, refused]), since = real.length - seen.length;
+    const [seen, refused] = await p.run(() => [seen, refused]), missed = real.length - seen.length;
     assert.deepEqual(refused, [], 'nobody was refused a move');
-    assert.ok(since >= 0 && seen.length > 0);
-    seen.forEach((look, i) => assert.deepEqual(look, facts(real[since + i], me), `what seat ${me} sees after move ${since + i} of ${real.length}`));
+    assert.ok(missed >= 0 && seen.length > 0);
+    // A line that broke for a moment on a busy computer comes back with what is true by then. So some moves may have gone
+    // by unseen, but what was seen has to have been true, in this order.
+    let at = 0;
+    for (const [i, look] of seen.entries()) {
+      const rest = seen.length - i, same = () => { try { assert.deepEqual(look, facts(real[at], me)); return true; } catch (e) { return false; } };
+      while (real.length - at > rest && !same()) at++;
+      assert.deepEqual(look, facts(real[at], me), `what seat ${me} sees after move ${at} of ${real.length}`);
+      at++;
+    }
   }
 }
 

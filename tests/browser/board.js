@@ -89,12 +89,16 @@ async function tools({ page, press }) {
       }
       return free;
     }),
-    /* Bring a place there, with one finger, as often as it takes. */
+    /* Bring a place there, with one finger, as often as it takes. At the edge of the map it may stop a little before. */
     async bring(place) {
       const centre = await g.centre();
+      let last = null, still = 0;
       for (let i = 0; i < 24; i++) {
         const at = await g.spot(place), dx = centre.x - at.x, dy = centre.y - at.y, far = Math.hypot(dx, dy), part = Math.min(1, 90 / far);
         if (far < 3) return centre;
+        still = last && apart(last, at) < 1 ? still + 1 : 0;
+        last = at;
+        if (still === 3 && far < 40) return at;
         // So little may be a finger that slips. Two of them mean it.
         if (far < 14) await g.fingers([-25, 25].map(n => ({ x: centre.x + n, y: centre.y })), [-25, 25].map(n => ({ x: centre.x + n + dx, y: centre.y + dy })));
         else await g.fingers([{ x: centre.x - dx * part / 2, y: centre.y - dy * part / 2 }], [{ x: centre.x + dx * part / 2, y: centre.y + dy * part / 2 }], { steps: 10 });
@@ -676,8 +680,7 @@ describe('The map', { concurrency: together(2) }, () => {
     });
     const at = r => [{ x: 195 - r, y: 330 - r }, { x: 195 + r, y: 330 + r }];
     await g.fingers(at(20), at(100), { steps: 20, stay: true });
-    await pause(400);
-    assert.equal(await g.page.evaluate(() => document.querySelector('.minimap').hidden), false);
+    await g.page.waitForFunction(() => !document.querySelector('.minimap').hidden);
     assert.deepEqual(await g.page.evaluate(() => changes), []);
     await g.touch('touchEnd', []);
     await g.rest();

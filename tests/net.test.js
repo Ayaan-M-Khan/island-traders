@@ -452,6 +452,7 @@ describe('net.js', { concurrency: 4 }, () => {
   function scene(name, needs, play) {
     it(name, { timeout: 60000 * PATIENCE }, async t => {
       if (typeof browser === 'string') return t.skip(browser);
+      if (needs.includes('offline') && missing('offline')) return t.skip(missing('offline'));
       if (needs.includes('direct') && missing('webrtc')) return t.skip(missing('webrtc'));
       if (needs.includes('direct') && !peer) return t.skip('No meeting point. Set PEER, see the top of this file');
       const code = 'TEST'.replace(/[ES]/g, '5').slice(0, 3) + LETTERS[Math.floor(rooms / 17)] + LETTERS[rooms++ % 17];
@@ -733,7 +734,7 @@ describe('net.js', { concurrency: 4 }, () => {
     await Promise.all([host.close(), guest.close()]);
   });
 
-  scene('offline from the start', [], async code => {
+  scene('offline from the start', ['offline'], async code => {
     const [host, guest] = await Promise.all([open(relay), open(relay)]);
     await Promise.all([host.context.setOffline(true), guest.context.setOffline(true)]);
     await host.run('host', code);

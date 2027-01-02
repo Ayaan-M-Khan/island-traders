@@ -238,7 +238,8 @@
     const { deck, log, ...table } = state, view = JSON.parse(JSON.stringify(table));
     view.rng.seed = 0;
     view.deck = deck.map(() => null);
-    view.log = log.map(({ alt, ...e }) => ({ ...e, text: alt?.[seat] || e.text }));
+    // `text` is for seat 0. Older games have no words for somebody who looks on, and then that line may be a secret.
+    view.log = log.filter(e => seat >= 0 || !e.alt || e.alt[seat]).map(({ alt, ...e }) => ({ ...e, text: alt?.[seat] || e.text }));
     // Exact numbers would give away the other hand in a game for two. Nothing ever asks for more than 2.
     for (const r of IT.RESOURCES) view.supply[r] = Math.min(2, view.supply[r]);
     if (state.phase === 'over') return view;   // the result screen shows what everybody had

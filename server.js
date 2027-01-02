@@ -53,7 +53,8 @@ const LIMITS = {
   away: 900000,             // but a room waits this long for its host, a quarter of an hour
   hours: 12,                // no room gets older than this
   rooms: 300,               // open at once
-  guests: 12,               // in one room. A game takes six, the others may be coming back
+  guests: 26,               // in one room. Seven play and ten look on, the others may be coming back
+  mute: 10000,              // milliseconds until a browser at a table has to have said something
   body: 1024 * 1024,        // bytes in one post
   backlog: 3000000,         // characters waiting for one browser
   memory: 50000000,         // characters waiting for all of them together
@@ -125,7 +126,7 @@ function openRelay(limit) {
   let waiting = 0, beats = 0; // characters in all the queues together, and beats so far
 
   function newLine(room, number, secret) {
-    const line = { room, number, secret, answer: null, queue: [], size: 0, sent: 0, seen: 0, posts: 0, heard: Date.now() };
+    const line = { room, number, secret, answer: null, queue: [], size: 0, sent: 0, seen: 0, posts: 0, heard: Date.now(), born: Date.now(), spoke: false };
     lines.set(secret, line);
     return line;
   }
@@ -186,7 +187,8 @@ function openRelay(limit) {
   function makeRoom() {
     if (rooms.size < limit.rooms) return true;
     const since = room => (room.table ? room.table.empty : room.asleep && room.host.heard);      // 0 or false: in use
-    const idle = [...rooms.values()].filter(since).sort((a, b) => since(a) - since(b))[0];
+    const game = room => (room.table && room.table.IT.Room.playing() ? 1 : 0);                   // a waiting room goes before a game
+    const idle = [...rooms.values()].filter(since).sort((a, b) => game(a) - game(b) || since(a) - since(b))[0];
     if (idle && idle.table) putAway(idle); else if (idle) drop(idle.host);
     return rooms.size < limit.rooms;
   }
@@ -207,8 +209,17 @@ function openRelay(limit) {
   const counted = (map, address, most) => { map.set(address, (map.get(address) || 0) + 1); return map.get(address) <= most; };
 
   /* The room that somebody asks for: a new one, or one that is kept. Or a number, which is the answer if there is none. */
-  function findTable(code, room, { open: key, seal }, address) {
-    if (room && !room.table) return key ? 409 : room;
+  function findTable(code, room, { open: key, seal, table: known }, address) {
+    if (room && !room.table) {
+      if (key) return 409;
+      if (!known) return room;
+      // Somebody comes back to a table, but a browser has opened a room with that code in the meantime. It must not hear
+      // who they are. With a sealed copy they show that the code belongs to the table.
+      const real = tables.find(code, seal);
+      if (!real) return 404;
+      drop(room.host);
+      return seat(real);
+    }
     if (room) {
       if (key && room.table.key !== key) return 409;
       const better = seal && tables.better(room.table, seal);
@@ -235,7 +246,7 @@ function openRelay(limit) {
       joins.set(address, (joins.get(address) || 0) + 1);
       if (joins.get(address) > limit.joins) return 429;
       if (role === 'host') {
-        if (room && (room.table || room.key !== key)) return 409;
+        if (room ? room.table || room.key !== key : tables && tables.has(code)) return 409;      // also if the table is only resting in its file
         if (room) drop(room.host, 'moved');           // the same host, back after a reload
         if (!makeRoom()) return 503;
         room = { code, key, guests: new Map(), next: 1, since: Date.now(), asleep: false };
@@ -273,6 +284,7 @@ function openRelay(limit) {
     if (!(n > line.seen)) return 204;                 // sent again, because our answer got lost
     line.seen = n;
     for (const [to, text] of Array.isArray(out) ? out : []) {
+      line.spoke = true;
       if (room.table) { if (typeof text === 'string' && lines.has(secret)) room.table.hear(line, text); continue; }
       const other = line === room.host ? room.guests.get(to) : room.host;
       if (!other || !lines.has(secret)) continue;
@@ -293,7 +305,7 @@ function openRelay(limit) {
     for (const line of lines.values()) {
       line.posts = 0;
       const { room } = line, silent = now - line.heard;
-      if (silent > (line === room.host ? limit.away : limit.quiet) || (!room.table && now - room.since > limit.hours * 3600000)) drop(line);
+      if (silent > (line === room.host ? limit.away : limit.quiet) || (room.table && !line.spoke && now - line.born > limit.mute) || (!room.table && now - room.since > limit.hours * 3600000)) drop(line);
       else if (silent > limit.quiet) { if (!room.asleep) fallAsleep(room); }
       else if (line.answer) line.answer.write(event({ beat: 1 }));
     }

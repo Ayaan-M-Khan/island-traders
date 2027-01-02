@@ -209,6 +209,7 @@
   /* A bot for the first place without one. Its level is the one that was chosen for this place before. */
   function newBot() {
     const place = BOTS.findIndex((name, i) => !room.seats.some(s => s.place === i));
+    if (place < 0) return openSeat();         // six bots at most. The table asks for a seventh before the first person is in
     return { kind: 'computer', name: botName(place), place, connected: true };
   }
   const botName = place => [BOTS[place], ...SPARE].find(name => !room.seats.some(s => same(s.name, name)));
@@ -382,7 +383,7 @@
     clearTimeout(s.timer);
     if (s.peer) dismiss(s.peer, 'You have joined this room again in another window, so it has closed here.');
     if (!known) s.name = unused(name);
-    Object.assign(s, { kind: 'human', place: null, peer, token, connected: true, away: false, done: 0, told: null });
+    Object.assign(s, { kind: 'human', place: null, peer, token, connected: true, away: false, done: 0, told: null, ...(!known && { vote: false }) });
     if (room.table) {
       Object.assign(s, { asked: 0, left: false, late: false, until: 0 });
       if (!known) s.acted = [];
@@ -411,6 +412,8 @@
     if (!(seat > own())) return;
     const s = room.seats[seat];
     Object.assign(s, { connected: false, peer: null });
+    const mine = room;
+    setTimeout(() => { if (room === mine) tally(); }, forGood ? 0 : times.moment);
     if (room.table) { s.left = !!forGood; if (forGood) return overdue(s); }      // the token stays, for they may go on another day
     if (forGood) { s.token = null; giveUp(s); } else expect(s);
     shareRoom();
@@ -539,8 +542,14 @@
     if (isGuest()) { if (room.seat >= 0 && link) link.send({ t: 'vote', yes }); return; }
     if (!isHost() || !room.started || game.state.phase !== 'over' || !room.seats[seat]) return;
     room.seats[seat].vote = yes;
-    const people = here();
-    if (people.filter(s => s.vote).length * 2 > people.length) again(game.state); else shareRoom();
+    if (!tally()) shareRoom();
+  }
+  /* This also has to be asked again when somebody has left. */
+  function tally() {
+    if (!isHost() || !room.started || game.state.phase !== 'over') return false;
+    const people = here(), enough = people.filter(s => s.vote).length * 2 > people.length;
+    if (enough) again(game.state);
+    return enough;
   }
 
   /* ---- Looking on ---- */
@@ -551,7 +560,7 @@
     if (msg.v !== VERSION) return dismiss(peer, 'Your page has another version of the game than the host. Reload the page and try again.');
     if (room.table && !room.begun) return dismiss(peer, 'There is no open room with this code.');
     const aside = room.aside = room.aside || [], token = textOf(msg.token), old = aside.find(w => token && w.token === token);
-    if (old) { link.drop(old.peer); aside.splice(aside.indexOf(old), 1); }
+    if (old) { aside.splice(aside.indexOf(old), 1); link.drop(old.peer); }      // in this order, because drop() may call left()
     if (aside.length >= SEATS_ASIDE) return dismiss(peer, 'As many people as possible are looking on already.');
     const base = cleanName(msg.name) || 'Guest', taken = name => [...room.seats, ...aside].some(s => same(s.name, name));
     let name = base;
@@ -669,7 +678,7 @@
   }
   /* Any of the settings that allowed() knows. Values that it does not know change nothing. */
   function set(key, value) {
-    if (!leads() || !Object.hasOwn(room.settings, key) || allowed({ ...room.settings, [key]: value })[key] !== value) return;
+    if (!leads() || typeof key !== 'string' || !Object.hasOwn(room.settings, key) || allowed({ ...room.settings, [key]: value })[key] !== value) return;
     if (room.started && key !== 'wait') return;
     if (key === 'players' && value < are('human').length) return;      // everyone who has joined keeps a seat
     if (far()) {                        // show it at once, as the table will do the same
@@ -822,7 +831,7 @@
     link = IT.Net.join({
       code: room.code,
       table: () => !!mine.table,        // then the server is the only way
-      hello: () => ({ open: mine.opens && mine.token, seal: mine.seal }),
+      hello: () => ({ open: mine.opens && mine.token, seal: mine.seal, table: mine.table }),
       onStatus(status, error, why) {
         if (room !== mine) return;
         settled();
@@ -1106,7 +1115,7 @@
     fills: () => !!room && !!room.settings.fill,    // do bots take the place of people?
     option: (key, value) => order('option', { key, value }),
     keeps: false,                                   // the server says here if its rooms survive a restart
-    serve, begun: () => !!room && !!room.begun,     // for server/table.js
+    serve, begun: () => !!room && !!room.begun, playing: () => !!room && !!room.started,      // for server/table.js
     REQUESTS, NEWS, broadcast,                      // for more kinds of messages
     say, vote, FACES, WORDS, GHOST,                 // for chat.js and the result
     back, request,                                  // for a guest

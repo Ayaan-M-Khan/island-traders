@@ -28,6 +28,7 @@ const MISSING = {
     sound: 'Firefox starts no sound on a computer without a sound card, such as the ones of GitHub'
   },
   webkit: {
+    offline: 'the WebKit that Playwright brings still reaches this computer when a test takes away its network before the first call',
     webrtc: 'the WebKit that Playwright brings has no WebRTC. Safari has',
     scrolling: 'a test cannot scroll with a finger here, because Playwright has no moving finger for WebKit',
     installing: 'only Chromium tells a test if a page can be installed'
