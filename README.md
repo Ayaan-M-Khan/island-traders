@@ -288,7 +288,7 @@ node tests/simulate.js       # average game length and win rates by difficulty
 node tests/balance.js        # the same for player counts, map sizes, goals and abundance, see --help
 ```
 
-GitHub runs all of this after every push, on Windows, macOS and Linux and in Chromium, Firefox and WebKit: see **Actions**.
+GitHub runs all of this after every push, on Windows, macOS and Linux and in Chromium: see **Actions**.
 
 The browser tests need [Playwright](https://playwright.dev): `npm install --no-save playwright@1.63.0 peer@1.0.2`, then `npx playwright install`. All of them, one suite after the other, with a report that does not hide what was skipped:
 
