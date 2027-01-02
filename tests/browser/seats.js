@@ -27,11 +27,11 @@ function lobby() {
     const [chosen] = all('input:checked', li), level = chosen ? chosen.value : (/Level: (\w+)/.exec(words(li)) || ['', ''])[1].toLowerCase();
     return [words(li.querySelector('b')), words(li.querySelector('.kind')), level, li.matches('.gone') ? 'lost' : ''].filter(Boolean).join(' ');
   };
-  const told = all('.room-facts dd').map(words), chosen = name => all(`.room-settings [name="${name}"]:checked`)[0];
+  const told = all('.room-facts dd').map(words), chosen = name => all(`dialog [name="${name}"]:checked`)[0];
   if (!told.length && !chosen('players')) return null;      // another face of the dialog, or none
   return {
     seats: all('.seats li').map(row),
-    rules: told.length ? told.join(' ') : [chosen('players').value, chosen('fill') ? 'On' : 'Off', words(chosen('board').nextSibling)].join(' '),
+    rules: told.length ? [told[0], told[1], told[2] === 'Charted' ? 'Charted' : 'Shuffled'].join(' ') : [chosen('players').value, chosen('fill') ? 'On' : 'Off', words(chosen('board').nextSibling)].join(' '),
     start: (/\d humans?.*?(no bots|\d bots?)/.exec(words(all('.dialog-foot .progress')[0])) || [''])[0]
   };
 }
