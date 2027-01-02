@@ -193,12 +193,13 @@ describe('The map', { concurrency: 2 }, () => {
     await g.press('zoom:in');
     await g.rest();
     const c = await g.centre();
+    await g.page.evaluate(() => addEventListener('pointerup', () => { window.left = document.querySelector('.ba-island').getBoundingClientRect().x; }, true));
     const flick = async () => {
       await g.touch('touchStart', [{ x: c.x + 70, y: c.y }]);
       for (let i = 1; i <= 6; i++) await Promise.all([g.touch('touchMove', [{ x: c.x + 70 - i * 20, y: c.y }]), pause(16)]);
-      const before = await g.page.evaluate(() => document.querySelector('.ba-island').getBoundingClientRect().x);
+      // The page looks for itself when the finger leaves. Asking it takes time, and a finger that waits does not flick.
       await g.touch('touchEnd', []);
-      return before;
+      return g.page.evaluate(() => left);
     };
     const before = await flick();
     await g.rest();
