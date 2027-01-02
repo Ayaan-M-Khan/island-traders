@@ -145,7 +145,7 @@
     const rows = (key, names) => stats.players.map((p, id) => [who(id), ...names.map(name => p[key][name]), ...(key === 'got' ? [`<b>${sum(Object.values(p.got))}</b>`] : [])]);
     const late = stats.since ? `<p class="chart-note late">This game was begun with an earlier version that did not count. What happened before turn ${stats.since} is missing here.</p>` : '';
     return `${late}<div class="result-tables charts"><section class="paper">${rolls(stats)}</section><section class="paper">${course(stats, players, turns)}</section>
-      <div class="paper">${table('Resources earned <small>from tiles and cards</small>', [...IT.RESOURCES.map(r => svg(r) + IT.RES_INFO[r].name), svg('hand') + 'All'], rows('got', IT.RESOURCES), ' six')}</div>
+      <div class="paper">${table('Resources earned <small>from tiles and cards</small>', [...IT.RESOURCES.map(r => `${svg(r)}<span class="kind">${IT.RES_INFO[r].name}</span>`), `${svg('hand')}<span class="kind">All</span>`], rows('got', IT.RESOURCES), ' six')}</div>
       <div class="paper">${table('Trades', TRADES.map(([, name]) => name), rows('trades', keys(TRADES)))}${table('Built and bought', BUILT.map(([key, name]) => svg(key) + name), rows('built', keys(BUILT)))}</div></div>`;
   }
   const missing = '<p class="chart-note late">This game was played with an earlier version that did not count, so there are no statistics.</p>';

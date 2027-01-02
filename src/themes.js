@@ -128,7 +128,8 @@
 
   function dress(look) {
     const page = document.documentElement, { sea, haze, words } = THEMES[theme];
-  XX
+    const [hi, mid, lo, glow] = sea || [];
+    const vars = { '--ocean-hi': hi, '--ocean-mid': mid, '--ocean-lo': lo, '--glow': glow, '--haze': haze, '--haze-words': words };
     for (const key in vars) if (vars[key]) page.style.setProperty(key, vars[key]); else page.style.removeProperty(key);
     page.dataset.theme = theme;
     page.classList.toggle('high-contrast', !!look.contrast);

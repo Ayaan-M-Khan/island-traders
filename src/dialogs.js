@@ -364,7 +364,7 @@
       toggle('offers', 'Trade offers from rivals', 'Computer rivals may stop to offer you a trade'),
       toggle('confirm', 'Ask before placing', 'On a touch screen: one tap shows the piece, a second one places it'),
       toggle('minimap', 'Small map', 'On large islands, in a corner of the map'),
-      choose('theme', 'Island theme', IT.Themes.THEMES[now('theme')].hint, Object.entries(IT.Themes.THEMES).map(([key, { name }]) => [key, name])),
+      still(choose('theme', 'Island theme', IT.Themes.THEMES[now('theme')].hint, Object.entries(IT.Themes.THEMES).map(([key, { name }]) => [key, name]))),      // the dialog begins at its top
       state.online ? '' : `<div class="settings-audio-row"><div><div class="field-name">Player colours</div><div class="field-hint">Twelve colours, and a mark for each player</div></div>${button('colors', svg('people') + 'Choose Colours', 'quiet')}</div>`,
       flip('contrast', 'High contrast', 'Stronger letters and edges, plain backgrounds', now('contrast')),
       flip('bigLabels', 'Large board labels', 'Larger numbers, port signs and player marks', now('bigLabels')),

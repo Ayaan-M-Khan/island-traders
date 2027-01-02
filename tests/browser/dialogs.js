@@ -534,7 +534,7 @@ test('the result: the host decides what comes next', { speed: 0.01 }, async g =>
 test('the menu, and a new game that costs nothing', {}, async g => {
   await show(g, 'menu');
   assert.equal(await g.title(), 'Island Traders');
-  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'New GameChoose players, island and rules', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules']);
+  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'New GameChoose players, island and rules', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules', 'History']);
   await g.press('online');
   assert.equal(await g.title(), 'Play online');
   await g.press('close');
@@ -562,11 +562,11 @@ test('settings that belong to the host', {}, async g => {
   await sit(g, table(HANDS), 1);
   await show(g, 'settings');
   assert.match(await g.text('.field-hint'), /Ayla chooses them in the waiting room/);
-  assert.ok((await open()).every(name => ['confirm', 'minimap', 'sound', 'keys'].includes(name)), 'a guest has only these');
+  assert.ok((await open()).every(name => ['confirm', 'minimap', 'theme', 'contrast', 'bigLabels', 'sound', 'cues', 'keys'].includes(name)), 'a guest has only these');
   await g.press('close');
   await sit(g, table(HANDS), 0);
   await show(g, 'settings');
-  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'minimap', 'sound', 'keys']);
+  assert.deepEqual(await open(), ['level-3', 'pace', 'offers', 'confirm', 'minimap', 'theme', 'contrast', 'bigLabels', 'sound', 'cues', 'keys']);
   await g.pick('level-3', 'easy');
   assert.deepEqual(await notes(g), [['setLevel', 3, 'easy']], 'the only bot in this room');
 });

@@ -2851,7 +2851,9 @@ section > .share p { flex-basis: 100%; }
 .chart-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .result-time { display: block; margin-top: 2px; font-size: 15px; }
 @container dialog (min-width: 900px) { .result-tables.charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container dialog (max-width: 480px) { .charts .six thead th { font-size: 12px; letter-spacing: -.03em; } .stats.six thead td { width: 21%; } }
+@container dialog (max-width: 480px) { .charts .six thead th { letter-spacing: -.04em; } .stats.six thead td { width: 21%; } }
+/* Six names have no room here. The pictures stay, and the names for screen readers. */
+@container dialog (max-width: 350px) { .six .kind { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* ---- 4. Finished games ---------------------------------------------------------------------------- */
 .games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
