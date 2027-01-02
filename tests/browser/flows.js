@@ -120,7 +120,7 @@ async function scores(g) {
 
 /* ---- The flows ------------------------------------------------------------------------------------- */
 
-describe('Island Traders in a browser', { concurrency: 4 }, () => {
+describe('Khantan in a browser', { concurrency: 4 }, () => {
   flow('1. a new game asks first, a restart keeps the island, and the settings count', { settings: null }, async g => {
     // A first visit: the usual settings, and everything still to come.
     const first = await g.state(), { levels, ...usual } = IT.DEFAULT_SETTINGS;
@@ -571,7 +571,7 @@ describe('Island Traders in a browser', { concurrency: 4 }, () => {
     assert.deepEqual(await g.state(), s);
     await g.press('result');
     await g.press('menu');
-    assert.equal(await g.title(), 'Island Traders');
+    assert.equal(await g.title(), 'Khantan');
     await g.press('quick');
     assert.deepEqual([(await g.state()).phase, await g.title()], ['setup', null]);
 

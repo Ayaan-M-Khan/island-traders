@@ -308,7 +308,7 @@
       (state.phase === 'setup' ? ', landing' : ', round ' + Math.ceil(state.turn / state.players.length)) + clock());
     setHTML(el('prompt-clock'), clock());
     setHTML(el('goal'), `First to ${state.limits.goal} points wins the island`);
-    document.title = (myMove() && !stop ? title + ' | ' : '') + 'Island Traders';
+    document.title = (myMove() && !stop ? title + ' | ' : '') + IT.NAME;
     el('veil').hidden = !stop;
     setHTML(el('veil'), !stop ? '' : `<h2>${escape(stop.title)}</h2><p>${escape(stop.text)}</p>` +
       (stop.button ? `<button class="btn" type="button" data-do="${stop.button[0]}">${svg(stop.button[1])}${stop.button[2]}</button>` : ''));
@@ -1146,8 +1146,7 @@
     IT.Icons.mount();
     IT.Render.init(el('board-map'), pick);
     IT.Dialogs.init(game);
-    el('brand-mark').innerHTML = '<use href="#ba-hex" fill="#4fa6c6"/><path d="M-44 25C-26 12 28 12 44 25L0 52z" fill="#f2dfae"/>' +
-      '<use href="#ba-palm" transform="translate(-5 27)scale(1.75)"/><use href="#ba-rim"/>';
+    el('brand-logo').innerHTML = IT.Logo.sign() + IT.Logo.word();
     screen.addEventListener('click', e => {
       const target = e.target.closest('[data-do]');
       if (!target) return;

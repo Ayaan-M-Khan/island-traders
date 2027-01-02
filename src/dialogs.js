@@ -331,7 +331,7 @@
       : (round ? 'Round ' + round : 'The landing') + `, you have ${plural(S.score(state, game.seat).total, 'point')}`;
     const against = `Against ${plural(game.settings.players - 1, 'computer rival')}`;
     return `<div class="menu"><div class="menu-scene" data-still="menu">${draft.scene}</div>
-      <h1 id="menu-title">Island Traders</h1>
+      <h1 id="menu-title">${IT.Logo.word({ edge: true })}<span class="sr-only">${IT.NAME}</span></h1>
       <p>Settle a small island, trade for what you lack, and be the first to reach ${state.limits.goal} points.</p>
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : (begun() ? '' : way('quick', svg('play'), 'Play Solo', against, 'jungle')) + way('new', svg('plus'), 'New Game', 'Choose players, island and rules', 'clay')}${

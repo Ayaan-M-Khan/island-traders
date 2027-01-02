@@ -1,4 +1,4 @@
-/* audio.test.js: unit tests for Island Traders audio configuration, mixing math,
+/* audio.test.js: unit tests for Khantan audio configuration, mixing math,
  * persistence, throttling, variation selection, reconnect deduplication, and event routing.
  */
 'use strict';

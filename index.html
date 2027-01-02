@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Island Traders</title>
+<title>Khantan</title>
 <meta name="description" content="An original hex-tile trading and settlement game for one to seven players: alone against the computer, or online with friends. Plays entirely in the browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 2l26 15v30L32 62 6 47V17z' fill='%233b91b5' stroke='%23f5e9c8' stroke-width='4'/%3E%3Cpath d='M12 45c10-9 30-9 40 0L32 57z' fill='%23f2dfae'/%3E%3Cpath d='M30 44c3-9 2-15 0-21' stroke='%23875534' stroke-width='5' fill='none'/%3E%3Cpath d='M30 22c-9-6-16-2-18 5 6-4 12-4 18-5zm0 0c8-8 17-4 20 4-7-4-13-4-20-4zm0 0c-4-8-1-13 6-14-3 5-4 9-6 14z' fill='%233f8a52'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%232f7f9f'/%3E%3Cg transform='translate(32 32)scale(.8)translate(-33.5 -32.5)'%3E%3Cpath d='M17 4h8.500v42H17zM28 26.500L34 6Q46 9 57 4Q56 21 28 26.500zM28 29.500Q52 30 59 46H32z' fill='%23fff6dd'/%3E%3Cpath d='M3 44L13 49.500H52L63 45.500Q60 60 46 60H21Q7 60 3 44z' fill='%23f0b27a'/%3E%3C/g%3E%3C/svg%3E">
 <!-- On a phone the page can become an app. src/device.js adds the manifest. "default" means dark letters for the clock. -->
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#e9e1d2">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Island Traders">
+<meta name="apple-mobile-web-app-title" content="Khantan">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -24,8 +24,8 @@
 
   <header class="topbar">
     <div class="brand">
-      <h1><button type="button" data-do="menu" data-tip="Open the start menu" aria-label="Island Traders: open the start menu">
-        <svg class="brand-mark" id="brand-mark" viewBox="-56 -56 112 114" aria-hidden="true"></svg><span class="brand-name">Island Traders</span></button></h1>
+      <h1><button type="button" data-do="menu" data-tip="Open the start menu" aria-label="Khantan: open the start menu">
+        <span class="brand-logo" id="brand-logo"></span></button></h1>
       <p id="goal"></p>
     </div>
     <nav class="tools" id="tools" aria-label="Game menu"></nav>
@@ -56,7 +56,7 @@
 
 <div class="float-tip" id="float-tip" role="tooltip" hidden></div>
 <div class="sr-only" id="live" aria-live="polite"></div>
-<noscript><p style="padding:24px">Island Traders needs JavaScript to run.</p></noscript>
+<noscript><p style="padding:24px">Khantan needs JavaScript to run.</p></noscript>
 
 <!-- Plain scripts in order, so the page also works when opened straight from a folder. -->
 <script src="src/config.js"></script>
@@ -71,6 +71,7 @@
 <script src="src/icons.js"></script>
 <script src="src/cardArt.js"></script>
 <script src="src/boardArt.js"></script>
+<script src="src/logo.js"></script>
 <script src="src/scenes.js"></script>
 <script src="src/portArt.js"></script>
 <script src="src/preview.js"></script>
@@ -92,6 +93,7 @@
 <script src="src/ui.js"></script>
 <script src="src/device.js"></script>
 <script src="src/sheets.js"></script>
+<script src="src/tutorial.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>
