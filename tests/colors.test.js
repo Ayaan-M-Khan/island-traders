@@ -101,3 +101,52 @@ test('whatever swims or sails stays off the island, whatever its size', () => {
     }
   }
 });
+
+/* ---- Themes and the colours to choose from ------------------------------------------------------------------- */
+
+test('the colours to choose from are all different, and letters can be read on them', () => {
+  for (const [i, a] of IT.COLORS.entries()) {
+    assert.ok(contrast(a.color, a.ink) > 4.4, `${a.name}: ${contrast(a.color, a.ink).toFixed(2)}`);
+    for (const b of IT.COLORS.slice(i + 1)) {
+      assert.ok(apart(a.color, b.color, 'usual') > .12, `${a.name} and ${b.name}: ${apart(a.color, b.color, 'usual').toFixed(3)}`);
+    }
+  }
+});
+
+test('in every theme the terrains can be told apart, words can be read on the cards, and every player shows', () => {
+  const { THEMES, tint } = IT.Themes, KINDS = [...IT.RESOURCES, 'barrens'], INK = '#213c3d';
+  assert.deepEqual(Object.keys(THEMES), ['classic', 'ember', 'frost', 'moon']);
+  for (const name in THEMES) {
+    const ground = THEMES[name].ground;
+    for (const kind of [...KINDS, 'sand']) {
+      const shown = tint(kind, THEMES.classic.ground[kind], name);
+      assert.ok(apart(shown, ground[kind], 'usual') < .01, `${name}: ${kind} is ${shown}, not ${ground[kind]}`);
+      assert.equal(tint(kind, '#ffffff #000000', name), '#ffffff #000000', 'black and white stay');
+    }
+    for (const [i, a] of KINDS.entries()) for (const b of KINDS.slice(i + 1)) for (const vision in VISION) {
+      const d = apart(ground[a], ground[b], vision), least = vision === 'usual' ? .075 : .05;      // as in the classic one
+      assert.ok(d > least, `${name}: ${a} and ${b}, ${vision}: ${d.toFixed(3)}`);
+    }
+    for (const r of IT.RESOURCES) assert.ok(contrast(ground[r], INK) > 2.9, `${name}: ${r} ${contrast(ground[r], INK).toFixed(2)}`);
+    for (const c of IT.COLORS) for (const kind of KINDS) {
+      const d = apart(c.color, ground[kind], 'usual');
+      assert.ok(d > .05, `${name}: ${c.name} on ${kind}: ${d.toFixed(3)}`);      // and every piece has a light and a dark edge
+    }
+    const { haze, words } = THEMES[name];
+    if (haze) assert.ok(contrast(haze, words) > 4.5, `${name}: words on the water ${contrast(haze, words).toFixed(2)}`);
+  }
+});
+
+test('a tile keeps its drawing in another theme, and only its colours move', () => {
+  drawn(() => {
+    for (const terrain of [...IT.RESOURCES, 'barrens']) {
+      const shape = () => decodeURIComponent(IT.BoardArt.picture(terrain, 1)).replace(/#[0-9a-f]{6}\b/g, '#');
+      const classic = [shape(), IT.BoardArt.picture(terrain, 1)];
+      IT.Themes.apply({ theme: 'frost' }, null);
+      assert.equal(shape(), classic[0]);
+      assert.notEqual(IT.BoardArt.picture(terrain, 1), classic[1]);
+      IT.Themes.apply({ theme: 'classic' }, null);
+      assert.equal(IT.BoardArt.picture(terrain, 1), classic[1]);
+    }
+  });
+});

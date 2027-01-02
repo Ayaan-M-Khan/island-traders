@@ -16,20 +16,20 @@
 
   /* ---- 1. The themes ------------------------------------------------------------------------------ */
 
-  /* `ground` is the middle of each terrain, the same as GROUND in boardArt.js for the classic one. `haze` lies behind
-   * the words on the water. tests/colors.test.js checks that all of them can be told apart. */
+  /* `ground` is the middle of each terrain, the same as GROUND in boardArt.js for the classic one. `sea` goes from one corner
+   * of the map to the other, with a glow round the island. `haze` lies behind the words on the water. tests/colors.test.js checks that all of them can be told apart. */
   const THEMES = {
     classic: { name: 'Classic', hint: 'A bright day in the tropics',
       ground: { timber: '#6eaa68', grain: '#e5b85f', clay: '#c8703f', ore: '#8c8b94', sheep: '#d8ee90', barrens: '#d8cda4', sand: '#edd9a6' } },
     ember: { name: 'Ember Dusk', hint: 'The last light over a warm, dark shore',
-      ground: { timber: '#4f9a8c', grain: '#f2a93b', clay: '#b4566c', ore: '#8480a6', sheep: '#d3cf66', barrens: '#d3b5a2', sand: '#c99f88' },
-      sea: ['#d3a9c4', '#6a629f'], haze: '#c6a0c3', words: '#1d1638' },
+      ground: { timber: '#409b8d', grain: '#efa435', clay: '#cf6974', ore: '#8a84b4', sheep: '#dae07b', barrens: '#dbb8ac', sand: '#c99f88' },
+      sea: ['#d3a9c4', '#9a86b6', '#6a629f', 'rgba(255, 205, 190, .42)'], haze: '#c6a0c3', words: '#1d1638' },
     frost: { name: 'Frost Bay', hint: 'Pale ice, cold water, clear air',
-      ground: { timber: '#5c9f96', grain: '#e9c977', clay: '#c98273', ore: '#8191b4', sheep: '#c4f0b4', barrens: '#dfe3ea', sand: '#e6eef2' },
-      sea: ['#c9ebf4', '#6aa9ca'], haze: '#bfe4ef', words: '#12333a' },
+      ground: { timber: '#4c9d88', grain: '#e9c46a', clay: '#c97a69', ore: '#8b9ac4', sheep: '#b8f0a5', barrens: '#e1dfef', sand: '#e6eef2' },
+      sea: ['#c9ebf4', '#98cbe0', '#6aa9ca', 'rgba(245, 253, 255, .5)'], haze: '#bfe4ef', words: '#12333a' },
     moon: { name: 'Moonlight', hint: 'A quiet night with silver on the water',
-      ground: { timber: '#4f9273', grain: '#cfa653', clay: '#b0634d', ore: '#7f86ab', sheep: '#abd08c', barrens: '#b9b2a6', sand: '#b3b0a4' },
-      sea: ['#4f74a6', '#1e3559'], haze: '#3f6292', words: '#f6f3e4' }
+      ground: { timber: '#4c9678', grain: '#cfa653', clay: '#c0705a', ore: '#7f86ab', sheep: '#abd08c', barrens: '#b9b2a6', sand: '#b3b0a4' },
+      sea: ['#4f74a6', '#345684', '#1e3559', 'rgba(170, 200, 235, .3)'], haze: '#3f6292', words: '#f6f3e4' }
   };
 
   let theme = 'classic';
@@ -128,7 +128,7 @@
 
   function dress(look) {
     const page = document.documentElement, { sea, haze, words } = THEMES[theme];
-    const vars = { '--ocean-hi': sea && sea[0], '--ocean-lo': sea && sea[1], '--haze': haze, '--haze-words': words };
+  XX
     for (const key in vars) if (vars[key]) page.style.setProperty(key, vars[key]); else page.style.removeProperty(key);
     page.dataset.theme = theme;
     page.classList.toggle('high-contrast', !!look.contrast);

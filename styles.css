@@ -146,8 +146,8 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
   position: relative; overflow: hidden; isolation: isolate; min-width: 0; min-height: 0;
   border-radius: var(--radius-lg);
   background:
-    radial-gradient(60% 75% at 50% 46%, rgba(190, 240, 240, .5), rgba(190, 240, 240, 0)),
-    linear-gradient(135deg, var(--ocean-hi), #5fb2cf 48%, var(--ocean-lo));
+    radial-gradient(60% 75% at 50% 46%, var(--glow, rgba(190, 240, 240, .5)), transparent),
+    linear-gradient(135deg, var(--ocean-hi), var(--ocean-mid, #5fb2cf) 48%, var(--ocean-lo));
   box-shadow: var(--shadow);
 }
 /* Inner edge: a pale rim, and shade at the corners. It never blocks the pointer. */
@@ -2464,7 +2464,7 @@ section > .share p { flex-basis: 100%; }
 .house-view { position: sticky; top: 0; z-index: 2; }
 .house-map {
   height: clamp(170px, 30vh, 300px); padding-right: 112px; overflow: hidden; border-radius: var(--radius);
-  background: radial-gradient(60% 75% at 50% 46%, rgba(190, 240, 240, .5), rgba(190, 240, 240, 0)), linear-gradient(135deg, var(--ocean-hi), #5fb2cf 48%, var(--ocean-lo));
+  background: radial-gradient(60% 75% at 50% 46%, var(--glow, rgba(190, 240, 240, .5)), transparent), linear-gradient(135deg, var(--ocean-hi), var(--ocean-mid, #5fb2cf) 48%, var(--ocean-lo));
   box-shadow: inset 0 0 0 2px rgba(255, 253, 247, .4), var(--shadow-sm);
 }
 .house-map svg { display: block; width: 100%; height: 100%; border-radius: 0; background: none; }      /* the frame has the sea */
@@ -2657,7 +2657,7 @@ section > .share p { flex-basis: 100%; }
  * ============================================================================================ */
 
 /* ---- 1. The whole island in small ------------------------------------------------------------- */
-.island-preview { display: block; width: 100%; height: auto; border-radius: 14px; background: linear-gradient(135deg, var(--ocean-hi), #5fb2cf 48%, var(--ocean-lo)); font-family: var(--sans); forced-color-adjust: none; }
+.island-preview { display: block; width: 100%; height: auto; border-radius: 14px; background: linear-gradient(135deg, var(--ocean-hi), var(--ocean-mid, #5fb2cf) 48%, var(--ocean-lo)); font-family: var(--sans); forced-color-adjust: none; }
 
 /* It lies in a corner of the map while that shows only a part of a large island. The upper right one is free on a
  * desk, below the turn. On a phone it is the lower left one, and gives way to the question "Place it here?". */
@@ -2849,7 +2849,9 @@ section > .share p { flex-basis: 100%; }
 .chart-table summary { min-height: 32px; padding: 5px 0; color: var(--deep-2); font-size: 14px; font-weight: 600; cursor: pointer; }
 .chart-table .stats tbody :is(th, td) { height: 30px; font-size: 15px; }
 .chart-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.result-head .result-time { margin-top: 2px; font-size: 15px; }
+.result-time { display: block; margin-top: 2px; font-size: 15px; }
+@container dialog (min-width: 900px) { .result-tables.charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container dialog (max-width: 480px) { .charts .six thead th { font-size: 12px; letter-spacing: -.03em; } .stats.six thead td { width: 21%; } }
 
 /* ---- 4. Finished games ---------------------------------------------------------------------------- */
 .games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -2864,6 +2866,7 @@ section > .share p { flex-basis: 100%; }
 /* `scale` goes together with the transforms and animations that these have already. */
 .big-labels .ba-token .ba-pop { scale: 1.36; }
 .big-labels .seat-sign { scale: 1.35; }
+.big-labels .port-sign > * { scale: 1.2; }
 .big-labels .log-strip, .big-labels .log-full { font-size: 16px; }
 
 /* ---- 6. High contrast ------------------------------------------------------------------------------------- */
