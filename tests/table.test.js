@@ -430,6 +430,8 @@ describe('the server starts again', { concurrency: 2 }, () => {
 
   it('with a secret and no folder: the sealed copies bring the room back', { timeout: 120000 }, async () => {
     const first = await program({ ROOM_SECRET: SECRET }), all = await somewhere(first);
+    // Windows cannot ask a program to end, so there the last copy is the one of every three seconds.
+    if (process.platform === 'win32') await sleep(3500);
     await first.end(process.platform === 'win32' ? 'SIGKILL' : 'SIGTERM');
     const second = await program({ ROOM_SECRET: SECRET });
     assert.equal(await person(second, 'Eve', { code: all[0].code }).dial(), 404, 'a code alone is not enough');

@@ -1,13 +1,26 @@
 # Changelog
 
-## Unreleased
+## 4.0.0 (Khantan)
 
 ### Added
-- **A tutorial that you play**: place, roll, collect, build, trade at a port, move the raider and win a small practice game. It works with mouse, touch, keyboard and screen readers, can be left at any time, and leaves the saved game alone.
-- Small pictures that explain who owns a port, what 3:1 and 2:1 mean and what a trade link is, in the port dialog, the trade dialog and the rules.
+- **Online games run in the server** when the page comes from `server.js`. Every browser gets only what its player may see, and every move is checked there. So hidden cards are not in the page of anybody, and repeated, forged or late requests change nothing.
+- **The room outlives its host.** If the host leaves, the next person takes over. If somebody loses the connection, the game pauses for a time that the host chooses (30 seconds to 5 minutes, or not at all), and then a bot plays until they are back.
+- **Rooms come back after a restart of the server**, from files (`DATA_DIR`) or from sealed copies that only the server can read (`ROOM_SECRET`). "Continue an online game" lists the rooms in which you have played.
+- **A tutorial that you play**: place, roll, collect, build, trade at a port, move the raider and win a small practice game. It works with mouse, touch and keyboard, can be left at any time, and never touches your own game.
+- **Statistics after every game**: the dice against what was to be expected, resources, trades, buildings, and the points turn by turn.
+- **A history of finished games**, with how long they took.
+- **Calls** when it is your turn or somebody offers you a trade, island **themes**, twelve player **colours** with a mark for each player, **large board labels** and **high contrast**, all in the settings.
+- Small pictures that explain who owns a port, what 3:1 and 2:1 mean and what a trade link is.
+- **Ships in three levels of detail**, from a clear outline far away to rigging and cargo close up. Pointing at a port lights up its two corners.
+- A narrow dashboard for laptops, and a larger map on every desk.
 
 ### Changed
 - **The game is called Khantan now**, with a logo and app icons of its own. Saved games, settings and rooms carry on.
+- Everything that is only decoration in the sea is quieter than the ports and wrecks that can be used.
+- Large maps pinch and zoom more smoothly on phones.
+
+### Good to know
+- Where the page does not come from `server.js`, play goes directly from browser to browser as before. There the host's browser still holds the whole game, and the game waits if the host is away.
 
 ## 3.1.0
 

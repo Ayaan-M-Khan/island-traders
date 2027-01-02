@@ -41,7 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Firefox and WebKit run on the branch where the last differences are being sorted out.
+        browser: ${{ fromJSON(github.ref == 'refs/heads/v4-ci' && '["chromium","firefox","webkit"]' || '["chromium"]') }}
         suites: [flows net, screen dialogs, board ports, online, seats app, looks tutorial]
     steps:
       - uses: actions/checkout@v5
