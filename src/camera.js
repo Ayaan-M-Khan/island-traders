@@ -389,7 +389,7 @@
    * map goes back to where it was, unless the player has moved it. */
   let home = null;
   const coarse = matchMedia('(pointer: coarse)');
-  const tiny = () => coarse.matches && scale(goal) < TINY;
+  const tiny = () => coarse.matches && MOST > CLOSE && scale(goal) < TINY;      // the small island is fine on every phone
   function approach(places) {
     if (!measure()) return;
     if (!places.length) {

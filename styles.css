@@ -2541,3 +2541,4 @@ section > .share p { flex-basis: 100%; }
 @container board (min-width: 700px) {
   .board-panel:has(.plaque:nth-child(5)) .ba-sea > :is([href="#ba-reef"], [href="#ba-leap"], [href="#ba-fish"])[transform^="translate(-"] { display: none; }
 }
+@container board (min-width: 700px) and (max-height: 800px) { .board-panel:has(.plaque:nth-child(5)) .ba-boat-small { display: none; } }
