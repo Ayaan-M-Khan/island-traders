@@ -13,7 +13,7 @@
     "start": "node server.js",
     "build": "node server.js --build",
     "lint": "node tools/lint.js",
-    "test": "node --test tests/engine.test.js tests/maps.test.js tests/ai.test.js tests/ports.test.js tests/colors.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/net.test.js tests/table.test.js",
+    "test": "node --test tests/engine.test.js tests/maps.test.js tests/ai.test.js tests/ports.test.js tests/colors.test.js tests/audio.test.js tests/celebration.test.js tests/weather.test.js tests/brand.test.js tests/net.test.js tests/table.test.js",
     "test:browser": "node tools/browser-tests.js"
   }
 }

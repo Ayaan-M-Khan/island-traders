@@ -1,7 +1,7 @@
 {
   "id": "island-traders",
-  "name": "Island Traders",
-  "short_name": "Island Traders",
+  "name": "Khantan",
+  "short_name": "Khantan",
   "description": "An original hex-tile trading and settlement game. Play against the computer, or online with friends.",
   "lang": "en",
   "start_url": "./",

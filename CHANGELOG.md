@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A tutorial that you play**: place, roll, collect, build, trade at a port, move the raider and win a small practice game. It works with mouse, touch, keyboard and screen readers, can be left at any time, and leaves the saved game alone.
+- Small pictures that explain who owns a port, what 3:1 and 2:1 mean and what a trade link is, in the port dialog, the trade dialog and the rules.
+
+### Changed
+- **The game is called Khantan now**, with a logo and app icons of its own. Saved games, settings and rooms carry on.
+
 ## 3.1.0
 
 ### Added

@@ -116,8 +116,9 @@
     }
   }
 
-  /* The places you may choose right now, for render.js to light up. */
-  function targets() {
+  /* The places you may choose right now, for render.js to light up. The tutorial wants only some of them. */
+  const targets = () => (state.lesson ? IT.Tutorial.narrow(open()) : open());
+  function open() {
     if (sending || state.proposal || !myMove() || trouble()) return null;
     const spots = (kind, piece, ids) => (ids.length ? { kind, piece, ids, color: IT.SEATS[ME].color } : null);
     if (state.phase === 'setup') {
@@ -139,7 +140,9 @@
 
   /* Why is a command not possible now? null means go ahead. */
   function why(command) {
-    const [verb, arg] = command.split(':');
+    const [verb, arg] = command.split(':'), lesson = state.lesson ? IT.Tutorial.why(verb) : null;
+    if (lesson) return lesson;
+    if (verb === 'tutorial') return IT.Tutorial.blocked();
     if (guest() && FOR_THE_HOST[verb]) return `Only ${leader()}, the host, can ${FOR_THE_HOST[verb]}.`;
     if (!MOVES.includes(verb)) return null;
     if (state.phase === 'over') return 'The game is over.';
@@ -209,6 +212,7 @@
       case 'log': IT.Audio.playUI('click'); return small.matches ? IT.Dialogs.open('log') : toggleLog();
       case 'goon': IT.Audio.playUI('click'); return IT.Room.goOn();
       case 'back': IT.Audio.playUI('click'); return IT.Room.back();
+      case 'tutorial': IT.Audio.playUI('click'); return IT.Tutorial.start();
       case 'online': case 'rules': case 'settings': case 'audio': case 'menu': case 'result':
       case 'build': case 'cards': case 'hand': case 'players': case 'more':
         IT.Audio.playUI('click'); return IT.Dialogs.open(verb);
@@ -322,7 +326,7 @@
       (state.phase === 'setup' ? ', landing' : ', round ' + Math.ceil(state.turn / state.players.length)) + clock());
     setHTML(el('prompt-clock'), clock());
     setHTML(el('goal'), `First to ${state.limits.goal} points wins the island`);
-    document.title = (myMove() && !stop ? title + ' | ' : '') + 'Island Traders';
+    document.title = (myMove() && !stop ? title + ' | ' : '') + IT.NAME;
     el('veil').hidden = !stop;
     setHTML(el('veil'), !stop ? '' : `<h2>${escape(stop.title)}</h2><p>${escape(stop.text)}</p>` +
       (stop.until > Date.now() ? `<b class="wait-clock" role="timer" aria-label="Time that is left">${timeLeft(stop.until - Date.now())}</b>` : '') +
@@ -1066,6 +1070,7 @@
     state = game.state;
     ME = game.seat || 0;
     room = IT.Room.info();
+    if (state.lesson) IT.Tutorial.look();
     sending = !!(room && room.pending);           // what comes in meanwhile may be somebody else's move
     if (state.phase === 'main' && state.current === ME && state.freeRoads > 0) mode = 'road';
     else if (mode && (state.current !== ME || state.phase !== 'main' || Rules.buildBlocker(state, ME, mode))) mode = null;
@@ -1162,8 +1167,7 @@
     IT.Icons.mount();
     IT.Render.init(el('board-map'), pick);
     IT.Dialogs.init(game);
-    el('brand-mark').innerHTML = '<use href="#ba-hex" fill="#4fa6c6"/><path d="M-44 25C-26 12 28 12 44 25L0 52z" fill="#f2dfae"/>' +
-      '<use href="#ba-palm" transform="translate(-5 27)scale(1.75)"/><use href="#ba-rim"/>';
+    el('brand-logo').innerHTML = IT.Logo.sign() + IT.Logo.word();
     screen.addEventListener('click', e => {
       const target = e.target.closest('[data-do]');
       if (!target) return;

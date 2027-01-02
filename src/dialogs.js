@@ -226,7 +226,7 @@
       : rivals().map(p => (many ? nameOf(p.id) + ' ' : '') + plural(S.handSize(p), 'card')).join(', ');
     const holder = player === null ? '' : mine(player) ? ' They are yours now.' : ` ${nameOf(player)} has them, with ${best}.`;
     const network = `<p class="links-line">${svg('link')}<span><b>${plural(links, 'trade link')}.</b> With ${IT.LINKS_FOR_RATE} or more,
-          the market takes ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>`;
+          the market takes ${IT.MARKET_RATE_LINKED} for 1. The most links, at least ${IT.NETWORK_MIN}, are worth 2 points.${holder}</span></p>` + IT.PortDialog.explain();
     const halves = [market(), {
       id: 'rivals', picture: crowd() ? '' : rivals().map(p => crest(p.id)).join(''), name: many ? 'Rivals' : nameOf(rivals()[0].id), hint: hands,
       ...(myOffer() ? answers() : composer())
@@ -332,12 +332,12 @@
       : (round ? 'Round ' + round : 'The landing') + `, you have ${plural(S.score(state, game.seat).total, 'point')}`;
     const against = `Against ${plural(game.settings.players - 1, 'computer rival')}`;
     return `<div class="menu"><div class="menu-scene" data-still="menu">${draft.scene}</div>
-      <h1 id="menu-title">Island Traders</h1>
+      <h1 id="menu-title">${IT.Logo.word({ edge: true })}<span class="sr-only">${IT.NAME}</span></h1>
       <p>Settle a small island, trade for what you lack, and be the first to reach ${state.limits.goal} points.</p>
       <div class="menu-ways">${begun() || state.online ? way('close', svg('play'), state.online ? 'Back to the Game' : 'Continue', now, 'jungle') : ''}${
         state.online ? '' : (begun() ? '' : way('quick', svg('play'), 'Play Solo', against, 'jungle')) + way('new', svg('plus'), 'New Game', 'Choose players, island and rules', 'clay')}${
         room ? way('online', PEOPLE, `Room ${escape(room.code)}`, 'Who is there, and the way out', 'deep2') : way('online', PEOPLE, 'Play Online', 'With friends, with or without bots', 'deep2')}</div>
-      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${IT.Device.offer()}</div></div>`;
+      <div class="menu-more">${button('settings', svg('settings') + 'Settings', 'quiet')}${button('rules', svg('rules') + 'Rules', 'quiet')}${room || state.online ? '' : button('tutorial', svg('learn') + (draft.offer ? 'New here? Tutorial' : 'Tutorial'), draft.offer ? 'invite' : 'quiet')}${IT.Device.offer()}</div></div>`;
   }
 
   /* How well each rival plays, one below the other. In a room these are its bots. */
@@ -368,7 +368,7 @@
       toggle('sound', 'Sound', 'Dice, building and trading effects'),
       toggle('keys', 'Keyboard shortcuts', 'Single keys, such as R to roll the dice'),
       `<div class="settings-audio-row"><div><div class="field-name">Mixer & island ambience</div><div class="field-hint">Volume sliders, category toggles, previews and ocean soundscape</div></div>${button('audio', svg('sound') + 'Audio Settings', 'quiet')}</div>`) +
-      foot('<p class="progress">Saved as you change them</p>', visiting() ? '' : button('new', 'New Game', 'clay'), button('close', 'Done'));
+      foot('<p class="progress">Saved as you change them</p>', visiting() || state.lesson ? '' : button('new', 'New Game', 'clay'), button('close', 'Done'));
   }
 
   const question = (name, ask, text, yes, label) => `<div class="dialog-head"><h2 id="${name}-title">${ask}</h2></div>` +
@@ -442,9 +442,10 @@
       `<b>Rivals</b> can be offered any cards for any others. Each says yes or no, and you choose between those who agreed.
        On their own turns they may make you offers.`,
       `<b>Trade links</b> measure your network. Your first market trade of a turn earns 1. Your first trade with each rival in
-       a turn earns 1 for both of you. Links are never lost. ${IT.LINKS_FOR_RATE} of them bring the market down to ${IT.MARKET_RATE_LINKED} for 1.`)],
+       a turn earns 1 for both of you. Links are never lost. ${IT.LINKS_FOR_RATE} of them bring the market down to ${IT.MARKET_RATE_LINKED} for 1.`) + `<div class="figures-row">${IT.PortDialog.figure('link')}</div>`],
 
-    ['ports', 'Ports and wrecks', `<p>Ships wait along the coast. A port is open to you as soon as you have an outpost or a haven at one of its two corners.</p>` +
+    ['ports', 'Ports and wrecks', `<p>Ships wait along the coast. A port is open to you as soon as you have an outpost or a haven at one of its two corners. A road is not enough. Buildings keep their distance, so a port never has more than one owner.</p>` +
+      `<div class="figures-row">${IT.PortDialog.figure('reach')}${IT.PortDialog.figure('rates')}</div>` +
       table(['Port', 'You give', 'You get'], ['Open to all goods', IT.PORT_RATE.any + ' of one kind', '1 of your choice'],
         ...RES.map(r => [title(r), `${IT.PORT_RATE.own} ${low(r)}`, '1 of your choice'])) + items(
       'You trade with a port like with the market, under Trade. There is nothing to choose: the best rate counts by itself.',
@@ -583,7 +584,7 @@
       }
     },
     rules: { html: rules, look: 'book', info: true, fits: always },
-    menu: { html: menu, look: 'full', info: true, live: true, draft: () => ({ scene: IT.Scenes.menu() }), fits: always },
+    menu: { html: menu, look: 'full', info: true, live: true, draft: () => ({ scene: IT.Scenes.menu(), offer: IT.Tutorial.offer() }), fits: always },
     confirmNew: { html: confirmNew, look: 'small', info: true, fits: () => !!state.online && !visiting() },
     confirmRestart: { html: confirmRestart, look: 'small', info: true, fits: () => !visiting() },
     result: {
@@ -653,6 +654,7 @@
     settings: () => show('settings'),
     audio: () => show('audio'),
     rules: () => show('rules'),
+    tutorial: () => IT.Tutorial.start(),
     online: () => show('online'),
     install: () => IT.Device.install(),
     menu() { drop(top()); show('menu'); },
@@ -851,7 +853,7 @@
    * is another one. A slider follows only if it is marked data-live, or it would jump away under a finger. */
   const same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id === b.id && a.dataset.do === b.dataset.do));
   function morph(old, fresh) {
-    const next = [...fresh.childNodes], now = [...old.childNodes].filter(node => node.className !== 'result-fx');      // the confetti goes on
+    const next = [...fresh.childNodes], now = [...old.childNodes].filter(node => !/^(result-fx|coach)\b/.test(node.className));      // the confetti goes on, and so does the tutorial
     while (now.length > next.length) now.pop().remove();
     next.forEach((b, i) => {
       const a = now[i];
@@ -905,7 +907,7 @@
     for (const { watch } of Object.values(DIALOGS)) if (watch) watch();
     if (reading() && !state.online) return;              // dismiss() comes back here afterwards
     if (wanted()) show(wanted());
-    if (state.phase === 'over' && announced !== state && !timer) {
+    if (state.phase === 'over' && announced !== state && !timer && !state.lesson) {
       timer = setTimeout(() => { timer = null; if (!shown.length) show('result'); }, RESULT_DELAY);
     }
   }

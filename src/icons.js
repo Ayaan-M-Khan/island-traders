@@ -106,6 +106,7 @@
     pause: `<path d="M8.500 5v14M15.500 5v14" ${line} style="stroke-width:3.400"/>`,
     play: `<path d="M7.500 4.800l11.500 7.200-11.500 7.200z" fill="currentColor" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/>`,
     rules: `<path d="M12 6.300C9.500 4.600 6.500 4.200 3.500 4.600v13.600c3-.4 6 0 8.500 1.700 2.500-1.700 5.500-2.100 8.500-1.700V4.600c-3-.4-6 0-8.500 1.700zM12 6.300v13.600" ${line}/>`,
+    learn: `<path d="M10.500 21V3.500" ${line}/><path d="M5 5.500h11l3 2.700-3 2.800H5zM16.500 13.500H8l-2.700 2.200L8 18h8.500z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,      // a signpost
     settings: `<path d="M4 7h9M17.500 7H20M4 17h2.500M11 17h9" ${line}/><circle cx="15.200" cy="7" r="2.300" ${line}/><circle cx="8.700" cy="17" r="2.300" ${line}/>`,
     sound: `<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.300a8 8 0 0 1 0 11.400" ${line}/>`,
     mute: `<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5" ${line}/>`,

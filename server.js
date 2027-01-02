@@ -397,7 +397,7 @@ function start(port) {
     process.exitCode = 1;
   });
   server.listen(port, '0.0.0.0', () => {
-    console.log(`Island Traders is ready: http://localhost:${port}`);
+    console.log(`Khantan is ready: http://localhost:${port}`);
     for (const { family, internal, address } of Object.values(os.networkInterfaces()).flat()) {
       if (family === 'IPv4' && !internal) console.log(`For others in the same network: http://${address}:${port}`);
     }

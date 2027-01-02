@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-Island Traders is a finished game in plain HTML, CSS and JavaScript. Please keep it that way:
+Khantan (called Island Traders until version 3) is a finished game in plain HTML, CSS and JavaScript. Please keep it that way:
 
 - There is no framework, no bundler, no TypeScript and no build step. Do not convert it to React, Vite, Express or ES modules, and do not move, rename or merge files.
 - The scripts in `src/` are classic scripts that extend one global, `IT`. `index.html` loads them in the order they need. The page must also work when it is opened straight from a folder.
@@ -15,6 +15,7 @@ Island Traders is a finished game in plain HTML, CSS and JavaScript. Please keep
 - A new kind of online message goes into `REQUESTS` (guest to host) or `NEWS` (host to guest) in `src/room.js`, and `broadcast()` sends to everybody. Never send a state that has not been through `State.viewFor()`.
 - `server/` and the files in `DATA_DIR` must never be served. `PUBLIC` in `server.js` lists what may be.
 - The game needs no API key, no database and no sign-in. `DATA_DIR` and `ROOM_SECRET` are optional settings of the server. Do not put secrets in the repository.
+- The name that players see is `IT.NAME` in `src/config.js`. Names that only machines see stay "island-traders": the repository, the keys in localStorage and the id of the relay. Renaming those would lose saved games.
 
 ```sh
 npm run dev        # start the server: http://localhost:3000

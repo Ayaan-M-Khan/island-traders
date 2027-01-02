@@ -277,7 +277,7 @@
     async 'room-share'() {
       const { code, link } = info();
       try {
-        await navigator.share({ title: 'Island Traders', text: `Join my room ${code} in Island Traders.`, url: link });
+        await navigator.share({ title: IT.NAME, text: `Join my room ${code} in ${IT.NAME}.`, url: link });
       } catch (e) {
         if (!['AbortError', 'InvalidStateError'].includes(e.name)) copy('link');      // a page inside of another one may not do it
       }

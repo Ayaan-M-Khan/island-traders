@@ -2,6 +2,10 @@
 (function (IT) {
   'use strict';
 
+  /* The name of the game, wherever somebody reads it. index.html, the manifest and metadata.json need it before any script runs, and
+   * tests/brand.test.js makes sure that they say the same. Names that only machines see stay "island-traders", or old saves would be lost. */
+  IT.NAME = 'Khantan';
+
   IT.RESOURCES = ['timber', 'grain', 'clay', 'ore', 'sheep'];
 
   IT.RES_INFO = {

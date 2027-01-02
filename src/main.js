@@ -26,8 +26,8 @@
   function store(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* play on without saving */ }
   }
-  /* This is the game against the computer. room.js looks after an online one. */
-  function save() { if (!game.state.online) store(SAVE_KEY, game.state); }
+  /* This is the game against the computer. room.js looks after an online one, and a lesson leaves no trace. */
+  function save() { if (!game.state.online && !game.state.lesson) store(SAVE_KEY, game.state); }
 
   const ALLOWED = {
     players: [2, 3, 4, 5, 6, 7], map: ['auto', 'custom', ...Object.keys(IT.MAPS)], board: ['shuffled', 'charted'],
@@ -109,11 +109,13 @@
      * { ok: true, pending: true } when the host of an online game still has to confirm it. */
     act(action) {
       if (game.paused) return refused('The game is paused.');
+      const not = game.state.lesson && IT.Tutorial.objection(action);
+      if (not) return refused(not);
       return visiting() ? IT.Room.request(action) : commit(action);
     },
 
     newGame() {
-      if (visiting() && !IT.Room.leads()) return;
+      if ((visiting() && !IT.Room.leads()) || game.state.lesson) return;
       if (game.state.online) IT.Room.regroup();
       else {
         fresh();
@@ -123,7 +125,7 @@
     /* The same island and seats, with fresh dice and cards. */
     restart() {
       const { settings, boardSeed } = game.state;
-      if (visiting() && !IT.Room.leads()) return;
+      if ((visiting() && !IT.Room.leads()) || game.state.lesson) return;
       if (game.state.online) IT.Room.again(game.state);
       else {
         begin({ ...game.settings, ...pickHouse(settings) }, boardSeed, null, game.state);
@@ -164,13 +166,13 @@
       game.settings = cleanSettings({ ...game.settings, [key]: value });
       store(SETTINGS_KEY, game.settings);
       if ([...SHARED, ...OWN].includes(key) && !visiting()) {
-        game.state.settings[key] = game.settings[key];
+        for (const s of tables()) s.settings[key] = game.settings[key];
         save();
         IT.Room.share([], null);
       }
       if (SHARED.includes(key) && visiting()) IT.Room.option(key, value);
       if (key === 'levels') {
-        for (const p of game.state.players.slice(1)) p.level = game.settings.levels[p.id - 1];
+        for (const s of tables()) for (const p of s.players.slice(1)) p.level = game.settings.levels[p.id - 1];
         save();
       }
       if (key === 'sound') {
@@ -188,7 +190,7 @@
     house: raw => pickHouse(cleanSettings(raw)),
     /* `land` is a game on the same island, see begin(). */
     beginOnline(settings, seats, boardSeed, land) {
-      if (!game.state.online) alone = game.state;
+      layAside();
       // Everybody has seen the island before, so its size does not change if some of the seats stay free.
       const map = settings.map === 'auto' ? IT.SUITS[settings.players] : settings.map;
       begin({ ...game.settings, ...pickHouse(settings), map, players: seats.length, opening: 'choose' }, boardSeed, seats, land);
@@ -200,8 +202,23 @@
     /* Show a game from somewhere else: a guest's first look, or the host's own after a reload. */
     enter(state, seat, paused) {
       if (!looksOnline(state)) throw new Error('This is not a game.');
-      if (!game.state.online) alone = game.state;
+      layAside();
       show(tidy(state), seat, paused);
+    },
+
+    /* ---- For tutorial.js ---- */
+
+    /* The player's own game waits, just as it is, while a game with `lesson: true` is on the table. */
+    lesson(state) {
+      if (!game.state.lesson) halted = game.paused;
+      layAside();
+      show(state, 0);
+    },
+    endLesson() {
+      if (!game.state.lesson) return;
+      const state = alone;
+      alone = null;
+      show(state, 0, halted);
     },
     /* A guest's next look at the same game. The object stays the same from move to move, which
      * is how the page knows that nothing else has changed. */
@@ -239,7 +256,10 @@
 
   const isSeed = n => Number.isInteger(n) && n >= 0 && n < 2147483647;
   let next = null;    // see nextSeed
-  let alone = null;   // the game against the computer, while an online game is on the table
+  let alone = null;   // the game against the computer, while an online game or a lesson is on the table
+  let halted = false; // was it paused when the lesson began?
+  function layAside() { if (!game.state.online && !game.state.lesson) alone = game.state; }
+  const tables = () => (game.state.lesson ? [game.state, alone] : [game.state]);      // whoever changes a setting means both
   let told = '';      // whose time was over last, and when, so that it is said only once
 
   function commit(action) {
@@ -309,7 +329,7 @@
     if (visiting() || game.paused || (game.held && !state.online) || state.phase === 'over') return;
     const rival = S.waitingOn(state).find(id => !state.players[id].human);
     if (rival === undefined) return;
-    const action = IT.AI.next(state, rival);
+    const action = (state.lesson ? IT.Tutorial.rival : IT.AI.next)(state, rival);
     later((THINK[action.type] || THINK.default) * (PACE[game.settings.pace] || 1), () => moveFor(action));
   }
 
@@ -341,7 +361,7 @@
     };
     addEventListener('hashchange', invited);
     if (IT.Room.resume()) return;
-    if (IT.Room.invite()) invited(); else if (firstVisit) IT.Dialogs.open('menu');
+    if (IT.Room.invite()) invited(); else if (firstVisit) { IT.Tutorial.greet(); IT.Dialogs.open('menu'); }
   }
 
   function openSaved() {

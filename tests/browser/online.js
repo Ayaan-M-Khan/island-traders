@@ -567,7 +567,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
 
     // On a very first visit the menu opens, but a link leads straight to the form.
     const first = await visit('', { fresh: true }), invited = await visit(`#join-${code}`, { fresh: true });
-    await first.sees('Island Traders');
+    await first.sees('Khantan');
     await first.page.reload();
     await first.sees(null);
     await invited.sees(`You are invited to room ${code}`);

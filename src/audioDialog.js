@@ -1,4 +1,4 @@
-/* audioDialog.js: dedicated Audio Settings panel matching Island Traders' native dialog design.
+/* audioDialog.js: dedicated Audio Settings panel matching the game's native dialog design.
  *
  * Provides:
  *   - Mute All toggle (synced with top-bar Sound button and Settings -> Sound)

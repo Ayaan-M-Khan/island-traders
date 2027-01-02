@@ -206,7 +206,7 @@ test('a phone shares the link with its own sheet', { permissions: ['clipboard-re
     IT.UI.update([]);
   }, share);
   const look = async () => [await g.page.evaluate(() => shared), (await g.texts('[data-do^="room-copy"]')).join(), (await g.texts('.toast, .by-hand')).length];
-  const sent = [{ title: 'Island Traders', text: `Join my room ${CODE} in Island Traders.`, url: LINK }];
+  const sent = [{ title: 'Khantan', text: `Join my room ${CODE} in Khantan.`, url: LINK }];
   await now(g, room('host', 'lobby', ['Ayla']));
   await show(g);
   await can(null);
@@ -533,8 +533,8 @@ test('the result: the host decides what comes next', { speed: 0.01 }, async g =>
 
 test('the menu, and a new game that costs nothing', {}, async g => {
   await show(g, 'menu');
-  assert.equal(await g.title(), 'Island Traders');
-  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'New GameChoose players, island and rules', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules']);
+  assert.equal(await g.title(), 'Khantan');
+  assert.deepEqual(await g.texts('button'), ['Play SoloAgainst 3 computer rivals', 'New GameChoose players, island and rules', 'Play OnlineWith friends, with or without bots', 'Settings', 'Rules', 'Tutorial']);
   await g.press('online');
   assert.equal(await g.title(), 'Play online');
   await g.press('close');

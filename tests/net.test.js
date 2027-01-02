@@ -354,7 +354,7 @@ describe('the server', { concurrency: true }, () => {
     ]);
     assert.deepEqual(taken, { text: `Port ${port} is taken. Try another one: npm start -- --port ${port + 1}\n`, code: 1 });
     assert.match(moved.text, /http:\/\/localhost:3000\n|^Port 3000 is taken/);
-    assert.match(free.text, new RegExp(`^Island Traders is ready: http://localhost:${other}\n`));
+    assert.match(free.text, new RegExp(`^Khantan is ready: http://localhost:${other}\n`));
     for (const { family, internal, address } of Object.values(os.networkInterfaces()).flat()) {
       if (family === 'IPv4') assert.equal(free.text.includes(`http://${address}:${other}\n`), !internal, 'the address for the same Wi-Fi');
     }
