@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.1.0
+
+### Added
+- **Looking on**: "Only Watch" lets up to ten people follow an online game without a seat. They see what everybody at the table can see, never a hand or a hidden card, and can take the seat of a bot later.
+- **Talking in a room**, with words or one of six quick reactions. What is said pops up on the map (you can switch that off), and nobody can flood the room.
+- **Playing once more**: after an online game everybody can press "Play Again". As soon as more than half of the people want it, the next game begins. The host can still decide at once.
+
+### Fixed
+- In the waiting room the words below the picture of the island no longer run into the settings that scroll past them.
+
 ## 4.0.0 (Khantan)
 
 ### Added

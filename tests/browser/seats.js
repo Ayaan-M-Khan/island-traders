@@ -535,6 +535,6 @@ describe('Who plays', { concurrency: together(4) }, () => {
     // A double click removes one bot, and not also the next one, which has moved up under the pointer.
     await page.dblclick('[data-do="room-free:Tansy"]');
     await shows([ayla, ben], ['Ayla Human', 'Ben Human', 'Sable Bot easy', 'Free seat'], '4 Off Shuffled');
-    assert.equal(await ben.page.locator('.room-cols :is(input, button)').count(), 0, 'a guest has nothing to press there');
+    assert.equal(await ben.page.locator('.room-cols :is(input, button):not(.chat *)').count(), 0, 'a guest has nothing to press there');
   });
 });

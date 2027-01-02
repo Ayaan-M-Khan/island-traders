@@ -157,7 +157,7 @@ function story(name, play, { noise = false, limit = 90000, table: served = false
       page.setDefaultTimeout(limit / 3);
       // WebKit says this whenever a request breaks off, for instance because a page closes or hangs up. It is not an error
       // of the page, which goes on, but arrives as one.
-      page.on('pageerror', e => { if (!/^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks/.test(e.message)) problems.push(e.stack); });
+      page.on('pageerror', e => { if (!/^Fetch API cannot load \S+\/rooms\/\S+ due to access control checks/.test(e.stack || e.message)) problems.push(e.stack); });
       // A refused code is an answer like any other, but Chromium reports it as a resource that is missing.
       // And it remarks on a WebSocket that is no longer wanted before it was open. That is how PeerJS hangs up when a
       // page closes, or has found the host at the relay, while the meeting point still has not answered.
@@ -469,7 +469,7 @@ if (require.main === module) describe('Playing together', { concurrency: togethe
     await ben.page.close();
     for (const p of [ayla, cleo]) await p.hears('Ben is away, so the computer plays for them.');
     await cleo.prompt('Roll the dice');
-    assert.deepEqual((await cleo.room()).seats[1], { seat: 1, kind: 'human', name: 'Ben', connected: false, away: true, host: false, you: false, level: null });
+    assert.deepEqual((await cleo.room()).seats[1], { seat: 1, kind: 'human', name: 'Ben', connected: false, away: true, host: false, you: false, vote: false, level: null });
 
     // Back in another browser, which has never been here. The name is enough to find the seat.
     const again = await enter(code, 'ben');
@@ -1123,6 +1123,75 @@ if (require.main === module) describe('Playing together', { concurrency: togethe
     await cleo.prompt('Roll the dice');
     assert.equal(await cleo.run(() => IT.UI.run('pause') || IT.Room.isGuest()), true);
   }, SERVED);
+
+  /* The same three things in both kinds of rooms: talking, looking on, and once more. */
+  for (const served of [false, true]) {
+    story(`${served ? 'at a table in the server: ' : ''}people talk, somebody looks on, and after the game most of them want another one`, async ({ meet, visit, home }) => {
+      const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), { code } = await ayla.room();
+      const said = p => p.run(() => [...document.querySelectorAll('.chat-lines li')].map(li => li.textContent.trim()));
+      const heard = (p, lines) => p.until(lines => JSON.stringify([...document.querySelectorAll('.chat-lines li')].map(li => li.textContent.trim())) === JSON.stringify(lines), lines);
+      await ben.page.fill('#chat-text', 'Hello, 1 < 2 <b>you</b>');
+      await ben.page.keyboard.press('Enter');
+      await heard(ayla, ['Ben Hello, 1 2 byou/b']);
+      await ayla.press('chat-face:luck');
+      for (const [p, who] of [[ayla, 'You'], [ben, 'Ayla'], [cleo, 'Ayla']]) await p.until(text => document.querySelector('.chat-lines li:last-child').textContent.trim() === text, `${who} Good luck!`);
+      assert.equal(await ben.page.inputValue('#chat-text'), '', 'sent, and ready for the next one');
+
+      // Dora only watches. She hears what was said before, and everybody sees that she is there.
+      const dora = await visit();
+      await dora.press('online');
+      await dora.page.fill('#room-name', 'Ben');
+      await dora.page.fill('#room-code', code);
+      await dora.press('room-watch');
+      await dora.is('lobby');
+      await heard(dora, ['Ben Hello, 1 2 byou/b', 'Ayla Good luck!']);
+      for (const p of [ayla, ben, cleo, dora]) await p.until(() => /Looking on: Ben 2$/.test((document.querySelector('.lookers') || {}).textContent));
+      assert.deepEqual([(await dora.room()).watching, (await dora.room()).seats.some(s => s.you), (await ayla.room()).seats.filter(s => s.kind === 'human').length], [true, false, 3]);
+      await ayla.press('room-start');
+      for (const p of [ayla, ben, cleo, dora]) await p.is('playing');
+      const real = middle(1);
+      if (served) put(home, code, real); else await stage(ayla, real);
+      await dora.prompt('Ben is making plans');
+      const seen = await dora.state();
+      assert.ok(seen.players.length === 4 && seen.players.every(p => p.handCount === 10 && !Object.values(p.hand).some(Boolean) && p.cards.every(c => c.type === 'hidden')), 'no hand, and no card');
+      assert.match(await dora.run(() => document.querySelector('#dashboard').textContent), /You are looking on/);
+      assert.equal((await dora.run(() => IT.game.act({ type: 'endTurn', player: 1 }))).ok, false);
+      await ben.move({ type: 'endTurn' });
+      await dora.prompt('Cleo is about to roll');
+
+      // What is said while the dialog is closed pops up, and is counted.
+      await dora.run(() => IT.Room.say({ text: 'What a game' }));
+      await ben.hears('Ben 2: What a game');
+      assert.equal(await ben.run(() => document.querySelector('.topbar [data-do="online"]').dataset.unread), '1');
+      await ben.press('online');
+      await ben.until(() => !document.querySelector('.topbar [data-do="online"]').dataset.unread);
+      for (let i = 0; i < 9; i++) await dora.run(i => IT.Room.say({ text: 'again ' + i }), i);
+      await dora.hears('One moment, please. That was a lot at once.');
+      assert.equal((await said(ben)).filter(text => /again/.test(text)).length, 5, 'nobody can flood the room');
+      await ben.press('close');
+
+      // The game is over. Two of three want another one, so it begins.
+      const last = middle(1);
+      Object.assign(last, { phase: 'over', winner: 1 });
+      if (served) put(home, code, last); else await stage(ayla, last);
+      for (const p of [ben, cleo, dora]) await p.page.waitForSelector('#result-title');
+      assert.equal(await dora.page.locator('[data-do="room-vote"]').count(), 0, 'who looks on has no vote');
+      await ben.press('room-vote');
+      await ayla.until(() => /Ben wants to play again \(1 of 3\)/.test(document.querySelector('dialog .dialog-foot').textContent));
+      await ben.press('room-vote');
+      await ayla.until(() => !/play again/.test(document.querySelector('dialog .dialog-foot').textContent));
+      await ben.press('room-vote');
+      await cleo.press('room-vote');
+      for (const p of [ayla, ben, cleo, dora]) await p.until(() => IT.game.state.phase === 'setup' && !document.querySelector('#result-title'));
+      assert.ok((await ayla.room()).seats.every(s => !s.vote));
+
+      // Dora takes the seat of a bot.
+      await dora.press('online');
+      await dora.press('room-sit');
+      await dora.until(() => IT.Room.info().seat === 3 && IT.game.seat === 3 && !IT.Room.info().watching);
+      await ayla.until(() => !IT.Room.info().watchers.length);
+    }, { table: served, limit: 120000 });
+  }
 
   story('at a table in the server: without bots the game waits, and the host can go on', async ({ meet, home }) => {
     const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), { code } = await ayla.room(), { Room } = home.at(code);

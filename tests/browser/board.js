@@ -100,7 +100,7 @@ async function tools({ page, press }) {
         else await g.fingers([{ x: centre.x - dx * part / 2, y: centre.y - dy * part / 2 }], [{ x: centre.x + dx * part / 2, y: centre.y + dy * part / 2 }], { steps: 10 });
         await g.rest();
       }
-      assert.fail(`the place ${place.id} cannot be brought to the middle`);
+      assert.fail(`the place ${place.id} cannot be brought to the middle: it is at ${JSON.stringify(await g.spot(place))}, the middle at ${JSON.stringify(centre)}, zoom ${await g.zoom()}`);
     }
   };
   /* Take the aim back. Where the last tap or the next one is near that button, a player this quick would

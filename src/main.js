@@ -34,10 +34,10 @@
     apart: [true, false], fair: [true, false], wrecks: [true, false], goal: IT.GOALS, timer: IT.TIMERS, minimap: [true, false], slim: [true, false],
     opening: ['choose', 'quick'], pace: ['relaxed', 'normal', 'fast'], offers: [true, false], sound: [true, false],
     confirm: [true, false], keys: [true, false],
-    theme: Object.keys(IT.Themes.THEMES), contrast: [true, false], bigLabels: [true, false], cues: [true, false]
+    theme: Object.keys(IT.Themes.THEMES), contrast: [true, false], bigLabels: [true, false], cues: [true, false], chatNews: [true, false]
   };
   const RANGE = { tiles: [TILES.least, TILES.most], abundance: [0, 100] };      // whole numbers
-  const OWN = ['sound', 'minimap', 'slim', 'confirm', 'keys', 'theme', 'contrast', 'bigLabels', 'cues'];      // these concern only the screen in front of you
+  const OWN = ['sound', 'minimap', 'slim', 'confirm', 'keys', 'theme', 'contrast', 'bigLabels', 'cues', 'chatNews'];      // these concern only the screen in front of you
   const SHARED = ['pace', 'offers'];      // these apply at once, for everybody in the game
   /* Keep only known settings with known values, so an old or damaged save cannot break us. */
   function cleanSettings(raw) {
@@ -80,6 +80,14 @@
       full(s.players, p => !!p.hand && IT.RESOURCES.every(r => few(p.hand[r], s.limits.supply)) && few(p.handCount || 0, 2000) && IT.LEVELS.includes(p.level) &&
         full(p.cards, c => typeof c.type === 'string'), IT.SEATS.length) &&
       s.players.length >= 2 && s.players.every((p, id) => p.id === id) && !!s.players[s.current] && soundLand(s) && soundPieces(s);
+  }
+  /* Whoever looks on has a seat of their own beside the table, with nothing in it. The page can ask for it like for any other,
+   * but it is not one of the players: nothing that counts or lists them comes across it. */
+  const ghost = { color: '#5f7273', ink: '#ffffff', name: 'Nobody', colorName: 'grey' };
+  function beside(state, seat) {
+    if (seat !== IT.Room.GHOST) return;
+    Object.defineProperty(IT.SEATS, seat, { value: ghost, configurable: true });
+    Object.defineProperty(state.players, seat, { value: { id: seat, name: 'You', human: true, level: 'normal', hand: IT.State.emptyHand(), cards: [], links: 0, knights: 0 }, configurable: true });
   }
   /* The settings in it in a form that this page knows. Nothing is added, so that it is still the same game. */
   function tidy(s) {
@@ -232,6 +240,7 @@
       keepTime();
       for (const key in game.state) if (!(key in view)) delete game.state[key];
       Object.assign(game.state, tidy(view));
+      beside(game.state, game.seat);
       game.paused = !!paused;
       IT.History.add(game.state, game.seat);
       IT.UI.update(events, action);
@@ -336,6 +345,7 @@
     clock();      // for the game that leaves the table
     game.state = state;
     timeIt(state);
+    beside(state, seat);
     game.seat = seat;
     game.paused = !!paused;
     const lastId = state.log && state.log.length ? state.log[state.log.length - 1].id : 0;

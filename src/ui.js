@@ -140,6 +140,7 @@
 
   /* Why is a command not possible now? null means go ahead. */
   function why(command) {
+    if (ME < 0 && MOVES.includes(command.split(':')[0])) return 'You are looking on.';
     const [verb, arg] = command.split(':'), lesson = state.lesson ? IT.Tutorial.why(verb) : null;
     if (lesson) return lesson;
     if (verb === 'tutorial') return IT.Tutorial.blocked();
@@ -550,9 +551,16 @@
   /* Would a 7 cost you half of your hand now? */
   const atRisk = () => S.handSize(state.players[ME]) > IT.HAND_LIMIT && !S.isGuarded(state, ME);
 
+  /* For somebody who looks on: no cards and nothing to build, but who is ahead, and the way to the room. */
+  const gallery = () => `<div class="dash-body gallery"><header class="dash-head"><span class="gallery-eye">${svg('eye')}</span><div class="who"><h2>You are looking on</h2><p>${escape(prompt().title)}</p></div></header>
+      <p class="gallery-words">You see what everybody at the table can see. Hands and hidden cards stay secret until the game is over.</p>
+      <ol class="gallery-score">${state.players.map(p => [p, S.score(state, p.id).visible]).sort((a, b) => b[1] - a[1]).map(([p, points]) => `<li><span class="seat" style="--pc:${IT.SEATS[p.id].color}">${svg('outpost')}</span><b>${escape(p.name)}</b><span>${plural(points, 'point')}</span></li>`).join('')}</ol>
+      <button class="btn jungle"${button('online', 'The room: talk, take a seat or leave')}>${svg('people')}Open the Room</button></div>`;
+
   function drawDashboard(places) {
     const { slim } = game.settings;
-    el('dashboard').parentNode.classList.toggle('is-slim', slim);
+    el('dashboard').parentNode.classList.toggle('is-slim', slim && ME >= 0);
+    if (ME < 0) return setHTML(el('dashboard'), gallery());
     if (small.matches) return setHTML(el('dashboard'), dock(places));
     const me = state.players[ME], hand = S.handSize(me), yours = state.current === ME;
     const beforeRoll = state.phase === 'roll' || state.resumePhase === 'roll';

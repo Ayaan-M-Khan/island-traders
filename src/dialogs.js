@@ -539,10 +539,13 @@
         : STATS.map(([icon, name, value]) => `<tr><th scope="row">${svg(icon)}${name}</th>${
           order.map(id => `<td>${value(state.players[id])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
-    // Online, the host decides what comes next, for everybody.
+    // Online, the host decides what comes next, for everybody. Or most of the others, see vote() in room.js.
+    const room = (state.online && IT.Room.info()) || { seats: [] }, people = room.seats.filter(s => s.kind === 'human' && s.connected), want = people.filter(s => s.vote);
+    const voted = want.some(s => s.you), again = want.length ? `${list.format(want.map(s => (s.you ? 'You' : escape(s.name))))} want${want.length === 1 && !voted ? 's' : ''} to play again (${want.length} of ${people.length})` : '';
     const next = !state.online ? [button('new', 'New Game', 'clay'), button('menu', 'Return to Menu', 'jungle')]
-      : visiting() ? [`<p class="progress">Waiting for ${host()} to start another game</p>`, button('room-leave', 'Leave the Room', 'quiet')]
-        : [button('new', 'New Game', 'clay'), button('restart', 'Play Again Here', 'jungle'), button('online', 'Room', 'quiet')];
+      : visiting() ? [`<p class="progress">${again || `Waiting for ${host()} to start another game`}</p>`, button('room-leave', 'Leave the Room', 'quiet'),
+          room.watching ? '' : button('room-vote', voted ? 'Not Again' : 'Play Again', voted ? 'quiet' : 'jungle', ` aria-pressed="${voted}"`)]
+        : [again && `<p class="progress">${again}</p>`, button('new', 'New Game', 'clay'), button('restart', 'Play Again Here', 'jungle'), button('online', 'Room', 'quiet')];
 
     return `<div class="dialog-body" tabindex="0">
         <div class="result-banner" data-still="banner">${draft.scene}</div>
@@ -594,7 +597,7 @@
     confirmNew: { html: confirmNew, look: 'small', info: true, fits: () => !!state.online && !visiting() },
     confirmRestart: { html: confirmRestart, look: 'small', info: true, fits: () => !visiting() },
     result: {
-      html: result, look: 'result', fits: () => state.phase === 'over',
+      html: result, look: 'result', live: true, fits: () => state.phase === 'over',
       draft() {
         const { color } = IT.SEATS[state.winner], isWin = mine(state.winner);
         const medFx = IT.Celebration && !calm.matches ? IT.Celebration.renderMedallionFx(isWin) : '';

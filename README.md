@@ -142,6 +142,12 @@ On a touch screen the first tap on the map shows the piece, and a bar asks befor
    - With it switched off, only the people in the room play. You can still add bots one at a time, remove them, and choose a level for each.
    - Nobody else there? You can start alone with bots, and friends can still join later with the code.
 
+**Looking on.** Press **Only Watch** instead of joining. Up to ten people can follow a game that way, and they see what everybody at the table sees. Hands and hidden cards stay secret until the game is over. With **Take a Seat** they take over from a bot.
+
+**Talking.** In the room's window you can write a message or send one of six quick reactions. They pop up on the map while you play, unless you switch that off there. Only the last 40 messages are kept.
+
+**Playing once more.** When an online game is over, everybody can press **Play Again**. The next game begins as soon as more than half of the people who are there want it, or when the host starts it.
+
 Good to know, when the page comes from the game's own server (`npm start`, Google AI Studio, Cloud Run):
 
 - **The server runs the game.** Every browser, also that of the host, gets only what its player may see.
@@ -212,7 +218,7 @@ Without any setting, online games live only in the memory of the server. When it
 DATA_DIR=./data npm start
 ```
 
-Know the limits. The copies are a few seconds old at most if the server is killed without a warning. After a restart somebody could bring back an old copy of a game. A newer copy replaces it as long as nobody has made a move. A room that is still open is never replaced. Set the secret where the server runs, and never put it in the repository.
+Know the limits. If the server is killed without a warning, the last three seconds of play can be missing from the copies in the browsers. After a restart somebody could bring back an old copy of a game. A newer copy replaces it as long as nobody has made a move. A room that is still open is never replaced. Set the secret where the server runs, and never put it in the repository.
 
 ## Deploying
 
@@ -292,6 +298,7 @@ src/
   house.js          The choices about the island and the rules
   portDialog.js     What a port or a wreck says when you point at it
   lobby.js          The dialog for playing online
+  chat.js           Talking in a room, with words and quick reactions
   audioDialog.js    Dedicated Audio Settings mixer, category toggles and previews
   ui.js             Panels, buttons, tooltips, log and shortcuts
   device.js         Installing, sleeping phones and what an app remembers

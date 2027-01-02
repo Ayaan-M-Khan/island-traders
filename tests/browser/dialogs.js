@@ -58,6 +58,7 @@ function room(role, status, people = [], { settings, ...more } = {}) {
     return { seat, kind: bot ? 'computer' : 'human', name: name.replace('*', ''), level: bot ? 'easy' : null, connected: true, away: false, host: !seat, you: seat === you, ...special };
   }) : [];
   return {
+    lines: [], watchers: [], watching: false,
     role, status, code: CODE, seat: you, error: '', link: LINK, seats, canStart: role === 'host' && status === 'lobby' && seats.filter(s => s.kind !== 'open' && (s.connected || (settings && settings.fill))).length > 1,
     settings: { players: 4, fill: false, board: 'shuffled', ...settings }, ...more
   };
@@ -267,7 +268,7 @@ test('a guest waits for the host, and may play alone meanwhile', {}, async g => 
   assert.deepEqual(await g.texts('.seats li'), ['AylaHuman Host', 'BenHuman You', 'MakoBot Level: Hard', 'Free seatFor a friend']);
   assert.deepEqual((await g.texts('.room-facts div')).filter(text => !text.startsWith('Cards')), ['Players4', 'Fill empty seats with AIOff', 'Map sizeStandard', 'Resource Abundance25, Classic',
     'Points to win10', 'Turn timerOff', 'Shipwreck TradersOff', '6 and 8 kept apartOn', 'Balanced resourcesOn']);
-  assert.equal((await g.texts('.room-cols :is(input, button), [data-do="room-start"]')).length, 0, 'nothing here can be changed');
+  assert.equal((await g.texts('.room-cols :is(input, button):not(.chat *), [data-do="room-start"]')).length, 0, 'nothing here can be changed');
   const island = () => g.page.evaluate(() => document.querySelector('.house-map').dataset.still), before = await island();
   await now(g, room('guest', 'lobby', ['Ayla', 'Ben', { name: 'Mako*', level: 'hard' }], { seed: 9, settings: { map: 'huge', abundance: 60, goal: 20, timer: 90, wrecks: true, apart: false } }));
   assert.deepEqual((await g.texts('.room-facts div')).filter(text => !text.startsWith('Cards')).slice(2), ['Map sizeHuge', 'Resource Abundance60, between Abundant and Frenzy',
@@ -520,7 +521,7 @@ test('the result: the host decides what comes next', { speed: 0.01 }, async g =>
   assert.equal(await g.title(), 'Cleo wins the island!');
   assert.match(await g.text('#result-text'), /8 hidden caches/, 'no longer a secret');
   assert.deepEqual(await g.texts('.score-table tbody th'), ['Cleo', 'Ayla', 'You', 'Mako']);
-  assert.deepEqual(await g.texts('.dialog-foot > *'), ['Waiting for Ayla to start another game', 'Leave the Room', 'View Board']);
+  assert.deepEqual(await g.texts('.dialog-foot > *'), ['Waiting for Ayla to start another game', 'Leave the Room', 'Play Again', 'View Board']);
   await g.press('room-leave');
   assert.deepEqual(await notes(g), [['leave']]);
 

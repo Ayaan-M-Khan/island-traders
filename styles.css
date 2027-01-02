@@ -12,6 +12,7 @@
  * Part L  The logo, the tutorial, and the pictures that explain ports and trade links
  * Part M  The map: ships near and far, and the narrow dashboard
  * Part N  Themes, player marks, statistics, history and easier reading
+ * Part O  Talking in a room, and looking on
  */
 
 /* ---- 1. Tokens ---------------------------------------------------------------------- */
@@ -2549,7 +2550,7 @@ section > .share p { flex-basis: 100%; }
 /* Where there is height to spare, the facts and the button go below the picture. */
 @media (min-height: 521px) {
   @container dialog (min-width: 621px) {
-    .house-view { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .house-view { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-bottom: 6px; background: #f5eddd; }
     .house-map { grid-column: 1 / -1; height: clamp(190px, 40vh, 380px); padding-right: 0; }
     .house-facts, .house-view .btn { position: static; width: auto; }
     .house-facts { padding: 0; background: none; text-align: left; }
@@ -3073,3 +3074,41 @@ section > .share p { flex-basis: 100%; }
 .high-contrast .ba-token.is-raided .ba-pop > circle:first-of-type { fill: #c9c3b4; }
 .high-contrast .prompt::before, :root.high-contrast:not([data-theme="classic"]) .prompt::before { background: #fff; filter: none; }
 .high-contrast .prompt :is(h2, p), :root.high-contrast:not([data-theme="classic"]) .prompt :is(h2, p) { color: #000; text-shadow: none; }
+
+/* ============================================================================================
+ * Part O: talking in a room, and looking on
+ * ============================================================================================ */
+
+.chat { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.chat-lines { display: grid; align-content: start; gap: 5px; height: 148px; margin: 8px 0; padding: 9px 12px; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; background: rgba(255, 253, 247, .75); box-shadow: inset 0 0 0 1px var(--line); list-style: none; }
+.chat-lines li { display: flex; gap: 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.chat-lines li > span { min-width: 0; }
+.chat-none { color: var(--ink-soft); }
+.chat-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 1px rgba(33, 60, 61, .5); }
+.chat .face { width: 20px; height: 20px; margin-right: 4px; vertical-align: -5px; }
+.chat-faces { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-faces .btn { width: 46px; min-height: 44px; padding: 0; }
+.chat-faces .face { width: 28px; height: 28px; margin: 0; }
+.chat-form { display: flex; gap: 8px; margin-top: 8px; }
+.chat-form .room-input { flex: 1 1 auto; min-width: 0; }
+.lookers { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
+.lookers .icon { flex: none; width: 19px; height: 19px; }
+.door .watch { margin-top: 8px; }
+
+/* What has not been read. */
+[data-unread] { position: relative; }
+[data-unread]::after { content: attr(data-unread); position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #a93325; color: #fff; font: 700 12px/20px var(--sans); text-align: center; }
+
+/* In the place of the dashboard, for somebody without a seat. */
+.dash-body.gallery { display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; }
+.gallery > .btn { margin-top: auto; }
+.gallery-eye { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--deep-2); color: #fff; }
+.gallery-eye .icon { width: 28px; height: 28px; }
+.gallery-words { color: var(--ink-soft); font-size: 15px; line-height: 1.45; }
+.gallery-score { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gallery-score li { display: flex; align-items: center; gap: 10px; }
+.gallery-score b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 999px), (max-height: 520px) {
+  .dash-body.gallery { gap: 8px; padding: 10px 12px; }
+  .gallery-eye, .gallery-words, .gallery-score { display: none; }
+}

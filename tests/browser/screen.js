@@ -12,7 +12,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { IT, launch, open, path, deal, scene, watched } = require('./page.js');
-const { missing, together } = require('./engines.js');
+const { ENGINE, missing, together } = require('./engines.js');
 
 const { State: S } = IT;
 const browser = launch();
@@ -260,7 +260,8 @@ describe('The game screen', { concurrency: together(4) }, () => {
     await g.stage(scene([PLENTY]));
     await g.keys('1');
     const stops = [];
-    for (let i = 0; i < 30; i++) { await g.keys('Tab'); stops.push(await g.focus()); }
+    // Firefox goes from the last button to its own, and not back to the first. So there the way leads backwards.
+    for (let i = 0; i < 30; i++) { await g.keys(ENGINE === 'firefox' ? 'Shift+Tab' : 'Tab'); stops.push(await g.focus()); }
     assert.equal(stops.filter(at => at === 'Road spot').length, 1, stops.join(', '));
     assert.ok(!stops.includes('board-map'));
     // A browser may draw a box round whatever has the focus. Here a ring in the shape of the place does that.

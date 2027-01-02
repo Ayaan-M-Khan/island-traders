@@ -112,6 +112,7 @@
     mute: `<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5" ${line}/>`,
     person: `<circle cx="12" cy="8" r="3.800" ${line}/><path d="M4.800 20c.4-4.100 3-6.200 7.200-6.200s6.800 2.100 7.200 6.200" ${line}/>`,
     share: `<path d="M12 15V3.500M7.700 7.800L12 3.500l4.300 4.300M8 11H5.500v9.500h13V11H16" ${line}/>`,
+    eye: `<path d="M2.500 12C5 7.700 8.200 5.700 12 5.700s7 2 9.500 6.300c-2.500 4.300-5.700 6.300-9.500 6.300S5 16.300 2.500 12z" ${line}/><circle cx="12" cy="12" r="2.800" ${line}/>`,
     people: `<circle cx="9" cy="8.300" r="3.300" ${line}/><path d="M3 19.500c.3-3.600 2.500-5.500 6-5.500s5.700 1.900 6 5.500M15.500 5.300a3.300 3.300 0 0 1 0 6M17.500 14.300c2.200.7 3.400 2.400 3.600 5.200" ${line}/>`,
     away: `<path d="M20 14.600A8.300 8.300 0 1 1 9.400 4a6.600 6.600 0 0 0 10.600 10.600z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.500 4.500h4.500l-4.500 5h4.500" ${line}/>`,
     computer: `<rect x="5" y="8" width="14" height="11" rx="3" ${line}/><path d="M12 8V4.500M2.800 12.500v3M21.200 12.500v3" ${line}/><circle cx="12" cy="3.700" r="1.300" fill="currentColor"/><circle cx="9.300" cy="12.800" r="1.400" fill="currentColor"/><circle cx="14.700" cy="12.800" r="1.400" fill="currentColor"/><path d="M10 16h4" ${line} style="stroke-width:1.600"/>`,

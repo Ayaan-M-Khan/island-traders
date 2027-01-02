@@ -147,6 +147,7 @@
     theme: 'classic',      // how the island looks, a key of IT.Themes.THEMES
     contrast: false,       // stronger edges and letters
     bigLabels: false,      // larger numbers and signs on the board
+    chatNews: true,        // what is said in the room pops up on the map
     cues: true,            // a call of its own when it is your turn, and when somebody offers you a trade
     colors: null,          // seven names from IT.COLORS, one per seat, or null for the usual ones
     keys: true             // single-key shortcuts such as R to roll

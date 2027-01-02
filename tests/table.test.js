@@ -203,6 +203,26 @@ describe('a table in the server', { concurrency: 4 }, () => {
     assert.deepEqual([ayla.seat(), ayla.room.chair, cleo.view.players[0].human], [0, 1, true]);
   });
 
+  it('whoever looks on sees no hand and no card, can do nothing, and keeps no game going', async () => {
+    const server = await serve({ secret: SECRET }), all = await table(server, ['Ayla', 'Ben']), [ayla, ben] = all, dora = person(server, 'Dora', { code: ayla.code });
+    assert.equal(await dora.join({ watch: true }), 200);
+    await until('the game', () => dora.view);
+    const stop = pilot(all);
+    await until('some turns', () => dora.view.turn > 8 && dora.view.players.some(p => p.handCount > 2), 60000);
+    stop();
+    assert.equal(dora.seat(), -1);
+    assert.deepEqual([...new Set(dora.heard.filter(m => m.t === 'game').flatMap(m => leaks(m, -1)))], []);
+    assert.ok(![ayla, ben].some(p => dora.raw.some(text => text.includes(p.token))) && !ayla.raw.some(text => text.includes(dora.token)));
+    await sleep(200);
+    const { state } = game(server, ayla.code).game, before = JSON.stringify(state);
+    for (const word of [{ t: 'act', n: 1, id: 'x1', rev: dora.rev, action: { type: 'endTurn' } }, { t: 'act', n: 2, action: { type: 'roll', player: 0 } }, { t: 'pause', n: 1, on: true }, { t: 'regroup', n: 2 }, { t: 'vote', yes: true }, { t: 'back' }]) await dora.say(word);
+    await sleep(200);
+    assert.equal(JSON.stringify(state), before);
+    assert.equal(ayla.room.watchers.join(), 'Dora');
+    await Promise.all(all.map(p => p.vanish()));
+    await until('the pause', () => dora.paused);
+  });
+
   it('only the chair decides about the room', async () => {
     const server = await serve(), ayla = await person(server, 'Ayla').open(), ben = person(server, 'Ben', { code: ayla.code });
     await ben.join();

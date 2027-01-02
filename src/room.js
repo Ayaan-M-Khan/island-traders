@@ -12,12 +12,15 @@
  * net.js carries the messages. REQUESTS and NEWS below list them, and that is where a new kind goes:
  *
  *   guest -> host   hello { v, name, token, again, open }   ask for a seat, or for the old one back. `again` is the token
+ *                                              With `watch` they want no seat, and only look on, see "Looking on" below.
  *                                              of an earlier visit. `open` says what the room should be like, if it is new
  *                   act   { n, id, rev, action }   a move, the n-th. The host checks it like any other. The same id twice
  *                                              is one move. `rev` is the look at the game that it belongs to
  *                   look                       this page has missed something, and wants to see everything again
  *                   back                       take the seat back from the computer
  *                   bye                        leaving for good
+ *                   say   { text, face }       something to read for everybody in the room, or one of the faces in FACES
+ *                   vote  { yes }              after a game: once more, please
  *                   set, seed, level, bot, free, start, again, regroup, standin, pause, goon, option { n, id ... }
  *                                              only from the chair, and only at a table
  *   host -> guest   room  { seat, seats, settings, seed ... }  who sits where and what will be played, whenever that
@@ -29,6 +32,7 @@
  *                                              What never changes in a game, see LAND, comes only with the first look
  *                   no    { n, id, error }     a request was refused
  *                   note  { text }             something to read
+ *                   talk  { lines, whole }     what somebody has said, or all of it for somebody who comes in
  *                   seal  { data }             a copy of the room that only the server can open, see server/table.js
  *                   bye   { reason }           no seat here, or the room has closed
  *
@@ -59,6 +63,11 @@
   const WAITS = [60, 0, 30, 120, 300];  // seconds that a game waits for somebody who is away. The first one is usual
   const REMEMBERED = 30;                // requests of one guest that would be recognised if they came again
   const GAMES = 'island-traders-rooms', MOST_GAMES = 8, GAME_AGE = 14 * 86400000;      // the games to go on with
+  const FACES = ['cheer', 'luck', 'nice', 'oh', 'hurry', 'thanks'];      // how chat.js draws them
+  const TALK = 40, WORDS = 200;         // so many lines are kept, and a line has so many letters
+  const BREATH = 10000, BURST = 6;      // nobody can say more than six things in ten seconds
+  const SEATS_ASIDE = 10;               // so many may look on
+  const GHOST = -1;                     // their seat
   const MOST = 40;                      // messages from one guest in a second. Nobody plays faster
   const LOG_LINES = 200;                // as many as the host keeps
   const LAND = ['tiles', 'ports', 'limits'];      // half of a view of the largest island
@@ -170,10 +179,11 @@
       error, code, seat, settings, seed,      // error is a sentence, or ''. The seed belongs to the island of the next game
       asleep: room.why === 'asleep',    // the host does not answer, but may be back at any moment
       pending: role === 'guest' && !!room.waiting,      // a move is on its way, and the host has not answered yet
+      lines: room.lines || [], watchers: room.role === 'host' ? (room.aside || []).map(w => w.name) : room.watchers || [], watching: seat === GHOST,
       link: /^http/.test(location.protocol) && code ? location.href.split('#')[0] + '#join-' + code : '',
       canStart: leading && status === 'lobby' && seats.filter(s => s.connected || (s.kind === 'human' && settings.fill)).length > 1,      // one person and a bot are enough
       seats: seats.map((s, i) => ({
-        seat: i, kind: s.kind, name: s.name, connected: !!s.connected, away: !!s.away, host: i === first, you: i === seat,
+        seat: i, kind: s.kind, name: s.name, connected: !!s.connected, away: !!s.away, host: i === first, you: i === seat, vote: !!s.vote,
         level: s.kind !== 'computer' ? null : role === 'host' ? levels[s.place] : s.level,      // how well a bot plays
         ...(table && { until: s.until || 0 })      // the game waits for them until then
       })),
@@ -276,7 +286,7 @@
         if (++said.n <= MOST) fromGuest(peer, clean(data)); else { link.drop(peer); gone(seatOf(peer)); }
         game.catchUp();
       },
-      onLeave(peer) { pace.delete(peer); if (room === mine) gone(seatOf(peer)); },
+      onLeave(peer) { pace.delete(peer); if (room === mine && !left(peer)) gone(seatOf(peer)); },
       onBeat() { if (room === mine) game.catchUp(); }
     });
   }
@@ -288,6 +298,8 @@
     back: { run: takeBack },
     look: { run(seat) { room.seats[seat].told = null; if (room.started) sendGame(seat, [], null); } },
     act: { run: actOf },
+    say: { run: (seat, msg) => hear(room.seats[seat], msg) },
+    vote: { run: (seat, { yes }) => vote(seat, yes === true) },
 
     set: { chair: true, run: (seat, { key, value }) => set(key, value) },
     seed: { chair: true, run(seat, { seed }) { if (!room.started && isSeed(seed)) { room.seed = seed; shareSoon(); } } },
@@ -306,8 +318,9 @@
 
   function fromGuest(peer, msg) {
     if (!msg) return;
-    const seat = seatOf(peer), kind = textOf(msg.t);
-    if (seat <= own()) { if (kind === 'hello') welcome(peer, msg); return; }
+    const seat = seatOf(peer), kind = textOf(msg.t), looker = (room.aside || []).find(w => w.peer === peer);
+    if (looker) return fromAside(looker, kind, msg);
+    if (seat <= own()) { if (kind === 'hello') { if (msg.watch === true) lookOn(peer, msg); else welcome(peer, msg); } return; }
     const request = Object.hasOwn(REQUESTS, kind) ? REQUESTS[kind] : null, s = room.seats[seat];
     if (!request || (request.chair && !room.table)) return;
     if (!request.chair) return request.run(seat, msg, peer);
@@ -380,6 +393,7 @@
     if (player) Object.assign(player, { name: s.name, human: true, level: 'normal' });
     if (room.table) takeChair(s);
     shareRoom();
+    retell(peer);
     if (!player) return;
     if (missed) announce(known ? `${s.name} is back.` : `${s.name} has joined and takes over from ${from}.`, seat);
     sendGame(seat, [], null);
@@ -495,7 +509,76 @@
   }
 
   /* To everybody in the room. */
-  function broadcast(message, except) { room.seats.forEach((s, i) => { if (s.peer && i !== except) link.send(s.peer, message); }); }
+  function broadcast(message, except) {
+    room.seats.forEach((s, i) => { if (s.peer && i !== except) link.send(s.peer, message); });
+    for (const w of room.aside || []) link.send(w.peer, message);
+  }
+
+  /* ---- Talking, and playing once more ---- */
+
+  /* Somebody in a seat, or looking on, says something. What it is has been through clean() already. */
+  function hear(s, { text, face }) {
+    const now = Date.now(), said = textOf(text).replace(/\s+/g, ' ').trim().slice(0, WORDS);
+    if (!said && !FACES.includes(face)) return;
+    s.spoke = (s.spoke || []).filter(at => now - at < BREATH);
+    if (s.spoke.length >= BURST) return s.peer ? link.send(s.peer, { t: 'note', text: 'One moment, please. That was a lot at once.' }) : IT.UI.toast('One moment, please. That was a lot at once.');
+    s.spoke.push(now);
+    const line = { id: room.said = (room.said || 0) + 1, name: s.name, seat: room.seats.indexOf(s), ...(said ? { text: said } : { face }) };
+    room.lines = [...room.lines || [], line].slice(-TALK);
+    broadcast({ t: 'talk', lines: [line] });
+    redraw();
+  }
+  function retell(peer) { if (room.lines) link.send(peer, { t: 'talk', lines: room.lines, whole: true }); }
+  function say(what) {
+    if (isGuest()) { if (room.seat !== null && link) link.send({ t: 'say', ...what }); } else if (isHost() && !room.table) hear(room.seats[0], clean(what));
+  }
+
+  /* After a game anybody may ask for another one, in the same seats and on the same island. It begins as soon as more than
+   * half of the people who are there want it. Whoever has the chair need not wait for that, see again(). */
+  function vote(seat, yes = true) {
+    if (isGuest()) { if (room.seat >= 0 && link) link.send({ t: 'vote', yes }); return; }
+    if (!isHost() || !room.started || game.state.phase !== 'over' || !room.seats[seat]) return;
+    room.seats[seat].vote = yes;
+    const people = here();
+    if (people.filter(s => s.vote).length * 2 > people.length) again(game.state); else shareRoom();
+  }
+
+  /* ---- Looking on ---- */
+
+  /* Somebody who only watches has no seat and is asked for nothing, and sees what everybody at the table can see. To the
+   * others they are a name in the list. They stand in `aside`, and in their own page their seat is GHOST. */
+  function lookOn(peer, msg) {
+    if (msg.v !== VERSION) return dismiss(peer, 'Your page has another version of the game than the host. Reload the page and try again.');
+    if (room.table && !room.begun) return dismiss(peer, 'There is no open room with this code.');
+    const aside = room.aside = room.aside || [], token = textOf(msg.token), old = aside.find(w => token && w.token === token);
+    if (old) { link.drop(old.peer); aside.splice(aside.indexOf(old), 1); }
+    if (aside.length >= SEATS_ASIDE) return dismiss(peer, 'As many people as possible are looking on already.');
+    const base = cleanName(msg.name) || 'Guest', taken = name => [...room.seats, ...aside].some(s => same(s.name, name));
+    let name = base;
+    for (let i = 2; taken(name); i++) name = [...base].slice(0, 12).join('').trim() + ' ' + i;
+    const w = { peer, name, token, told: null };
+    aside.push(w);
+    shareRoom();
+    retell(peer);
+    if (room.started) sendTo(w, GHOST, [], null);
+    IT.UI.toast(`${name} is looking on.`);
+  }
+  function fromAside(w, kind, msg) {
+    if (kind === 'say') return hear(w, msg);
+    if (kind === 'bye') { left(w.peer); return; }
+    if (kind !== 'look' && kind !== 'hello') return;
+    w.told = null;
+    if (kind === 'hello') { shareRoom(); retell(w.peer); }
+    if (room.started) sendTo(w, GHOST, [], null);
+  }
+  /* Was it one of them who has gone? */
+  function left(peer) {
+    const at = (room.aside || []).findIndex(w => w.peer === peer);
+    if (at < 0) return false;
+    room.aside.splice(at, 1);
+    shareRoom();
+    return true;
+  }
 
   /* ---- The computer in the place of somebody ---- */
 
@@ -528,6 +611,7 @@
     newer();
     IT.UI.toast(text);
     room.seats.forEach((s, i) => { if (i !== except) sendGame(i, [], null, text); });
+    for (const w of room.aside || []) sendTo(w, GHOST, [], null, text);
     save();
     redraw();
   }
@@ -640,7 +724,7 @@
     room.seats = room.seats.filter(s => s.connected || (s.token && !s.left));       // the others have left for good
     for (const s of room.seats) {
       clearTimeout(s.timer);
-      s.away = false;
+      s.away = s.vote = false;
       if (lost(s)) expect(s);
       if (s.kind === 'computer') s.token = null;
     }
@@ -652,12 +736,14 @@
 
   function shareRoom() {
     const { code, settings, seed, table } = room, status = room.started ? 'playing' : 'lobby', clock = room.started ? IT.Clock.tell() : null;
-    const seats = info().seats.map(({ kind, name, level, connected, away, until }, i) => ({
-      kind, name, level: level || undefined, connected, away: away || undefined,
+    const seats = info().seats.map(({ kind, name, level, connected, away, until, vote }, i) => ({
+      kind, name, level: level || undefined, connected, away: away || undefined, vote: vote || undefined,
       ...(table && { place: room.seats[i].place, left: until ? Math.max(0, until - Date.now()) : undefined })
     }));
     const more = table && { table: true, chair: chair(), pause: room.pause, keeps: IT.Room.keeps };
-    room.seats.forEach((s, seat) => { if (s.peer) link.send(s.peer, { t: 'room', seat, status, code, settings, seed, clock, seats, ...more, ...(table && { asked: s.asked }) }); });
+    const tell = (s, seat) => { if (s.peer) link.send(s.peer, { t: 'room', seat, status, code, settings, seed, clock, seats, watchers: (room.aside || []).map(w => w.name), ...more, ...(table && { asked: s.asked }) }); };
+    room.seats.forEach(tell);
+    for (const w of room.aside || []) tell(w, GHOST);
     if (table) settle();
     save();
     redraw();
@@ -674,8 +760,9 @@
   /* Is the player in this seat there, or the computer in their place? */
   const present = seat => isHost() && !!room.seats[seat] && room.seats[seat].connected;
 
-  function sendGame(seat, events, action, news) {
-    const s = room.seats[seat], { peer, done } = s;
+  const sendGame = (seat, events, action, news) => sendTo(room.seats[seat], seat, events, action, news);
+  function sendTo(s, seat, events, action, news) {
+    const { peer, done } = s;
     if (!peer) return;
     const view = S.viewFor(game.state, seat), newest = view.log.length ? view.log[view.log.length - 1].id : 0;
     const first = s.told === null, since = first || s.told > newest ? 0 : s.told;      // a log that begins again is sent in full
@@ -696,11 +783,13 @@
     if (!isHost() || !room.started) return;
     if (another) {
       room.id = secret();
-      for (const s of room.seats) s.told = null;
+      for (const s of room.seats) { s.told = null; s.vote = false; }
+      for (const w of room.aside || []) w.told = null;
       shareRoom();
     }
     newer();
     room.seats.forEach((s, i) => sendGame(i, events, action));
+    for (const w of room.aside || []) sendTo(w, GHOST, events, action);
     save();
     if (room.table && game.state.phase === 'over') settle();
   }
@@ -746,7 +835,7 @@
         room.error = error || '';
         if (status === 'open') {
           room.asked = 0;
-          link.send({ t: 'hello', v: VERSION, name: room.name, token: room.token, again: room.again, open: room.opens });
+          link.send({ t: 'hello', v: VERSION, name: room.name, token: room.token, again: room.again, open: room.opens, watch: room.watch || undefined });
           // A move that went out when the line broke. The host knows its id if it has arrived.
           if (room.unsure && room.table) link.send({ ...room.unsure, late: true });
           return;
@@ -777,13 +866,14 @@
   }
 
   /* The room as the host describes it, with nothing in it that this page does not know. */
-  function describe({ seat, seats, settings, seed, table, chair, pause, keeps }) {
+  function describe({ seat, seats, settings, seed, table, chair, pause, keeps, watchers }) {
     const count = Math.min(seats.length, IT.SEATS.length), now = Date.now();
     return {
       ...(table === true && { table: true, chair: Number.isInteger(chair) && chair >= 0 && chair < count ? chair : 0, pause: textOf(pause).slice(0, 20), keeps: keeps === true }),
-      seat: Number.isInteger(seat) && seats[seat] ? seat : 1,
+      seat: seat === GHOST && room.watch ? GHOST : Number.isInteger(seat) && seats[seat] ? seat : 1,
+      watchers: (Array.isArray(watchers) ? watchers : []).slice(0, SEATS_ASIDE).map(name => textOf(name).slice(0, 20)),
       seats: seats.slice(0, IT.SEATS.length).map(s => ({
-        kind: one(s.kind, KINDS), name: textOf(s.name).slice(0, 20), level: one(s.level, IT.LEVELS), connected: !!s.connected, away: !!s.away,
+        kind: one(s.kind, KINDS), name: textOf(s.name).slice(0, 20), level: one(s.level, IT.LEVELS), connected: !!s.connected, away: !!s.away, vote: !!s.vote,
         ...(table === true && { place: one(s.place, [null, ...BOTS.map((name, i) => i)]), until: s.left > 0 ? now + Math.min(s.left, 3600000) : 0 })
       })),
       settings: allowed(settings),
@@ -818,7 +908,7 @@
         view.log = [...log.filter(line => line.id <= msg.since), ...view.log].slice(-LOG_LINES);
         game.receive(view, msg.events || [], msg.action, msg.paused);
       }
-      if (room.table) write();
+      if (room.table && !room.watch) write();
       if (textOf(msg.news)) IT.UI.toast(msg.news);
     },
     no(msg) {
@@ -831,6 +921,13 @@
       redraw();
     },
     note(msg) { if (textOf(msg.text)) IT.UI.toast(msg.text); },
+    talk({ lines, whole }) {
+      const fresh = (Array.isArray(lines) ? lines : []).slice(-TALK).filter(l => l && Number.isInteger(l.id)).map(l => ({
+        id: l.id, name: textOf(l.name).slice(0, 20), seat: Number.isInteger(l.seat) && IT.SEATS[l.seat] ? l.seat : GHOST, ...(FACES.includes(l.face) ? { face: l.face } : { text: textOf(l.text).slice(0, WORDS) })
+      }));
+      room.lines = (whole === true ? fresh : [...room.lines || [], ...fresh]).slice(-TALK);
+      redraw();
+    },
     bye(msg) { shut(textOf(msg.reason) || 'The host has closed the room.'); }
   };
   function fromHost(msg) {
@@ -842,7 +939,7 @@
   function sealed({ data }) {
     if (typeof data !== 'string' || data.length > 400000 || !/^[\w-]+$/.test(data)) return;
     room.seal = data;
-    if (room.started) write();
+    if (room.started && !room.watch) write();
   }
 
   /* ---- The online games to go on with. Only those at a table, for the others end with the page of their host ---- */
@@ -878,6 +975,7 @@
   /* A guest's move. What is plainly wrong is refused at once, and the host decides the rest. */
   function request(action) {
     const no = error => ({ ok: false, error, events: [] });
+    if (room.watch) return no('You are looking on.');
     if (room.status !== 'playing') return no(room.status === 'failed' ? room.error : 'The connection is gone. Trying to get it back.');
     if (room.waiting) return no('');    // the last move is still on its way. Nothing to say
     const error = IT.Rules.validate(game.state, { ...action, player: room.seat });
@@ -925,7 +1023,7 @@
   function leave() {
     if (!room) return;
     const { started } = room;
-    if (link && isHost()) room.seats.forEach(s => s.peer && link.send(s.peer, { t: 'bye', reason: 'The host has closed the room.' }));
+    if (link && isHost()) broadcast({ t: 'bye', reason: 'The host has closed the room.' });
     if (link && isGuest() && room.seat !== null) link.send({ t: 'bye' });
     hangUp();
     room = null;
@@ -938,7 +1036,7 @@
    * knocking for a while, because the host may be on the way back as well. */
   function retry() {
     if (isGuest() && room.opens) open(room.name);
-    else if (isGuest()) join(room.code, room.name, room.token, room.seats.length ? IT.Net.times.search : 0, { table: room.table, seal: room.seal });
+    else if (isGuest()) join(room.code, room.name, room.token, room.seats.length ? IT.Net.times.search : 0, { table: room.table, seal: room.seal, watch: room.watch });
     else if (isHost()) open(room.seats[0].name);
   }
   /* The network is back, or the player is, at this tab. Whoever was inside need not press "Try Again". */
@@ -952,7 +1050,7 @@
       const { code, id, started, settings, seed, levels, table, rev, pause, begun } = room;
       const seats = room.seats.map(({ kind, name, token, away, place, left, late, acted }) => ({ kind, name, token, away, place, ...(table && { left, late, acted }) }));
       keep({ version: IT.Migrate.VERSION, role: 'host', code, link: invite(), id, settings, seed, levels, rev, state: started ? game.state : null, seats, ...(table && { table, pause, begun, chair: chair() }) });
-    } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token, ...(room.table && { table: true, seal: room.seal, opens: room.opens || undefined }) });
+    } else if (isGuest()) keep({ role: 'guest', code: room.code, link: invite(), name: room.name, token: room.token, watch: room.watch || undefined, ...(room.table && { table: true, seal: room.seal, opens: room.opens || undefined }) });
   }
 
   /* After a reload: back into the room this tab was in. Returns true if there was one, and if the page was not
@@ -961,7 +1059,7 @@
   function resume() {
     const old = kept();
     if (!old || !old.code || (invite() && ![old.code, old.link].includes(invite()))) return false;
-    if (old.role === 'guest') join(old.code, old.name, old.token, Date.now() - old.at < RECENT ? IT.Net.times.search : 0, old.table ? { table: true, seal: old.seal, opens: old.opens } : {});
+    if (old.role === 'guest') join(old.code, old.name, old.token, Date.now() - old.at < RECENT ? IT.Net.times.search : 0, { watch: !!old.watch, ...(old.table && { table: true, seal: old.seal, opens: old.opens }) });
     else if (!reopen(old)) return false;
     if (!old.state) IT.Dialogs.open('online');
     return true;
@@ -1010,6 +1108,7 @@
     keeps: false,                                   // the server says here if its rooms survive a restart
     serve, begun: () => !!room && !!room.begun,     // for server/table.js
     REQUESTS, NEWS, broadcast,                      // for more kinds of messages
+    say, vote, FACES, WORDS, GHOST,                 // for chat.js and the result
     back, request,                                  // for a guest
     share, resume                                   // for main.js
   };

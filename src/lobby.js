@@ -84,12 +84,12 @@
     const form = (...inside) => `<form id="room-form" class="room-form">${inside.join('')}</form>`;
     if (d.invite) {
       return title(`You are invited to room ${escape(d.invite)}`) + body(harbor(d.invite, berths(true)), form(nameField(), trouble(error))) +
-        foot('<p class="progress">No account needed</p>', button('room-other', 'Use Another Code', 'quiet'), joinButton('jungle'));
+        foot('<p class="progress">No account needed</p>', button('room-other', 'Use Another Code', 'quiet'), button('room-watch', 'Only Watch', 'quiet'), joinButton('jungle'));
     }
     const code = `<label for="room-code">Room code, or the link you were sent</label>
       <div class="code-row"><input class="room-input code" id="room-code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
           enterkeyhint="go" placeholder="K7M2Q" value="${escape(d.code)}" aria-describedby="room-error"${error ? ' aria-invalid="true"' : ''}${
-        d.typing && d.name ? ' autofocus' : ''}>${joinButton('jungle').replace(' autofocus', '')}</div>`;
+        d.typing && d.name ? ' autofocus' : ''}>${joinButton('jungle').replace(' autofocus', '')}</div>${button('room-watch', 'Only Watch', 'quiet watch')}`;
     return title('Play online') + body(harbor(lettersOf(d.code), berths(false)), form(nameField(), `
         <div class="doors">
           <section class="tray door"><h3>Open a room</h3><p>You get a code to share with up to six friends. You decide if bots take the empty seats.</p>
@@ -148,6 +148,9 @@
   const people = (title, rows, ...more) => `<section><h3>${title}</h3><ul class="seats">${rows.join('')}</ul>${more.join('')}</section>`;
   const level = s => 'Level: ' + textOf(LEVELS, s.level);
 
+  /* Those who have no seat and only watch. */
+  const lookers = ({ watchers }) => (watchers.length ? `<p class="lookers">${svg('eye')}<span>Looking on: ${escape(list.format(watchers))}</span></p>` : '');
+
   /* Who would play if the game began now? room.js has the same rules in start(). */
   function crew({ seats, settings }) {
     const gone = seats.filter(s => isPerson(s) && !s.connected), humans = seats.filter(isPerson).length - gone.length;
@@ -184,15 +187,16 @@
         room.table ? still(radios('wait', 'Wait for lost players', 'The game pauses while somebody is away', settings.wait, WAITS)) : ''}</div>`;
     const { humans, text } = crew(room), waiting = `Waiting for ${escape(hostOf(room))} to start${humans > 1 ? ' with ' + text : ''}.`;
 
+    const aside = lookers(room);
     return head('online', 'Waiting room').replace('<h2 ', `<h2 tabindex="-1"${hosting ? '' : ' data-home'} `) + body(
       harbor(room.code, seats), share(room),
       `<div class="room-cols">${people('Who is in', seats.map(s => seat(s, about(s), ...tools(s))),
-        `<p class="seats-note" role="status">${escape(note)}</p>`, hosting ? '' : table).replace('<ul', (hosting ? table : '') + '<ul')}
+        `<p class="seats-note" role="status">${escape(note)}</p>`, aside, hosting ? '' : table, IT.Chat.html(room)).replace('<ul', (hosting ? table : '') + '<ul')}
         <section><h3>The island</h3>${IT.House.form(settings, { editable: hosting, seed: room.seed })}</section></div>`) +
       (draft().sure ? sure(CLOSES, 'Close the Room')
         : foot(`<p class="progress" role="status">${hosting ? outlook(room) : waiting}</p>`,
           button('room-leave', hosting && !room.table ? 'Close the Room' : 'Leave the Room', 'quiet'),
-          hosting ? button('room-start', 'Start Game', 'clay', off(!room.canStart)) : ''));
+          room.watching ? button('room-sit', 'Take a Seat', 'jungle') : '', hosting ? button('room-start', 'Start Game', 'clay', off(!room.canStart)) : ''));
   }
 
   function playing(room) {
@@ -209,14 +213,14 @@
       harbor(room.code, room.seats),
       away ? '<p class="room-notice">The computer is playing for you, because you were away.</p>'
         : room.error ? `<p class="room-notice">${escape(room.error)} Until then nobody new can join.</p>` : '',
-      `<div class="room-cols">${people('Who is playing', room.seats.map(s => seat(s, about(s), relieve(s))))}
+      `<div class="room-cols">${people('Who is playing', room.seats.map(s => seat(s, about(s), relieve(s))), lookers(room))}
         <section><h3>The room</h3>${share(room)}${hosting && room.table ? still(radios('wait', 'Wait for lost players', 'The game pauses while somebody is away', room.settings.wait, WAITS)) : ''}<p class="room-note">${
           room.table ? stays(room) + (hosting ? ' If you leave, somebody else becomes the host.' : '') : hosting ? KEEP_OPEN
           : 'If you leave, the computer plays on for you. The same code and name bring you back.'} ${
-          room.seats.some(isBot) ? 'A friend who comes late can take over from a bot.' : 'Without bots, a friend who comes late may have to wait for the next game.'}</p></section></div>`) +
+          room.seats.some(isBot) ? 'A friend who comes late can take over from a bot.' : 'Without bots, a friend who comes late may have to wait for the next game.'}</p></section></div>`, IT.Chat.html(room)) +
       (draft().sure ? sure('If you leave, the game ends for everybody.', 'End the Game')
         : foot(button('room-leave', hosting && !room.table ? 'End the Game' : 'Leave the Room', 'quiet'),
-          away ? button('room-back', 'Take Over Again', 'jungle') : button('close', 'Back to the Game', 'jungle')));
+          room.watching && room.seats.some(s => isBot(s) || s.away) ? button('room-sit', 'Take a Seat', 'quiet') : '', away ? button('room-back', 'Take Over Again', 'jungle') : button('close', 'Back to the Game', 'jungle')));
   }
 
   /* Somebody who never got in goes back to the form, where the mistake can be put right. */
@@ -256,16 +260,25 @@
     return done;
   }
 
+  /* Into the room with this code, for a seat or only to watch. */
+  function enter(watch) {
+    const d = draft(), code = d.invite || typed(d.code);
+    if (code) { d.error = ''; return watch ? IT.Room.join(code, d.name, undefined, 0, { watch }) : IT.Room.join(code, d.name); }
+    d.error = d.code.trim() ? `That is not a room code. A code has ${CODE_LENGTH} letters and numbers.` : 'Type the code first.';
+    repaint();
+    focus('room-code');
+  }
+
   const commands = {
+    ...IT.Chat.commands,
+    'room-watch': () => enter(true),
+    'room-sit'() { const { code } = info(); IT.Room.join(code, IT.Room.savedName()); },
+    'room-vote': () => IT.Room.vote(0, !mine(info()).vote),
     'room-open'() { const d = draft(); d.sure = false; IT.Room.open(d.name); },
     'room-join'() {
-      const d = draft(), code = d.invite || typed(d.code);
-      if (code) { d.error = ''; return IT.Room.join(code, d.name); }
       // Enter after typing a name, and no code: that is somebody who wants to open a room.
-      if (!d.code.trim() && document.activeElement.id === 'room-name') return focus('room-open');
-      d.error = d.code.trim() ? `That is not a room code. A code has ${CODE_LENGTH} letters and numbers.` : 'Type the code first.';
-      repaint();
-      focus('room-code');
+      if (!draft().invite && !draft().code.trim() && document.activeElement.id === 'room-name') return focus('room-open');
+      enter();
     },
     'room-other'() {
       Object.assign(draft(), { invite: '', code: '', error: '' });
@@ -316,6 +329,8 @@
   function change({ name, value, checked }) {
     const [, rival] = name.split('level-');
     draft().note = '';
+    if (name === 'chat') return;
+    if (name === 'chatNews') { IT.game.setSetting(name, checked); return repaint(); }
     if (rival) IT.Room.setLevel(info().seats.findIndex(s => isBot(s) && s.name === rival), value);
     else if (name === 'fill') IT.Room.set(name, checked);
     else if (name === 'wait') IT.Room.set(name, +value);
@@ -331,6 +346,7 @@
   function input(field) {
     const d = draft(), { name, value } = field;
     if (name === 'name') d.name = value;
+    if (name === 'chat') { d.chat = value; return; }
     if (name !== 'code') return IT.House.input(field);
     // As soon as there is a whole code, from a link or from the keyboard, show just that.
     const code = typed(value);
@@ -381,6 +397,7 @@
   /* Runs after every change to the room or the game. */
   function watch() {
     const was = before, now = before = info(), told = news(was, now);
+    IT.Chat.watch(now && now.status !== 'failed' ? now : null, !!own());
     if (own()) {
       const said = [arrival(was, now), ...told].filter(Boolean).join(' ');
       const over = now && now.status === 'failed' && !(was && was.status === 'failed'), d = own().draft;
@@ -398,6 +415,7 @@
     look: 'room', info: true, live: true, fits: () => true, change, input, watch,
     draft() {
       const room = info();
+      IT.Chat.read();
       if (!room) IT.Net.findTables();   // asked now, so that the answer is there when a room is opened
       return {
         house: { live: true, set: (key, value) => IT.Room.set(key, value), reseed: () => IT.Room.reseed() },

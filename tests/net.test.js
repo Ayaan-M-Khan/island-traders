@@ -441,7 +441,7 @@ describe('net.js', { concurrency: 4 }, () => {
       page, context,
       run: (what, ...args) => page.evaluate(([name, args]) => { window[name](...args); }, [what, args]),
       seen: () => page.evaluate(() => seen),
-      status: (...wanted) => until('the status ' + wanted, async () => wanted.includes((await page.evaluate(() => seen.status)).at(-1))),
+      status: (...wanted) => until('the status ' + wanted, async () => wanted.includes((await page.evaluate(() => seen.status)).at(-1))).catch(async e => { e.message += ', only ' + JSON.stringify(await page.evaluate(() => [navigator.onLine, seen.status, seen.errors])); throw e; }),
       got: n => until(n + ' messages', async () => { const { got } = await page.evaluate(() => seen); return got.length >= n && got; }),
       close: () => context.close()
     };

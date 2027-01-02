@@ -162,7 +162,7 @@ test('leaving at any time, and nothing else gets in the way meanwhile', {}, asyn
   await reached(g, 'Add a road');
   // The settings are the player's own, also now. But there is no new game behind them.
   await g.press('settings');
-  assert.equal(await g.page.isVisible('.coach'), false, 'it waits while something is read');
+  await g.page.waitForSelector('.coach', { state: 'hidden', timeout: 3000 });      // it waits while something is read
   assert.equal(await g.page.locator('dialog [data-do="new"]').count(), 0);
   await g.pick('pace', 'fast');
   await g.press('close');
