@@ -107,7 +107,7 @@
   /* The crests of the players are drawn in many places, all with --pc as their colour. No two players share one, so
    * a rule for each colour puts the right mark on all of them. */
   const badge = seat => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 16 16"><circle r="7.2" fill="${IT.SEATS[seat].color}" stroke="${IT.SEATS[seat].ink === '#ffffff' ? '#fffdf7' : '#213c3d'}" stroke-width="1.2"/>${mark(seat, IT.SEATS[seat].ink)}</svg>`)}")`;
-  const rules = () => IT.SEATS.map(({ color }, seat) => `:is(.seat, .plaque, .signed)[style*="${color}"] { --badge: ${badge(seat)}; }`).join('\n');
+  const rules = () => IT.SEATS.map(({ color }, seat) => `:is(.seat, .plaque)[style*="${color}"] { --badge: ${badge(seat)}; }`).join('\n');
 
   /* ---- 4. Putting it on ------------------------------------------------------------------------------------ */
 

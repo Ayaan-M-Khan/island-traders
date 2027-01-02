@@ -261,6 +261,23 @@ test('a room can send the colours along', {}, async g => {
   assert.deepEqual(got, { bad: null, same: true, online: all, view: all, can: false, solo: 'red' });
 });
 
+test('a guest keeps the finished game as well, with everything that was counted', {}, async g => {
+  let before = null;
+  const seats = ['Ana', 'Ben', 'Cleo'].map(name => ({ name, human: true, level: 'normal' }));
+  const { state: end } = playGame(IT, { seats, seed: 21, onMove(s) { if (s.phase !== 'over') before = S.viewFor(s, 1); } });
+  await g.page.evaluate(([before, end]) => {
+    IT.Room.isHost = () => false; IT.Room.isGuest = () => true;
+    IT.game.enter(before, 1);
+    IT.game.receive(end, [{ type: 'win', player: end.winner }], null);
+    IT.game.receive(structuredClone(end), [], null);          // the same once more, as after a reload
+  }, [before, S.viewFor(end, 1)]);
+  const [entry, ...more] = await games(g);
+  assert.equal(more.length, 0);
+  assert.deepEqual([entry.online, entry.seat, entry.winner, entry.stats], [true, 1, end.winner, end.stats]);
+  await g.page.waitForSelector('#result-title');
+  assert.deepEqual((await g.texts('.chart .chart-value')).map(Number), end.stats.rolls);
+});
+
 test('large labels and high contrast work at once, and are remembered', {}, async g => {
   await g.stage(scene([{}, {}, {}, {}]));
   const size = () => g.page.evaluate(() => ({ number: document.querySelector('.ba-token text').getBoundingClientRect().height, sign: document.querySelector('.seat-sign').getBoundingClientRect().height,
