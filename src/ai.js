@@ -6,7 +6,7 @@
  *
  * How it thinks: everything is measured in dice rolls. rollsUntil() says how long a purchase
  * takes at the current income, and every option is scored by how many rolls it leaves until
- * 10 points. The quickest option is the plan. Trades, cards and discards are then judged by
+ * the goal of this game. The quickest option is the plan. Trades, cards and discards are then judged by
  * one test: do they bring victory closer?
  *
  * Fair play: it never reads a rival's hand or cards, or the deck. It knows what anyone at the
@@ -33,18 +33,20 @@
       offerOdds: 0.12, // chance to think of making one
       hope: 0.75,      // how likely a yes must look before asking
       margin: 1,       // what a trade must gain, in average cards
-      shun: 11,        // no trades with a rival who shows this many points
+      shun: 1.1,       // no trades with a rival who shows this share of the goal
       grudge: 0,       // how strongly the raider prefers the leader
       roads: 1,        // how many roads ahead it looks for the longest road
+      reach: 3,        // and for a place to build
+      ahead: 0,        // how many things that could follow it weighs for every purchase
       schemes: false   // races rivals for spots, roads and the trading network
     },
     normal: {
       noise: 0.35, idle: 0, cards: 1, offers: 2, offerOdds: 1, hope: 0.75, margin: 0.6,
-      shun: 9, grudge: 1, roads: 2, schemes: false
+      shun: 0.9, grudge: 1, roads: 2, reach: 3, ahead: 0, schemes: false
     },
     hard: {
       noise: 0, idle: 0, cards: 1, offers: 3, offerOdds: 1, hope: 0.65, margin: 0.4,
-      shun: 8, grudge: 1.2, roads: 3, schemes: true
+      shun: 0.8, grudge: 1.2, roads: 3, reach: 4, ahead: 8, schemes: true
     }
   };
 
@@ -87,8 +89,10 @@
    * most, and every extra kind of resource is worth about one more dot on a token. */
   const WEIGHT = { timber: 1.15, grain: 0.9, clay: 1.1, ore: 1.1, sheep: 1 };
   const VARIETY = 1.2 / 36;
+  const PORTS = 0.3;
   const strength = income => RES.reduce((n, r) => n + WEIGHT[r] * income[r] + (income[r] > 0 ? VARIETY : 0), 0);
 
+  const BASKET = priceOf({ road: 4, outpost: 3, haven: 2, card: 2 }); // a long shopping list
   const CARDS_PER_POINT = 6; // what a victory point costs, roads and detours included
   const CARD_WORTH = 0.7;    // points that an unseen development card is worth on average
 
@@ -111,15 +115,15 @@
     return income;
   }
 
-  /* Rolls until hand plus income covers a price, when spare cards swap at `rate` to 1. The
+  /* Rolls until hand plus income covers a price, when rates[r] spare cards of r swap for 1. The
    * shortfall shrinks in straight pieces, so a few Newton steps land on the exact answer. */
-  function rollsUntil(price, hand, income, rate) {
+  function rollsUntil(price, hand, income, rates) {
     let t = 0;
     for (let i = 0; i < 8; i++) {
       let short = 0, speed = 0;
       for (const r of RES) {
         const gap = (price[r] || 0) - hand[r] - income[r] * t;
-        const worth = gap > 0 ? 1 : 1 / rate;
+        const worth = gap > 0 ? 1 : 1 / rates[r];
         short += gap * worth;
         speed += income[r] * worth;
       }
@@ -130,14 +134,63 @@
     return t;
   }
 
+  /* ---- Ports ------------------------------------------------------------------------------ */
+
+  /* What the market wants of each resource, apart from a Market Day, which is over tomorrow. */
+  function ratesOf(state, id) {
+    const plain = { ...state, marketDay: false };
+    return Object.fromEntries(RES.map(r => [r, S.marketRate(plain, id, r)]));
+  }
+
+  /* What kinds of port each corner gives access to. */
+  function harbors(state) {
+    const at = {};
+    for (const { edge, kind } of state.ports) {
+      const { a, b } = topoOf(state).edges[edge];
+      for (const v of [a, b]) (at[v] = at[v] || []).push(kind);
+    }
+    return at;
+  }
+
+  /* The rates after building on corner v. The same object if nothing gets better there. */
+  function ratesWith(view, v, rates) {
+    for (const kind of view.harbors[v] || []) {
+      for (const r of RES) {
+        const rate = kind === 'any' ? IT.PORT_RATE.any : kind === r ? IT.PORT_RATE.own : rates[r];
+        if (rate < rates[r]) rates = { ...rates, [r]: rate };
+      }
+    }
+    return rates;
+  }
+
+  /* How strong an income is together with the ports that it can use: as much stronger as they
+   * shorten the way to a long shopping list. So a 2:1 port counts when its resource is plentiful. */
+  function power(view, income, rates) {
+    const plain = strength(income);
+    if (rates === view.noPorts || !plain) return plain;
+    const quicker = rollsUntil(BASKET, NOTHING, income, view.noPorts) / rollsUntil(BASKET, NOTHING, income, rates);
+    return plain * (1 + PORTS * (quicker - 1));
+  }
+
   /* ---- Reading the board ---------------------------------------------------------------- */
 
   const otherEnd = (edge, v) => (edge.a === v ? edge.b : edge.a);
 
+  /* The corners from which each player can go on building. */
+  function homes(state) {
+    const at = state.players.map(() => new Set());
+    for (const v in state.buildings) at[state.buildings[v].player].add(Number(v));
+    for (const e in state.roads) {
+      const id = state.roads[e], { a, b } = topoOf(state).edges[e];
+      for (const v of [a, b]) if (!state.buildings[v]) at[id].add(v);
+    }
+    return at;
+  }
+
   /* Roads a player still needs to reach each corner, and the first path on the way. */
-  function reach(state, id, limit) {
-    const roads = {}, first = {};
-    let front = topoOf(state).vertices.map(v => v.id).filter(v => S.connects(state, id, v));
+  function reach(view, id, limit) {
+    const { state } = view, roads = {}, first = {};
+    let front = [...view.homes[id]];
     for (const v of front) roads[v] = 0;
     for (let d = 1; d <= limit; d++) {
       const next = [];
@@ -208,88 +261,119 @@
 
   /* Everything one decision needs to know, worked out once. When it places a person's opening
    * for them (the quick start), it always does so with the best judgement. */
-  function look(state, id) {
+  function look(state, id, level) {
     const me = state.players[id], players = state.players.length;
     const helping = me.human && state.phase === 'setup';
     const view = {
       state, id, me, players,
-      level: helping ? LEVELS.hard : LEVELS[me.level] || LEVELS.normal,
+      level: level || (helping ? LEVELS.hard : LEVELS[me.level] || LEVELS.normal),
       income: incomeOf(state, id),
-      rate: S.marketRate({ ...state, marketDay: false }, id),
+      rates: ratesOf(state, id),
+      harbors: harbors(state), homes: homes(state),
       need: Math.max(1, state.limits.goal - S.score(state, id).total),
       soon: (id - state.current + players) % players, // rolls before it is my turn to buy
       outlook: [], tastes: [] // guesses about rivals, filled in when needed
     };
-    view.perCard = 1 / Math.max(0.05, strength(view.income)); // rolls it takes to collect an average card
+    const plain = me.links >= IT.LINKS_FOR_RATE ? IT.MARKET_RATE_LINKED : IT.MARKET_RATE;
+    view.noPorts = Object.fromEntries(RES.map(r => [r, plain]));
+    if (RES.every(r => view.rates[r] === plain)) view.rates = view.noPorts;
+    view.power = power(view, view.income, view.rates);
+    view.perCard = 1 / Math.max(0.05, view.power); // rolls it takes to collect an average card
     view.perPoint = CARDS_PER_POINT * view.perCard;           // rolls that one more point takes
     view.idle = view.need * view.perPoint;                    // rolls to victory from where I stand
     return view;
   }
 
+  /* How strong would this income be with one more outpost on v? */
+  const settled = (view, v, income, rates) => power(view, addYield(view.state, v, 1, { ...income }), ratesWith(view, v, rates));
+
+  const PIECES = { road: 'buildRoad', outpost: 'buildOutpost', haven: 'buildHaven', card: 'buyCard' };
+
+  /* Rolls that this many more points take with an income of this power. */
+  const toGo = (points, strong) => Math.max(0, points) * CARDS_PER_POINT / Math.max(0.05, strong);
+
   /* List what there is to save for. Every option has the full `price`, the `piece` to buy
    * first with its `action`, and `rest`: the rolls left after it at the income it brings. */
   function listOptions(view) {
-    const { state, id, level, income, need } = view;
+    const { state, id, level, income, rates, need } = view;
     const left = S.piecesLeft(state, id), free = state.freeRoads, list = [];
 
-    /* `grown` is the income afterwards, `chance` how likely it is to work out at all. */
-    function add(piece, place, pieces, points, grown, chance) {
-      const win = Math.max(0, need - points) * CARDS_PER_POINT / strength(grown);
-      const rest = chance * win + (1 - chance) * view.idle;
-      const type = { road: 'buildRoad', outpost: 'buildOutpost', haven: 'buildHaven', card: 'buyCard' }[piece];
-      list.push({
-        piece, price: priceOf(pieces), action: { type, player: id, ...place },
-        rest: rest * blur(view)
-      });
+    /* `chance` is how likely it is to work out at all, and `corner` where a new building stands. */
+    function add(piece, place, pieces, points, chance, corner) {
+      const then = { income, rates };
+      if (corner !== undefined) {
+        then.income = addYield(state, corner, 1, { ...income });
+        then.rates = ratesWith(view, corner, rates);
+      }
+      const rest = chance * toGo(need - points, power(view, then.income, then.rates)) + (1 - chance) * view.idle;
+      list.push({ piece, price: priceOf(pieces), action: { type: PIECES[piece], player: id, ...place }, rest, points, chance, corner, built: pieces, ...then });
     }
 
-    if (left.haven) {
-      for (const v of S.havenSpots(state, id)) {
-        add('haven', { vertex: v }, { haven: 1 }, 1, addYield(state, v, 1, { ...income }), 1);
-      }
-    }
+    if (left.haven) for (const v of S.havenSpots(state, id)) add('haven', { vertex: v }, { haven: 1 }, 1, 1, v);
     if (left.outpost) {
-      const mine = reach(state, id, Math.min(3, left.road));
-      const rivals = level.schemes ? state.players.filter(p => p.id !== id).map(p => reach(state, p.id, 3).roads) : [];
+      const mine = reach(view, id, Math.min(level.reach, left.road));
+      const rivals = level.schemes ? state.players.filter(p => p.id !== id).map(p => reach(view, p.id, level.reach).roads) : [];
       for (const v in mine.roads) {
         if (!S.spacingOk(state, v)) continue;
         const d = mine.roads[v];
         // The further away a spot is, and the closer a rival, the likelier it is gone in time.
-        const race = Math.min(...rivals.map(r => r[v] ?? 4), 4) - d;
+        const race = Math.min(...rivals.map(r => r[v] ?? NEVER), NEVER) - d;
         const chance = d === 0 ? 1 : (1 - 0.08 * d) * (race <= 0 ? 0.6 : race === 1 ? 0.85 : 1);
         add(d ? 'road' : 'outpost', d ? { edge: mine.first[v] } : { vertex: Number(v) },
-          { road: Math.max(0, d - free), outpost: 1 }, 1, addYield(state, v, 1, { ...income }), chance);
+          { road: Math.max(0, d - free), outpost: 1 }, 1, chance, Number(v));
       }
     }
     const race = left.road ? roadRace(state, id, Math.min(level.roads, left.road)) : null;
     if (race && (!race.holding || level.schemes)) {
-      add('road', { edge: race.first }, { road: Math.max(0, race.roads - free) }, race.holding ? 0.6 : 2, income, 1);
+      add('road', { edge: race.first }, { road: Math.max(0, race.roads - free) }, race.holding ? 0.6 : 2, 1);
     }
-    if (state.deck.length) add('card', {}, { card: 1 }, CARD_WORTH, income, 1);
+    if (state.deck.length) add('card', {}, { card: 1 }, CARD_WORTH, 1);
+    if (level.ahead) lookAhead(view, list);
+    for (const o of list) o.rest *= blur(view);
     return list;
+  }
+
+  /* Judge every option by the best one that can follow it, instead of by an average point. */
+  function lookAhead(view, list) {
+    const { state, need, rates, income } = view, { vertices } = topoOf(state);
+    const fast = list.map(o => ({ o, t: rollsUntil(o.price, NOTHING, income, rates) + o.rest }))
+      .sort((a, b) => a.t - b.t).slice(0, view.level.ahead).map(x => x.o);
+    const haven = { price: IT.COSTS.haven, points: 1, chance: 1, built: { haven: 1 } };
+    view.idle = Math.min(...fast.map(o => rollsUntil(o.price, NOTHING, income, rates) + o.rest), view.idle);
+    const rests = list.map(o => {
+      if (o.points >= need) return o.rest;
+      const alone = toGo(need - o.points, power(view, o.income, o.rates));
+      let top = NEVER;
+      for (const next of o.built.outpost ? [...fast, { ...haven, corner: o.corner }] : fast) {
+        if (next === o && o.piece !== 'card') continue;
+        if (next.built.outpost && o.built.outpost && vertices[o.corner].adj.includes(next.corner)) continue;
+        const grown = next.corner === undefined ? o.income : addYield(state, next.corner, 1, { ...o.income });
+        const swaps = next.corner === undefined ? o.rates : ratesWith(view, next.corner, o.rates);
+        const after = next.chance * toGo(need - o.points - next.points, power(view, grown, swaps)) + (1 - next.chance) * alone;
+        top = Math.min(top, rollsUntil(next.price, NOTHING, o.income, o.rates) + after);
+      }
+      return o.chance * top + (1 - o.chance) * view.idle;
+    });
+    list.forEach((o, i) => { o.rest = Math.min(NEVER, rests[i]); });
   }
 
   /* Rolls to victory with this option and this hand. What cannot be paid for now has to wait
    * for the next turn at least. */
   function time(view, option, hand) {
     if (S.canAfford({ hand }, option.price)) return view.soon + option.rest;
-    return Math.max(view.soon || view.players, rollsUntil(option.price, hand, view.income, view.rate)) + option.rest;
+    return Math.max(view.soon || view.players, rollsUntil(option.price, hand, view.income, view.rates)) + option.rest;
   }
 
   /* What a hand is good for, in rolls. Mostly the quickest option, and partly a long shopping
    * list, so that a scarce card keeps its value when the plan does not need it yet. */
-  const BASKET = priceOf({ road: 4, outpost: 3, haven: 2, card: 2 });
   const FORESIGHT = 0.4;
   const outcome = (view, hand) => view.options.reduce((t, o) => Math.min(t, time(view, o, hand)), NEVER) +
-    FORESIGHT * rollsUntil(BASKET, hand, view.income, view.rate);
+    FORESIGHT * rollsUntil(BASKET, hand, view.income, view.rates);
 
   /* ---- Opening placement ---------------------------------------------------------------- */
 
   /* Intersections exactly two paths away: the nearest places for a next outpost. */
   const nextDoor = ({ vertices }, v) => [...new Set(vertices[v].adj.flatMap(a => vertices[a].adj))].filter(w => w !== v);
-
-  /* How strong would this income be with one more outpost on v? */
-  const strengthWith = (view, v, income) => strength(addYield(view.state, v, 1, { ...income }));
 
   /* Take the richest spot, and keep an eye on where the next outpost could go. The second
    * outpost also pays out a card per tile, a small bonus. */
@@ -297,9 +381,9 @@
     const { state, id, income } = view;
     const spots = S.outpostSpots(state, id), open = new Set(spots);
     const vertex = best(spots, v => {
-      const grown = addYield(state, v, 1, { ...income });
-      const room = Math.max(0, ...nextDoor(topoOf(state), v).filter(w => open.has(w)).map(w => strengthWith(view, w, grown)));
-      return (strength(grown) + 0.25 * room) * blur(view);
+      const grown = addYield(state, v, 1, { ...income }), rates = ratesWith(view, v, view.rates);
+      const room = Math.max(0, ...nextDoor(topoOf(state), v).filter(w => open.has(w)).map(w => settled(view, w, grown, rates)));
+      return (power(view, grown, rates) + 0.25 * room) * blur(view);
     });
     return { type: 'setupOutpost', player: id, vertex };
   }
@@ -307,7 +391,7 @@
   /* Point the first road at the best place for a third outpost. */
   function openRoad(view) {
     const { state, id, income } = view, from = state.setup.vertex;
-    const value = v => (S.spacingOk(state, v) ? strengthWith(view, v, income) : 0);
+    const value = v => (S.spacingOk(state, v) ? settled(view, v, income, view.rates) : 0);
     const edge = best(topoOf(state).vertices[from].edges.filter(e => state.roads[e] === undefined), e => {
       let top = 0;
       for (const v of topoOf(state).vertices[otherEnd(topoOf(state).edges[e], from)].adj) {
@@ -363,7 +447,7 @@
   const choose = view => best(view.options, o => -time(view, o, view.me.hand)) || NO_PLAN;
 
   /* Cards above the hand limit are likely to be lost: the expected cost of ending a turn with
-   * n cards in hand, in rolls. */
+   * n cards in hand, in rolls. The more rivals, the more likely somebody rolls a 7 before my next turn. */
   function risk(view, n) {
     if (n <= IT.HAND_LIMIT || S.isGuarded(view.state, view.id)) return 0;
     return (1 - (5 / 6) ** view.players) * Math.floor(n / 2) * view.perCard;
@@ -384,38 +468,62 @@
     return pick && gain(pick) > 0 ? pick.action : null;
   }
 
-  /* Can market trades at this rate finish the purchase right now? */
-  function marketCovers(view, price, rate) {
+  /* Can market trades at these rates finish the purchase right now? */
+  function marketCovers(view, price, rates) {
     const { hand } = view.me, { supply } = view.state;
     let short = 0, swaps = 0;
     for (const r of RES) {
       const spare = hand[r] - (price[r] || 0);
-      if (spare >= 0) swaps += Math.floor(spare / rate);
+      if (spare >= 0) swaps += Math.floor(spare / rates[r]);
       else if (supply[r] < -spare) return false;
       else short -= spare;
     }
     return short > 0 && swaps >= short;
   }
 
+  /* Is the first trade with the market this turn worth something because of the link it earns?
+   * With nothing left to buy, links are the last way to score. */
+  const marketLink = (view, plan) =>
+    ((view.level.schemes || plan === NO_PLAN) && !view.state.tradedThisTurn.market ? linkWorth(view, view.id) : 0);
+
+  /* What a swap of cards brings, in rolls. A hand below the limit counts too. */
+  function swapGain(view, pay, take) {
+    const n = S.handSize(view.me);
+    return outcome(view, view.me.hand) - outcome(view, swap(view.me.hand, pay, take)) +
+      risk(view, n) - risk(view, n - size(pay) + size(take));
+  }
+
   /* Trade with the market if that finishes the plan, or its first piece, right now. Otherwise
    * only if the swap pays for itself: a hand below the limit, or a trade link that matters. */
   function market(view, plan) {
-    const { state, id, me, level } = view, rate = S.marketRate(state, id);
+    const { state, id, me } = view;
+    const rates = Object.fromEntries(RES.map(r => [r, S.marketRate(state, id, r)]));
     const trade = (give, get) => ({ type: 'marketTrade', player: id, give, get });
     for (const price of [plan.price, IT.COSTS[plan.piece] || NOTHING]) {
-      if (!marketCovers(view, price, rate)) continue;
-      const spare = r => me.hand[r] - (price[r] || 0);
-      return trade(best(RES.filter(r => spare(r) >= rate), spare), best(RES.filter(r => spare(r) < 0), r => -view.income[r]));
+      if (!marketCovers(view, price, rates)) continue;
+      const spare = r => (me.hand[r] - (price[r] || 0)) / rates[r];
+      return trade(best(RES.filter(r => spare(r) >= 1), spare), best(RES.filter(r => spare(r) < 0), r => -view.income[r]));
     }
-    const now = outcome(view, me.hand), n = S.handSize(me);
-    const wanted = level.schemes || plan === NO_PLAN; // with nothing left to buy, links are the last way to score
-    const link = wanted && !state.tradedThisTurn.market ? linkWorth(view, id) : 0;
-    const gain = ([give, get]) => now - outcome(view, swap(me.hand, { [give]: rate }, { [get]: 1 })) +
-      link + risk(view, n) - risk(view, n + 1 - rate);
-    const swaps = RES.filter(r => me.hand[r] >= rate)
+    const link = marketLink(view, plan), gain = ([give, get]) => swapGain(view, { [give]: rates[give] }, { [get]: 1 }) + link;
+    const swaps = RES.filter(r => me.hand[r] >= rates[r])
       .flatMap(give => RES.filter(r => r !== give && state.supply[r] > 0).map(get => [give, get]));
     const pick = best(swaps, gain);
     return pick && gain(pick) > 0.3 * view.perCard ? trade(...pick) : null;
+  }
+
+  /* The offer of a shipwreck, if one that I can reach helps. It is open once a round, so there is
+   * no reason to wait for a better moment. */
+  function wreck(view, plan) {
+    const { state, id, me } = view, { wreckTrade } = IT.Rules.actions;
+    if (!wreckTrade || !state.wrecks.length) return null;
+    const gain = i => {
+      const { give, get } = state.wrecks[i];
+      return swapGain(view, { [give.res]: give.n }, { [get.res]: get.n });
+    };
+    const open = S.wrecksOf(state, id).map(i => ({ type: 'wreckTrade', player: id, wreck: i }))
+      .filter(a => wreckTrade.validate(state, a) === null);
+    const pick = best(open, a => gain(a.wreck));
+    return pick && gain(pick.wreck) + marketLink(view, plan) > 0.2 * view.perCard ? pick : null;
   }
 
   /* ---- Development cards ---------------------------------------------------------------- */
@@ -442,6 +550,8 @@
     return { type: 'roll', player: id };
   }
 
+  const MARKET_DAY = Object.fromEntries(RES.map(r => [r, 2]));
+
   /* Cards that help to buy something this turn. */
   function playForPlan(view, plan) {
     const { state, me } = view;
@@ -453,7 +563,7 @@
       const take = best(pairs, gain);
       if (take && gain(take) > 2.2 * view.perCard) return playCard(view, 'surge', { take });
     }
-    if (canPlay(view, 'marketday') && marketCovers(view, plan.price, 2)) return playCard(view, 'marketday');
+    if (canPlay(view, 'marketday') && marketCovers(view, plan.price, MARKET_DAY)) return playCard(view, 'marketday');
     if (canPlay(view, 'builder') && view.options.some(o => o.piece === 'road')) return playCard(view, 'builder');
     return null;
   }
@@ -484,7 +594,7 @@
     return linkWorth(view, id) - linkWorth(view, rival) * threat(view, rival);
   }
 
-  const shunned = (view, rival) => S.score(view.state, rival).visible >= view.level.shun;
+  const shunned = (view, rival) => S.score(view.state, rival).visible >= view.level.shun * view.state.limits.goal;
 
   /* Did I make this very offer during the last few turns? The log remembers. */
   function offered(view, give, get, turns) {
@@ -509,9 +619,9 @@
   function chanceOfYes(view, rival, give, get) {
     const { state } = view;
     if (!view.tastes[rival]) {
-      const income = incomeOf(state, rival), rate = S.marketRate(state, rival), fill = rollsUntil(BASKET, NOTHING, income, rate);
+      const income = incomeOf(state, rival), rates = ratesOf(state, rival), fill = rollsUntil(BASKET, NOTHING, income, rates);
       const worth = {};
-      for (const r of RES) worth[r] = fill - rollsUntil(BASKET, { ...NOTHING, [r]: 1 }, income, rate);
+      for (const r of RES) worth[r] = fill - rollsUntil(BASKET, { ...NOTHING, [r]: 1 }, income, rates);
       view.tastes[rival] = { income, total: size(income) + 0.01, worth };
     }
     const { income, total, worth } = view.tastes[rival];
@@ -576,12 +686,23 @@
     }
     if (AI.random() < level.idle && S.handSize(view.me) <= LAZY_HAND) return end;
     const plan = choose(view), alert = AI.random() < level.cards;
-    return buy(view, plan) || (alert && playForPlan(view, plan)) || offer(view) ||
+    return buy(view, plan) || (alert && playForPlan(view, plan)) || wreck(view, plan) || offer(view) ||
       market(view, plan) || (alert && playLate(view)) || end;
   }
 
-  function decide(state, id) {
-    const view = look(state, id);
+  /* The legal moves of a player whose time is over, one at a time: what has to be done is done
+   * well, and nothing else is begun, so that the turn soon ends. Null if nobody waits for them. */
+  function timeout(state, id) {
+    const a = (type, more) => ({ type, player: id, ...more });
+    if (state.proposal && state.proposal.from === id) return a('cancelTrade'); // also while others still think
+    if (!S.waitingOn(state).includes(id)) return null;
+    if (state.proposal) return a('replyTrade', { accept: false });
+    if (state.phase === 'roll' || state.phase === 'main') return a(state.phase === 'roll' ? 'roll' : 'endTurn');
+    return checked(state, id, decide(state, id, LEVELS.hard));
+  }
+
+  function decide(state, id, level) {
+    const view = look(state, id, level);
     if (state.phase === 'setup') return state.setup.need === 'outpost' ? openOutpost(view) : openRoad(view);
     view.options = listOptions(view);
     if (state.proposal) return state.proposal.from === id ? settle(view) : reply(view);
@@ -609,14 +730,15 @@
     }
   }
 
-  function next(state, id) {
-    const action = decide(state, id);
+  function checked(state, id, action) {
     if (IT.Rules.validate(state, action) === null) return action;
     AI.misfires++;
     return fallback(state, id);
   }
 
+  const next = (state, id) => checked(state, id, decide(state, id));
+
   /* `random` can be replaced to make games repeatable. `misfires` counts how often the
    * fallback was needed; the tests insist that it stays at zero. */
-  const AI = IT.AI = { random: Math.random, next, misfires: 0 };
+  const AI = IT.AI = { random: Math.random, next, timeout, misfires: 0 };
 })(globalThis.IT = globalThis.IT || {});
