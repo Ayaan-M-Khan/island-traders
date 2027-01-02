@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        suites: [flows net, screen dialogs, board ports, online, seats app]
+        suites: [flows net, screen dialogs, board ports, online, seats app, looks tutorial]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

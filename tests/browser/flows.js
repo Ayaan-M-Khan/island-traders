@@ -562,7 +562,7 @@ describe('Khantan in a browser', { concurrency: together(4) }, () => {
     assert.deepEqual([s.phase, s.winner], ['over', 0]);
     await g.page.waitForSelector('dialog.result');
     assert.equal(await g.title(), 'You win the island!');
-    assert.equal(await g.text('#result-text'), '10 points in round 3, from 4 havens and 2 outposts.');
+    assert.match(await g.text('#result-text'), /^10 points in round 3, from 4 havens and 2 outposts\.( Played for .+\.)?$/);
     assert.deepEqual(await scores(g), [['You', '2', '8', '0', '0', '0', '10'],
       ...['Mako', 'Tansy', 'Sable'].map(name => [name, '2', '0', '0', '0', '0', '2'])]);
 

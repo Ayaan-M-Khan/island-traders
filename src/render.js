@@ -107,13 +107,13 @@
 
   function drawPieces(state) {
     for (const e in state.roads) {
-      put('roads', e, state.roads[e], () => Art.road(topo.edges[e], IT.SEATS[state.roads[e]].color, topo));
+      put('roads', e, state.roads[e], () => IT.Themes.sign(Art.road(topo.edges[e], IT.SEATS[state.roads[e]].color, topo), state.roads[e], 'road'));
     }
     for (const v in state.buildings) {
       const { player, type } = state.buildings[v], { x, y } = topo.vertices[v], owner = state.players[player];
       // A building nearer to us overlaps one behind it, so the layer runs from the top down.
       const nearer = [...layer.buildings.children].find(node => node.dataset.y > y);
-      const node = put('buildings', v, type + player, () => Art[type](x, y, IT.SEATS[player].color), nearer);
+      const node = put('buildings', v, type + player, () => IT.Themes.sign(Art[type](x, y, IT.SEATS[player].color), player, type), nearer);
       note(node, 'y', String(y));
       note(node, 'tip', (player === you ? 'Your ' : owner.name + '’s ') + type);
     }
@@ -651,6 +651,16 @@
     IT.Camera.reset(topo, () => reachOf(layer.shore));
   }
 
+  /* The same island in other colours. The view stays where it is. */
+  function recolor(state) {
+    svg.querySelector('#map-pictures').replaceChildren();
+    svg.querySelector('.map-ground').innerHTML = Art.island(topo);
+    drawLand(state);
+    for (const name of ['roads', 'buildings']) for (const key of [...drawn.keys()].filter(key => key.startsWith(name))) { drawn.get(key).node.remove(); drawn.delete(key); }
+    picksLook = null;
+    IT.Minimap.board(state);
+  }
+
   /* Bring the picture up to date for the player in this seat. targets is null or { kind, piece, ids, color }.
    * Returns true if that took the focus away from the keyboard. */
   function draw(state, targets, seat) {
@@ -702,5 +712,5 @@
     }
   }
 
-  IT.Render = { init, newBoard, draw, animate, describe, answer, dim: () => light(null, 1500) };
+  IT.Render = { init, newBoard, recolor, draw, animate, describe, answer, dim: () => light(null, 1500) };
 })(globalThis.IT = globalThis.IT || {});

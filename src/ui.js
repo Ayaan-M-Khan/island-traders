@@ -1089,6 +1089,7 @@
       }
       const freshLog = events.length ? tell(events) : [];
       playSounds(events, action, freshLog);
+      if (game.settings.cues) IT.Audio.playCue(events, { state, me: ME, before: prev && prev.seat === ME ? prev.current : null });
     }
     lastSnap = snapOf();
     const offer = state.proposal;

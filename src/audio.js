@@ -540,6 +540,15 @@
       islandBell(bus, t, 587 * p, 0.42, 0.34);
       islandBell(bus, t + 0.13, 784 * p, 0.52, 0.32);
     },
+    /* Two optional calls that nobody mixes up: low drums and a conch for your turn, three high shells for an offer. */
+    cueTurn(bus, t) {
+      woodKnock(bus, t, 150, 0.50, 0.15);
+      woodKnock(bus, t + 0.13, 150, 0.50, 0.15);
+      tone(bus, t + 0.26, 196, 0.44, 0.34, 'triangle', 294, 0.06);
+    },
+    cueOffer(bus, t) {
+      for (const [i, freq] of [1568, 1976, 2349].entries()) shellClink(bus, t + i * 0.075, freq, 0.34);
+    },
     tradeAccept(bus, t, v) {
       const p = v ? 1.04 : 1.0;
       woodNote(bus, t, 523 * p, 0.20, 0.38);
@@ -974,6 +983,12 @@
     return plan;
   }
 
+  /* See planCue() in audioConfig.js. The switch for it is a setting of the game. */
+  function playCue(events, context) {
+    const cue = C.planCue(events, context);
+    return !!cue && scheduleSound(cue.sound, cue.delayMs);
+  }
+
   function playMultiplayer(type, dedupeKey) {
     const map = {
       join: 'playerJoin',
@@ -1098,6 +1113,7 @@
     unlock,
     play,
     playEvents,
+    playCue,
     playMultiplayer,
     playUI,
     preview,

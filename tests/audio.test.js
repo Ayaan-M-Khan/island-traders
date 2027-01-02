@@ -201,4 +201,18 @@ describe('gameplay event-to-sound routing', () => {
     assert.ok(C.planGameSounds([{ type: 'win', player: 0 }], { me: 0 }).some(x => x.sound === 'win'));
     assert.ok(C.planGameSounds([{ type: 'win', player: 1 }], { me: 0 }).some(x => x.sound === 'lose'));
   });
+
+  it('calls you for your turn and for an offer to you, and for nothing else', () => {
+    const C = loadAudioConfig().AudioConfig, cue = (events, current, before, phase = 'main') => (C.planCue(events, { state: { current, phase }, me: 1, before }) || {}).sound;
+    assert.equal(cue([{ type: 'turn', player: 1 }], 1, 0, 'roll'), 'cueTurn');
+    assert.equal(cue([{ type: 'build', player: 0, piece: 'road' }], 1, 0, 'setup'), 'cueTurn', 'the opening has turns without an event');
+    assert.equal(cue([{ type: 'build', player: 1, piece: 'road' }], 1, 1, 'setup'), undefined, 'it was your turn already');
+    assert.equal(cue([{ type: 'turn', player: 2 }], 2, 1), undefined);
+    assert.equal(cue([{ type: 'offer', player: 0, to: [1, 2] }], 0, 0), 'cueOffer');
+    assert.equal(cue([{ type: 'offer', player: 0, to: [2] }], 0, 0), undefined, 'an offer to somebody else');
+    assert.equal(cue([{ type: 'offer', player: 1, to: [0] }], 1, 1), undefined, 'your own offer');
+    assert.equal(cue([{ type: 'win', player: 1 }], 1, 0, 'over'), undefined);
+    assert.equal(cue([], 1, null), undefined, 'a page that has just been opened');
+    for (const name of ['cueTurn', 'cueOffer']) assert.equal(C.SOUND_META[name].category, 'notifications');
+  });
 });

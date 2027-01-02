@@ -78,6 +78,8 @@
     error:          { category: 'gameplay', cooldownMs: 180, maxVoices: 2, variations: 3, gain: 0.72 },
 
     /* Notifications */
+    cueTurn:        { category: 'notifications', cooldownMs: 600, maxVoices: 1, variations: 1, gain: 0.90 },
+    cueOffer:       { category: 'notifications', cooldownMs: 600, maxVoices: 1, variations: 1, gain: 0.86 },
     tradeOfferRecv: { category: 'notifications', cooldownMs: 320, maxVoices: 1, variations: 2, gain: 0.88 },
     playerJoin:     { category: 'notifications', cooldownMs: 350, maxVoices: 1, variations: 2, gain: 0.80 },
     playerLeave:    { category: 'notifications', cooldownMs: 350, maxVoices: 1, variations: 2, gain: 0.74 },
@@ -415,6 +417,17 @@
     return plan;
   }
 
+  /* The optional calls: somebody offers me a trade, or it has become my turn. Not every turn comes with an event, such
+   * as those of the opening. `before` is whose turn it was until this move. Each call follows the sound that the move
+   * has anyway. Returns { sound, delayMs } or null. */
+  function planCue(events, { state, me, before } = {}) {
+    const list = Array.isArray(events) ? events : [];
+    if (!state || state.phase === 'over') return null;
+    if (list.some(e => e.type === 'offer' && e.player !== me && Array.isArray(e.to) && e.to.includes(me))) return { sound: 'cueOffer', delayMs: 560 };
+    if (!Number.isInteger(before) || before === me || state.current !== me) return null;
+    return { sound: 'cueTurn', delayMs: list.some(e => e.type === 'turn') ? 760 : 320 };
+  }
+
   IT.AudioConfig = {
     STORAGE_KEY,
     CATEGORIES,
@@ -430,6 +443,7 @@
     pickVariation,
     createThrottle,
     createReconnectTracker,
-    planGameSounds
+    planGameSounds,
+    planCue
   };
 })(globalThis.IT = globalThis.IT || {});
