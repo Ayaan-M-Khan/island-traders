@@ -41,9 +41,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Firefox and WebKit run on the branch where the last differences are being sorted out.
-        browser: ${{ fromJSON(github.ref == 'refs/heads/v4-ci' && '["chromium","firefox","webkit"]' || '["chromium"]') }}
+        browser: [chromium, firefox, webkit]
         suites: [flows net, screen dialogs, board ports, online, seats app, looks tutorial]
+        # WebKit has no graphics card here and is too slow for whole online games with several windows, so some of their
+        # stories run out of time. They run when somebody starts this workflow by hand, and not after every push.
+        exclude: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[]' || '[{"browser":"webkit","suites":"online"},{"browser":"webkit","suites":"seats app"}]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

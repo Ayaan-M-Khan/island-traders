@@ -7,6 +7,9 @@
 - **Talking in a room**, with words or one of six quick reactions. What is said pops up on the map (you can switch that off), and nobody can flood the room.
 - **Playing once more**: after an online game everybody can press "Play Again". As soon as more than half of the people want it, the next game begins. The host can still decide at once.
 
+### Changed
+- GitHub runs the browser tests in Firefox and WebKit too, except the suites with whole online games in WebKit.
+
 ### Fixed
 - In the waiting room the words below the picture of the island no longer run into the settings that scroll past them.
 - A room for seven with six bots can be opened on the server. Before, the page stayed on "Opening your room".

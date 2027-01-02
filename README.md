@@ -325,7 +325,7 @@ node tests/simulate.js       # average game length and win rates by difficulty
 node tests/balance.js        # the same for player counts, map sizes, goals and abundance, see --help
 ```
 
-GitHub runs all of this after every push, on Windows, macOS and Linux and in Chromium: see **Actions**.
+GitHub runs all of this after every push and pull request: the rules and the server on Windows, macOS and Linux, and the browser tests in Chromium, Firefox and WebKit, the engine of Safari. See **Actions**. What does not run is counted and named there, with the reason. The suites `online`, `seats` and `app` do not run in WebKit after a push, because it is too slow for them on GitHub's computers. Start the workflow by hand to run them too.
 
 The browser tests need [Playwright](https://playwright.dev): `npm install --no-save playwright@1.63.0 peer@1.0.2`, then `npx playwright install`. All of them, one suite after the other, with a report that does not hide what was skipped:
 
