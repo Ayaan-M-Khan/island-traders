@@ -24,6 +24,7 @@
   let MOST = CLOSE;                    // how close one can get here. A tile then is as large as on the small island
   let STEP = Math.cbrt(MOST);          // three presses of a button lead all the way in, or four where it is further
   const TINY = .5, CLEAR = .72;        // pixels per unit: too small for a finger, and as large as it should be
+  const STILL = .6;                    // and from here down the ships do not float
   const SLIP = { mouse: 4, other: 10 };      // pixels a pointer may move and still be a click or a tap
   const TWICE = 350;                   // milliseconds between the two halves of a double tap
   const FADE = 180;                    // milliseconds in which a glide loses two thirds of its speed
@@ -45,6 +46,7 @@
   let free = null;                     // the part of the panel that nothing lies over: its edges, and its middle
 
   function measure() {
+    if (due) show();                   // what follows compares the page with `shift`
     const at = svg.getBoundingClientRect(), frame = panel.getBoundingClientRect();
     if (!at.width || !at.height) return false;       // nobody can see it
     box = {
@@ -126,8 +128,12 @@
 
   const moving = () => panel.classList.contains('is-moving');
 
-  /* In motion. */
+  /* In motion. Two fingers send two events for every picture on the screen, and one change is enough for both. */
+  let due = 0;                         // the frame that will do it
+  function showSoon() { if (!due) due = requestAnimationFrame(show); }
   function show() {
+    cancelAnimationFrame(due);
+    due = 0;
     const s = scale(view);
     shift = { x: (drawn.x - view.x) * s, y: (drawn.y - view.y) * s - view.up, by: view.z / drawn.z };
     svg.style.transform = `translate(${shift.x}px, ${shift.y}px) scale(${shift.by})`;
@@ -141,6 +147,8 @@
   /* At rest. */
   function settle() {
     clearTimeout(resting);
+    cancelAnimationFrame(due);
+    due = 0;
     cancelAnimationFrame(flight);
     flight = 0;
     gliding = false;
@@ -152,11 +160,16 @@
     svg.style.transform = '';
     // Only for those who need it: the browser would go through the whole drawing otherwise.
     for (const layer of svg.querySelectorAll('.map-shore, .map-picks, .map-floats')) layer.style.setProperty('--mark', size(scale(view)));
-    svg.querySelector('.map-shore').style.setProperty('--sign', IT.PortArt.signSize(scale(view)));
+    const shore = svg.querySelector('.map-shore'), detail = IT.PortArt.detail(scale(view));
+    shore.style.setProperty('--sign', IT.PortArt.signSize(scale(view)));
+    shore.classList.toggle('is-far', detail === 'far');        // only now, so that no ship changes under the fingers
+    shore.classList.toggle('is-near', detail === 'near');
+    shore.classList.toggle('is-still', scale(view) < STILL);
     panel.classList.remove('is-moving');
     panel.classList.toggle('is-close', z > 1);
     label();
     report();
+    if (late) { late = false; resized(); }
   }
   /* The next movement may begin at once, and painting would only hold it up. */
   /* The map in the corner shows which part this is: what one can see of it in units of the island, or null for all. */
@@ -283,7 +296,7 @@
     const p = toMap(now.x - dx, now.y - dy);
     goal = view = hold(p, now.x, now.y, { ...view, z: view.z * by });
     g.trail = [...g.trail.filter(t => now.time - t.time < 90), now];
-    show();
+    showSoon();
   }
 
   function onUp(e) {
@@ -478,7 +491,9 @@
   }
 
   /* The window has another size, or other words lie over the map. What was in the middle stays there. */
+  let late = false;                    // did that happen while the map was moving? Then it has to wait for the end
   function resized() {
+    if (moving()) { late = true; return; }
     const before = box;
     if (beyond) fit();
     if (!measure()) return;

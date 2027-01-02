@@ -115,7 +115,7 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* The board and the dashboard beside each other, filling the window. The home bar of an iPad lies over the page. */
 .game-screen {
   display: grid; gap: 12px 16px;
-  grid-template: "top top" auto "board dash" minmax(0, 1fr) / minmax(0, 1fr) clamp(380px, 32vw, 530px);
+  grid-template: "top top" auto "board dash" minmax(0, 1fr) / minmax(0, 1fr) clamp(376px, 28vw, 530px);
   height: 100vh; height: 100dvh; min-height: 620px;
   padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
@@ -392,12 +392,15 @@ button, input, select { font: inherit; color: inherit; touch-action: manipulatio
 /* camera.js moves the map, by mouse and by finger. So the browser must not, and nothing may scroll the panel. */
 .board-panel { overflow: clip; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .log-strip li, .log-full { -webkit-user-select: text; user-select: text; }
-.board-panel.is-close { cursor: grab; }
-.board-panel.is-close.is-moving { cursor: grabbing; }
+/* While the map moves, this lies over it and takes the pointer. To take it from each part of the drawing instead
+ * would make the browser go through all of them. The same goes for the cursor, which a finger does not have. */
+.board-panel::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.board-panel.is-moving::before { pointer-events: auto; }
+.board-panel.is-close.is-moving::before { cursor: grabbing; }
+@media (hover: hover) { .board-panel.is-close { cursor: grab; } }
 .board-map { pointer-events: none; will-change: transform; }
 /* In motion the boats and the marks hold still, or the whole drawing would be painted in every frame. */
 .is-moving :is(.ba-boat, .spot-pulse, .spot-pulse-road) { animation-play-state: paused; }
-.is-moving :is(.map-tips, .map-buildings, .pick-hit) { pointer-events: none !important; }
 .map-tips { fill: transparent; }
 .map-tips, .map-buildings, .pick-hit { pointer-events: auto; }
 [data-picks="edge"] :is(.map-tips, .map-buildings), [data-picks="hex"] .map-buildings { pointer-events: none; }
@@ -2669,7 +2672,9 @@ section > .share p { flex-basis: 100%; }
 .minimap svg { display: block; width: 100%; height: auto; pointer-events: none; }
 .minimap:focus-visible { outline-offset: 3px; }
 .mini-pieces { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.mini-view { fill: rgba(255, 253, 247, .2); stroke: #12333a; stroke-width: 3px; paint-order: stroke; vector-effect: non-scaling-stroke; }
+/* It moves with every picture on the screen, so it has a layer of its own and nothing else is painted for it. */
+.minimap { overflow: hidden; }
+.mini-view { position: absolute; left: 4px; top: 4px; box-sizing: border-box; border: 2px solid #12333a; border-radius: 5px; background: rgba(255, 253, 247, .2); pointer-events: none; contain: strict; will-change: transform; }
 .board-panel:has(.veil:not([hidden])) .minimap { display: none; }
 @container board (max-width: 699px) { .board-panel:has(.aim:not([hidden])) .minimap { visibility: hidden; } }
 @container board (max-width: 279px) or (max-height: 259px) { .minimap { display: none; } }
@@ -2729,14 +2734,14 @@ section > .share p { flex-basis: 100%; }
  * ============================================================================================ */
 /* Ports and shipwrecks: portArt.js draws them on the map, portDialog.js says what they are. Each is a button. */
 .map-shore { pointer-events: auto; --sign: 1; }
-.is-moving .map-shore { pointer-events: none; }
 .port, .wreck { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .port:focus, .wreck:focus { outline: none; box-shadow: none; }
 
-/* Each keeps its distance from the land, however large camera.js wants the signs to be. The ships make room for them. */
-.port-keel { transform: translate(calc(1px * (var(--x) + var(--gx) * (var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * (var(--sign) - 1)))); }
-.port-sign { transform: translate(calc(1px * (var(--x) + var(--gx) * (var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * (var(--sign) - 1)))) scale(var(--sign)); }
-.port-rope { fill: none; stroke: #3d2817; stroke-width: 1.6px; stroke-dasharray: 3 1.5; vector-effect: non-scaling-stroke; transform: scale(calc(var(--x) + var(--gx) * (var(--sign) - 1)), calc(var(--y) + var(--gy) * (var(--sign) - 1))); }
+/* Each keeps its distance from the land, however large camera.js wants the signs to be. The ships make room for them.
+ * Close up, where the signs are smaller than the drawing around them, they shrink where they are. */
+.port-keel { transform: translate(calc(1px * (var(--x) + var(--gx) * max(0, var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * max(0, var(--sign) - 1)))); }
+.port-sign { transform: translate(calc(1px * (var(--x) + var(--gx) * max(0, var(--sign) - 1))), calc(1px * (var(--y) + var(--gy) * max(0, var(--sign) - 1)))) scale(var(--sign)); }
+.port-rope { fill: none; stroke: #3d2817; stroke-width: 1.6px; stroke-dasharray: 3 1.5; vector-effect: non-scaling-stroke; transform: scale(calc(var(--x) + var(--gx) * max(0, var(--sign) - 1)), calc(var(--y) + var(--gy) * max(0, var(--sign) - 1))); }
 .port-sign text { fill: #213c3d; font: 800 13.5px/1 var(--sans); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .port-plate { fill: #fff6dd; stroke: #3d2817; stroke-width: 1.4; }
 .port-disc { fill: #fff6dd; }
@@ -2751,7 +2756,6 @@ section > .share p { flex-basis: 100%; }
 .wreck.is-mine .port-plate { stroke: var(--pc); stroke-width: 2.6; }
 .wreck.is-used .port-sign > :not(.port-ring) { opacity: .55; }
 .wreck.is-used .port-ring { stroke: none; }
-.board-panel:not(.by-finger) :is(.port, .wreck):hover .port-plate { filter: brightness(1.08); }
 :root:not(.by-pointer) :is(.port, .wreck):focus-visible .port-ring { stroke: #12333a; stroke-width: 4.5; }
 
 /* A gentle swell. It rests while the map moves or a dialog lies over it. */
@@ -2788,3 +2792,94 @@ section > .share p { flex-basis: 100%; }
 .wreck-offers li > span { display: inline-flex; align-items: center; gap: 3px; }
 .wreck-offers li .icon { width: 20px; height: 20px; }
 @media (max-height: 520px) { .quay-scene { height: 84px; } }
+
+/* ============================================================================================
+ * Part K: The map, 4.0
+ * ============================================================================================ */
+
+/* ---- 1. Ships, near and far ------------------------------------------------------------------- */
+/* camera.js says at rest how much of them one can make out: .is-far, .is-near, or neither. */
+.ship-far, .ship-more, .is-far .ship-usual { display: none; }
+.is-far .ship-far, .is-near .ship-more { display: inline; }
+
+/* So small that nobody would see them float. Every ship that does is a layer for the browser to move. */
+.is-still .port-ship { animation: none; }
+
+.port-hit { fill: transparent; }      /* so that one can point between the masts */
+
+/* Whatever can be used lies in a pale ring, which turns gold when somebody points at it. */
+.port-water { fill: #fff6dd; fill-opacity: .3; stroke: #fff6dd; stroke-width: 1.6; }
+.is-far .port-water { stroke-width: 2.6; }
+.is-lit .port-water { fill: #ffd65e; fill-opacity: .6; stroke: #ffd65e; stroke-width: 4; }
+.is-lit .port-ring, .port.is-lit .port-ring { stroke: #ffd65e; stroke-width: 4; }
+.is-lit .port-rope { stroke: #ffd65e; stroke-width: 4px; stroke-dasharray: none; }
+.port-access { fill: none; pointer-events: none; stroke-linecap: round; stroke-linejoin: round; }
+.port-access * { vector-effect: non-scaling-stroke; }      /* as thin close up as from afar */
+.access-edge { stroke: #12333a; stroke-width: 6px; }
+.access-way, .access-ring { stroke: #ffd65e; stroke-width: 3px; }
+.port-access circle { scale: clamp(.75, var(--mark), 1.1); }
+@media (forced-colors: active) { .port-access { forced-color-adjust: none; } }
+
+/* ---- 2. Room for the map on a desk ---------------------------------------------------------------- */
+/* The news lies in the lower left corner, two lines of it, where there is only sea. So the island has the full height. */
+@container board (min-width: 700px) {
+  .board-map { height: calc(100% - 12px); }
+  .log-strip { right: auto; width: 300px; gap: 8px; padding-left: 12px; font-size: 13px; line-height: 20px; white-space: normal; }
+  .log-strip h3 { display: none; }
+  .log-strip ol { flex-direction: column; gap: 0; max-height: 44px; -webkit-mask-image: none; mask-image: none; }
+  .log-strip li { align-items: flex-start; }
+  .log-strip li::before { margin-top: 4.5px; }
+  .log-strip li .icon { flex: none; margin-top: 1px; }
+  .log-strip .log-more { flex: none; padding: 4px 9px; font-size: 13px; }
+  .log-full { right: auto; left: 18px; }
+  .zoom { bottom: 14px; }
+}
+@container board (min-width: 1000px) { .log-strip { width: 330px; } }
+
+@container dash (max-width: 395px) { .build-name { font-size: 13.5px; letter-spacing: -.035em; } }
+.float-tip.beside::after { display: none; }
+.dash-fold { display: none; flex: none; place-items: center; width: 34px; height: 44px; margin: 0 -8px 0 -6px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; }
+.dash-fold:hover { background: rgba(36, 78, 85, .1); color: var(--ink); }
+.dash-fold .icon { width: 23px; height: 23px; }
+@media (min-width: 1000px) and (min-height: 521px) {
+  .dash-fold { display: grid; }
+  /* Narrow: everything one does in a turn is still here, each with fewer words. The tooltips have the rest. */
+  .is-slim { grid-template-columns: minmax(0, 1fr) 256px; }
+  .is-slim .dash-fold .icon { transform: scaleX(-1); }
+  .is-slim .dash-body { --dash-pad: 10px; --dash-gap: 6px; --res-h: 50px; --res-pic: 20px; --res-num: 20px; --bay-w: 42px; --die: 34px; --turn-h: 44px; padding-inline: 10px; }
+  .is-slim :is(.dash-build, .dash-dev, .dash-turn) > .dash-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .is-slim :is(.dash-build, .dash-dev) { position: relative; }
+  .is-slim .seat { display: none; }
+  .is-slim .who h2 { font-size: 19px; line-height: 21px; }
+  .is-slim .vp { padding: 1px 9px 2px; column-gap: 4px; }
+  .is-slim .vp b { font-size: 30px; line-height: 32px; }
+  .is-slim .vp span { font-size: 15px; line-height: 15px; }
+  .is-slim .vp small { font-size: 12px; line-height: 13px; }
+  .is-slim .res-tray { padding: 4px 6px 11px; }
+  .is-slim .res-cards { gap: 4px; }
+  .is-slim .res-card { column-gap: 1px; border-width: 2px; }
+  .is-slim .res-card.empty { padding: 0; }
+  .is-slim .res-name { font-size: 11px; letter-spacing: -.03em; }
+  .is-slim .build-grid { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .is-slim .build, .is-slim .build.wide { grid-template: "bay name cost" / var(--bay-w) minmax(0, 1fr) auto; min-height: 37px; column-gap: 7px; }
+  .is-slim .build .bay { grid-auto-flow: column; gap: 2px; }
+  .is-slim .bay .icon { width: 21px; height: 21px; }
+  .is-slim .build-name { font-size: 14px; }
+  .is-slim .build-name .opt { display: none; }
+  .is-slim .build .cost { justify-self: end; gap: 2px; }
+  .is-slim .build .cost > span { padding: 0 3px 0 0; }
+  .is-slim .build.wide .cost > span { padding: 0 6px; font-size: 12px; }
+  .is-slim .dev-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 2px; overflow: visible; mask-image: none; animation: none; }
+  .is-slim .dev-card { width: 100%; padding: 2px; font-size: 12px; }
+  .is-slim .dev-card :is(.card-art, .dev-text) { display: none; }
+  .is-slim .dev-name { margin-top: 1px; letter-spacing: -.03em; }
+  .is-slim .dev-state { margin-top: 1px; line-height: 20px; letter-spacing: -.02em; }
+  .is-slim .dev-count { top: -5px; left: auto; right: -3px; }
+  .is-slim .dev-empty { min-height: 0; gap: 8px; padding: 6px 10px; font-size: 0; }
+  .is-slim .dev-empty b { font-size: 13px; }
+  .is-slim .dev-empty .icon { width: 28px; height: 28px; }
+  .is-slim .turn-row { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
+  .is-slim .turn-row .dice { grid-row: span 2; display: grid; gap: 8px; }
+  .is-slim .dash-stats { padding-top: 5px; }
+  .is-slim .stat { font-size: 0; }                /* the picture and the numbers */
+}

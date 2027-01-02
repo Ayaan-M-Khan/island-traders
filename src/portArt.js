@@ -2,6 +2,7 @@
  *
  * Units are those of boardArt.js. Every port has three parts: a dock with a pier to each of its two
  * corners, a sign with the rate at its end, and a ship that floats further out. A wreck has a sign with its offer.
+ * Whatever can be used has such a sign, and a pale ring on the water under its ship. Nothing else at sea has one.
  *
  * Whoever has a building at a port can be seen from afar: the ship sets its sails and the sign turns, both in the
  * color of that player. (Two buildings never stand on neighboring corners, so a port has one owner at most.) A
@@ -10,6 +11,9 @@
  * Signs are as large on a small map as on a large one. camera.js says how much larger than the drawing
  * around them in --sign. They then grow towards the open sea and not over the land,
  * and the ships make room for them.
+ *
+ * There are three pictures of every ship: a plain shape for a small map, the usual one, and close up one with more on
+ * it, such as the cargo of that port. All of them lie there, and a class on the layer says which of them shows.
  *
  * 1 places   2 pictures, stored once in defs()   3 one port or wreck   4 words   5 keeping the map up to date
  * 6 pointing at one
@@ -44,7 +48,7 @@
    * small map need that, it grows with them, and close up every sign is at its dock. */
   function signsFor({ out, aside, half, dock }, most) {
     const east = Math.sign(out.x), south = Math.sign(out.y), grow = dock ? .75 : 1, all = [];
-    for (const more of [0, 7, 14, 24, 36, 52]) for (const slide of [0, -8, 8, -18, 18, -28, 28, -42, 42]) for (const late of most > 1 && (more || slide) ? [1, 0] : [0]) {
+    for (const more of [0, 7, 14, 24, 36, 52, 70, 92]) for (const slide of [0, -8, 8, -18, 18, -28, 28, -42, 42, -56, 56]) for (const late of most > 1 && (more || slide) ? [1, 0] : [0]) {
       const now = 1 - late, then = late / (most - 1 || 1), cost = (more * .1 + Math.abs(slide) * .05) * (late ? 1 : 5);
       all.push({ cost, ...(aside ? { x: east * ((dock ? 35 : 21) + half.x + more * now), y: slide * now, gx: east * (grow * half.x + more * then), gy: slide * then }
         : { x: out.x * 42 + slide * now, y: south * ((dock ? 40 : 19) + half.y + more * now), gx: out.x * -8 + slide * then, gy: south * (grow * half.y + more * then) }) });
@@ -55,7 +59,7 @@
   function shipsFor({ out, aside, half, sign }) {
     const east = Math.sign(out.x), all = [];
     const lie = (cost, x, y, side, down) => all.push({ cost, x: sign.x + x, y: sign.y + y, gx: sign.gx + side * half.x, gy: sign.gy + down * half.y });
-    for (const more of [0, 8, 18, 30, 44]) {
+    for (const more of [0, 8, 18, 30, 44, 60]) {
       for (const slide of [0, 12, 24, -12, -24]) {
         const cost = more * .1 + Math.abs(slide) * .04, above = -half.y - SHIP.bottom - GAP - more, below = half.y - SHIP.top + GAP + more;
         if (aside || out.y < 0) lie(cost, east * slide, above, 0, -1);
@@ -92,17 +96,17 @@
       let best = null, least = Infinity;
       for (const it of all) {
         let cost = it.cost;
-        for (let i = 0; i < sizes.length && cost < least; i++) { const r = boxAt(b, it, shape, i); cost += .1 * wide(r); for (const s of taken[i]) cost += 8 * over(r, s); }
+        for (let i = 0; i < sizes.length && cost < least; i++) { const r = boxAt(b, it, shape, i); cost += .1 * wide(r); for (const s of taken[i]) cost += 30 * over(r, s); }
         if (cost < least) { best = it; least = cost; }
       }
       return best;
     }
-    /* One after the other, and then once more, because the first did not know where the others would go. */
+    /* One after the other, and then again until nobody moves, because the first did not know where the others would go. */
     function settle(name, options, shape) {
       const first = taken[0].length;
       list.forEach((b, n) => { b[name] = choose(b, options(b), k => shape(b, k)); taken.forEach((t, i) => { t[first + n] = boxAt(b, b[name], k => shape(b, k), i); }); });
       const away = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-      list.forEach((b, n) => {
+      for (let again = 0, before = ''; again < 6 && before !== (before = JSON.stringify(list.map(b => b[name]))); again++) list.forEach((b, n) => {
         taken.forEach(t => { t[first + n] = away; });
         b[name] = choose(b, options(b), k => shape(b, k));
         taken.forEach((t, i) => { t[first + n] = boxAt(b, b[name], k => shape(b, k), i); });
@@ -139,6 +143,30 @@
   const sail = d => `<path d="${d}" fill="var(--pc)" stroke="#14262b" stroke-width="1.100" stroke-linejoin="round"/>`;
   const shine = d => `<path d="${d}" fill="#fff" opacity=".22"/>`;
 
+  /* The same things for the small map. */
+  const FAR_HULL = line('M-23 1H24', '#fff', 2.600, ' opacity=".9"') + `<path d="M-20-12.500H21.500C20-4 15.500 0 9.500 0H-11C-16.500-.5-19.500-5-20-12.500z" fill="#8a5a34" stroke="${DARK}" stroke-width="2.200" stroke-linejoin="round"/>` + line('M-17-8.300H18.500', '#e6bf7c', 2.600);
+  const FAR_MASTS = (...all) => all.map(x => line(`M${x}-11V-36`, DARK, 3.400)).join('');
+  const farFurled = (x, y, half) => line(`M${x - half} ${y}H${x + half}`, DARK, 7) + line(`M${x - half} ${y}H${x + half}`, '#f4ead0', 3.800);
+  const farSail = d => `<path d="${d}" fill="var(--pc)" stroke="#14262b" stroke-width="2.200" stroke-linejoin="round"/>`;
+
+  /* And for close up. */
+  const ropes = d => line(d, '#3d2817', .55, ' opacity=".8"');
+  const PLANKS = line('M-17.600-6.300C-9-3.400 9-3.400 18.300-7M-13.500-1.900C-6-1 5-1 11.500-1.900', '#5f3b20', .5) + line('M-10.500-6.300v1.700M-3.500-5.700v2M4-5.700v2M11-6.300v1.800M-7-3v1.700M1-2.800v1.800M7.500-2.900v1.700', '#5f3b20', .5) +
+    '<path d="M-17.300-8.300l3.200 1v2.200l-2.700-.9z" fill="#ffe28a" stroke="#3d2817" stroke-width=".6" stroke-linejoin="round"/>' + line('M17.500-9.800l2.800 5.600M19.200-5.200q1.300 1.600 2.300-.6M17.500-3.600q1.500.2 2.700-.5', '#33464b', .7);
+  const barrel = (x, y, turn = 0) => `<g transform="translate(${x} ${y})rotate(${turn})"><path d="M-2.200 0Q-3.400-3-2.200-6H2.200Q3.400-3 2.200 0z" fill="#b57b45" stroke="${DARK}" stroke-width=".6"/><path d="M-2.700-1.700H2.700M-2.700-4.300H2.700" stroke="#4b5558" stroke-width=".7"/></g>`;
+  const crate = (x, y) => `<path d="M${x - 3} ${y}v-6h6v6z" fill="#d3a05f" stroke="${DARK}" stroke-width=".6"/><path d="M${x - 3} ${y}l6-6M${x - 3} ${y - 6}l6 6" stroke="${DARK}" stroke-width=".4"/>`;
+  const sailor = (x, y, shirt) => `<path d="M${x - 1.500} ${y}v-3.600q1.500-1.200 3 0v3.600z" fill="${shirt}" stroke="${DARK}" stroke-width=".5"/><circle cx="${x}" cy="${y - 5.400}" r="1.400" fill="#d99f6c" stroke="${DARK}" stroke-width=".5"/><path d="M${x - 2} ${y - 6}q2-2.400 4 0z" fill="#f4ead0" stroke="${DARK}" stroke-width=".4"/>`;
+  const twice = draw => draw(-10.500) + draw(9.500);
+  /* On deck, fore and aft, each about 8 wide. */
+  const CARGO = {
+    timber: twice(x => [[-2.600, 0], [2, 0], [-.3, -3.600]].map(([dx, dy]) => `<path d="M${n(x + dx)} ${-11.800 + dy}h4.500v3.800h-4.500z" fill="#a46c40" stroke="#4d301c" stroke-width=".5"/><circle cx="${n(x + dx)}" cy="${n(-9.900 + dy)}" r="1.900" fill="#f0cf9c" stroke="#4d301c" stroke-width=".6"/><circle cx="${n(x + dx)}" cy="${n(-9.900 + dy)}" r=".7" fill="none" stroke="#b07c48" stroke-width=".5"/>`).join('')),
+    grain: twice(x => [[-2.300, 0], [2.300, 0]].map(([dx]) => `<path d="M${n(x + dx - 1)}-14.500Q${n(x + dx - 3.400)}-10 ${n(x + dx - 2)}-8.500H${n(x + dx + 2)}Q${n(x + dx + 3.400)}-10 ${n(x + dx + 1)}-14.500L${n(x + dx + 1.700)}-16.200H${n(x + dx - 1.700)}z" fill="#efdca8" stroke="#8a5a17" stroke-width=".6" stroke-linejoin="round"/><path d="M${n(x + dx)}-9.500v-3M${n(x + dx - 1)}-11.800l1 1 1-1" fill="none" stroke="#c08a2c" stroke-width=".7"/>`).join('')),
+    clay: twice(x => [-2.500, 2.500].map(dx => `<path d="M${n(x + dx - 1.200)}-15.600h2.400l-.3 1.600q2.200 1.300 1.700 3.300-.3 1.400-1.300 2.200h-2.600q-1-.8-1.300-2.200-.5-2 1.700-3.300z" fill="#dd8450" stroke="#5f2812" stroke-width=".6" stroke-linejoin="round"/><path d="M${n(x + dx - 2.200)}-11.800h4.400" stroke="#fbe2c0" stroke-width=".7"/>`).join('')),
+    ore: twice(x => `<path d="M${x - 5}-8.500L${x - 3.500}-12.300L${x - 1}-12.800L${x + .5}-15.500L${x + 3}-13L${x + 5}-8.500z" fill="#9b9dab" stroke="#3e3f4e" stroke-width=".7" stroke-linejoin="round"/><path d="M${x - 1}-12.800L${x + .5}-15.500L${x + 3}-13L${x + .8}-11.500z" fill="#dadbe4"/><path d="M${x - 2.500}-10.300l1.200-.9.9 1-1 .8zM${x + 2}-10.800l1.200-.8.6 1.100-.9.7z" fill="#ffd167" stroke="#80591a" stroke-width=".3"/>`),
+    sheep: twice(x => `<path d="M${x - 3.500}-9q-2-1.300-.8-3.200 0-2 2.100-1.900 1.400-1.700 3-.4 2.300-.5 2.700 1.500 1.700 1.800-.3 4z" fill="#fffbf1" stroke="#6f5b4b" stroke-width=".6" stroke-linejoin="round"/><path d="M${x - 5.500}-13.400q1.500-1.300 2.900 0l-.5 3q-1 1-1.900 0z" fill="#614a3d" stroke="#3f2f26" stroke-width=".4"/>`),
+    any: crate(-12, -9) + barrel(-7, -8.800) + barrel(8, -8.800) + crate(12.500, -9.500)
+  };
+
   const PICTURES = {
     dock: DOCK,
     brig: FOAM + mast(-7, -33) + mast(7, -37) + line('M19-12.500L27-17', DARK, 2) + HULL,          // two masts, takes anything
@@ -157,6 +185,22 @@
       '<path d="M-19-9.500C-14-7.500-9-7-5-6.800L-4-4.500C-9-4.700-14-5.300-18-7z" fill="#a98a5e"/>' + line('M-13-4.500C-6-2.500 6-2.500 13-4.500', '#4e3825', .9) + '</g>' +
       wood('M14-4l7-2l2 6l-7 2z', '#c08a4c') + line('M14.800-1.800l7-2M17.500-5l2 6', '#6d4522', .8) +
       line('M-27 2q3 2.200 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0', '#fff', 1.4, ' opacity=".9"'),
+    /* From afar: few thick lines, and one large sail for each mast. */
+    'brig-far': FAR_MASTS(-7, 7) + FAR_HULL,
+    'brig-far-furled': farFurled(-7, -24, 8) + farFurled(7, -28, 8.500),
+    'brig-far-sails': farSail('M-15-32Q-7-35 0-32Q3-22 1-13.500Q-8-16-16-13.500Q-12-23-15-32z') + farSail('M2-36Q9-38.500 17-36Q20-25 18-13.500Q9-16 1.500-13.500Q5-25 2-36z'),
+    'sloop-far': FAR_MASTS(-1) + FAR_HULL,
+    'sloop-far-furled': line('M-13-15L3-33', DARK, 7) + line('M-13-15L3-33', '#f4ead0', 3.800),
+    'sloop-far-sails': farSail('M-3-35Q-15-25-17-13.500H-3z') + farSail('M2-36Q17-28 24-13.500H2z'),
+    'wreck-far': line('M-26 1H27', '#fff', 2.600, ' opacity=".9"') + '<g transform="rotate(-17)">' + line('M-1-10L5-32', DARK, 4) + '<path d="M-5-27L13-22L10-12L3-15L-4-12z" fill="#e6dcc0" stroke="#4a4032" stroke-width="2" stroke-linejoin="round"/>' +
+      `<path d="M-21-13L-12-9H-4L0-5L5-10L19-12C18-4 14 2 9 3H-11C-17 1-20-5-21-13z" fill="#77583c" stroke="${DARK}" stroke-width="2.200" stroke-linejoin="round"/></g>`,
+    /* Close up: ropes and planks on top of the usual picture, and what the port deals in on deck. */
+    'brig-more': ropes('M-7-33L-18-12M7-37L-7-30M7-37L26-16.500M-7-33L-13-10M-7-33L-1-10M7-37L1-10M7-37L13-10') + ropes('M-11.500-16H-2.700M-10-22H-4M3-18H11.200M4.500-25H9.700') + PLANKS,
+    'sloop-more': ropes('M-1-36L-18-12M-1-36L25-15M-1-36L-7-10M-1-36L5-10') + ropes('M-5.700-16H3.700M-4.400-22H2.400') + PLANKS,
+    'wreck-more': '<g transform="rotate(-17)">' + ropes('M4.800-32L-17-12M4.800-32L16-12M-2.500-25L-3-13M9-22L8-11') + line('M-17-8.500L-9-5.500M-15-4.500L-8-3.500M5-6L16-8.500M4-2L14-3.500M-12-1H-2M1-.5H9', '#4e3825', .5) +
+      '<g fill="#cfd8cf" stroke="#4e5a50" stroke-width=".4"><circle cx="-13" cy=".3" r="1"/><circle cx="-10.800" cy="1.200" r=".8"/><circle cx="10.500" cy=".6" r="1"/><circle cx="12.300" cy="-.9" r=".7"/></g></g>' +
+      barrel(-20, 2.500, -62) + '<path d="M-7.500-33q1.500-2.600 4-2l1.700.8-1.600.6q-.4 2-3 2.200l-2.600.7z" fill="#fff" stroke="#3a494c" stroke-width=".6" stroke-linejoin="round"/>',
+    ...Object.fromEntries(Object.entries(CARGO).map(([kind, art]) => ['cargo-' + kind, art])),
     /* All five at once, for a port that takes anything. */
     any: IT.RESOURCES.map((r, i) => {
       const p = turn => n(7.2 * Math.sin(turn * Math.PI / 2.5)) + ' ' + n(-7.2 * Math.cos(turn * Math.PI / 2.5));
@@ -175,22 +219,33 @@
   /* The custom properties are numbers, because styles.css multiplies them. */
   const spot = ({ x, y, gx, gy }) => `style="--x:${n(x)};--y:${n(y)};--gx:${n(gx)};--gy:${n(gy)}"`;
   const sign = (b, inside) => `<g class="port-sign" ${spot(b.sign)}>${inside}</g>`;
-  /* A rope from the end of the dock to its sign, for when that had to go further away. */
-  const rope = ({ out, sign: s }) => {
-    const x = out.x * 30, y = out.y * 30, flat = v => (Math.abs(v) < .5 ? .5 : v);
+  /* A rope from the end of the dock to its sign, for when that had to go further away. A wreck has no dock, so its rope
+   * begins on the beach. `from` is how far out that is. */
+  const rope = ({ out, sign: s }, from) => {
+    const x = out.x * from, y = out.y * from, flat = v => (Math.abs(v) < .5 ? .5 : v);
     return `<g transform="${at({ x, y })}"><path class="port-rope" d="M0 0L1 1" style="--x:${n(flat(s.x - x))};--y:${n(flat(s.y - y))};--gx:${n(s.gx)};--gy:${n(s.gy)}"/></g>`;
   };
+  /* And one from a ship to its sign. Mostly one sees it only close up. */
+  const mooring = ({ sign: s, ship: k }) => {
+    const x = k.x - s.x, y = k.y - s.y, flat = v => (Math.abs(v) < .5 ? .5 : v);
+    return `<g class="port-keel" ${spot(s)}><path class="port-rope" d="M0 0L1 1" style="--x:${n(flat(x))};--y:${n(flat(y - 5))};--gx:${n(k.gx - s.gx)};--gy:${n(k.gy - s.gy)}"/></g>`;
+  };
   // Only the floating picture is smaller. The sign, and what a finger can hit, keep their full size.
-  const ship = (b, inside) => `<g class="port-keel" ${spot(b.ship)}><g transform="scale(${SHIP_SCALE})">${inside}</g></g>`;
+  const ship = (b, inside) => `<g class="port-keel" ${spot(b.ship)}><g transform="scale(${SHIP_SCALE})"><rect class="port-hit" x="-25" y="-39" width="50" height="45"/><ellipse class="port-water" cy="0" rx="27" ry="5.500"/>${inside}</g></g>`;
+  /* The three pictures of it: lists of names. */
+  const levels = (far, usual, more) => `<g class="ship-far">${far.map(id => use(id)).join('')}</g><g class="ship-usual">${usual.join('')}</g><g class="ship-more">${more}</g>`;
+  /* The flag of those on board says what the port deals in. */
+  const crew = (kind, x, top) => { const color = kind === 'any' ? '#f2be35' : IT.RES_INFO[kind].color; return `<path d="M${x} ${top + 4}V${top - 3}" stroke="${DARK}" stroke-width=".9"/><path d="M${x} ${top - 3}l-10 1.300 2.500 1.500-2.500 1.500 10 .7z" fill="${color}" stroke="${DARK}" stroke-width=".6" stroke-linejoin="round"/>` + sailor(-15, -10.500, color); };
   const float = (i, inside) => `<g class="port-ship" style="--d:${-(i * 1.7 % 6).toFixed(1)}s">${inside}</g>`;      // not all in step
   const box = (kind, i, b, { look, color, ink, label, tip }, inside) =>
-    `<g class="${kind}${look}" data-${kind}="${i}" data-x="${n(b.x + b.sign.x)}" data-y="${n(b.y + b.sign.y)}" data-tip="${tip}" role="button" tabindex="-1" aria-haspopup="dialog" aria-label="${label}"${
+    `<g class="${kind}${look}" data-${kind}="${i}" data-x="${n(b.x + b.sign.x)}" data-y="${n(b.y + b.sign.y)}" data-tip="${tip}"${b.out.y > .1 ? ' data-tip-low=""' : ''} role="button" tabindex="-1" aria-haspopup="dialog" aria-label="${label}"${
       color ? ` style="--pc:${color};--ink:${ink}"` : ''} transform="${at(b)}">${inside}</g>`;
 
   function port(state, topo, seat, b, { edge, kind }, i) {
-    const id = ownerOf(state, topo, edge), owned = id !== undefined, hull = kind === 'any' ? 'brig' : 'sloop';
+    const id = ownerOf(state, topo, edge), owned = id !== undefined, hull = kind === 'any' ? 'brig' : 'sloop', sails = owned ? '-sails' : '-furled';
     return box('port', i, b, { look: (owned ? ' is-open' : '') + (owned && id === seat ? ' is-mine' : ''), ...(owned ? IT.SEATS[id] : {}), label: label(state, 'port', i, seat), tip: tip(state, 'port', i, seat) },
-      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g>${rope(b)}${ship(b, float(i, use(hull) + use(hull + (owned ? '-sails' : '-furled'), ' class="port-sails"')))}` +
+      `<g transform="rotate(${n(b.turn)})">${use('dock')}</g>${rope(b, 30)}${mooring(b)}${ship(b, float(i, levels([hull + '-far', hull + '-far' + sails], [use(hull), use(hull + sails, ' class="port-sails"')],
+        use(hull + '-more') + use('cargo-' + kind) + crew(kind, hull === 'brig' ? 7 : -1, hull === 'brig' ? -36.5 : -36))))}` +
       sign(b, plate(SIGN) + text(-8.2, 4.8, IT.PORT_RATE[kind === 'any' ? 'any' : 'own'] + ':1') + (kind === 'any' ? icon('any', 12.8, 0) : `<circle class="port-disc" cx="12.800" r="8"/>${icon(kind, 12.8, 0, 14)}`)));
   }
 
@@ -199,8 +254,16 @@
     const flag = (id, k) => `<g transform="translate(${n((k - (ids.length - 1) / 2) * 9)} -12)"><path d="M0 0V-13" stroke="${DARK}" stroke-width="1.600"/><path d="M0-13.500L8.500-10.500L0-7.500z" fill="${IT.SEATS[id].color}" stroke="#14262b" stroke-width=".9"/></g>`;
     const row = (y, { res, n }) => text(-8.500, y + 4.6, n) + icon(res, 5.5, y, 14);
     return box('wreck', i, b, { look: (mine ? ' is-open is-mine' : '') + (used ? ' is-used' : ''), ...(mine ? IT.SEATS[seat] : {}), label: label(state, 'wreck', i, seat), tip: tip(state, 'wreck', i, seat) },
-      ship(b, float(i + 3, use('wreck') + ids.map(flag).join(''))) +
+      rope(b, 8) + mooring(b) + ship(b, float(i + 3, levels(['wreck-far'], [use('wreck')], use('wreck-more')) + ids.map(flag).join(''))) +
       sign(b, plate(BOARD, '<path class="port-half" d="M-13.500 0H-5.500M5.500 0H13.500"/><path class="port-arrow" d="M-4-1.800L0 2L4-1.800"/>') + row(-8.6, give) + row(8.8, get)));
+  }
+
+  /* While somebody points at one of them: the two corners from which it can be used, and the way from there.
+   * render.js puts this over everything else. */
+  function access(state, topo, kind, i) {
+    const b = places(state, topo)[kind === 'port' ? i : state.ports.length + i], way = kind === 'port' ? 'M-30 0L-10 27H10L30 0' : 'M-30 0H30M0 0V12';
+    return `<g class="port-access" transform="${at(b)}rotate(${n(b.turn)})"><path class="access-edge" d="${way}"/><path class="access-way" d="${way}"/>${
+      [-30, 30].map(x => `<g transform="translate(${x} 0)"><circle class="access-edge" r="15"/><circle class="access-ring" r="15"/></g>`).join('')}</g>`;
   }
 
   /* Everything there is, as markup: first the ports and then the wrecks, in the order of the state. */
@@ -263,10 +326,13 @@
   }
 
   /* How large the signs should be where the map has so many pixels per unit: the numbers are never smaller than
-   * 12 pixels, or 10 on a small screen, and close up they do not grow as fast as the map. */
+   * 12 pixels, or 10 on a small screen, and close up they do not grow as fast as the map, and no further than 24 pixels, or 20. */
   const small = matchMedia('(max-width: 999px), (max-height: 520px)');
-  const signSize = pixels => Math.max((small.matches ? 10 : 12) / 13.5 / pixels, Math.min(1, Math.sqrt(1.5 / pixels))).toFixed(3);
+  const signSize = pixels => Math.max((small.matches ? 10 : 12) / 13.5 / pixels, Math.min(1, Math.sqrt(1.5 / pixels), (small.matches ? 20 : 24) / 13.5 / pixels)).toFixed(3);
+
+  /* Which picture of the ships fits there: a ship is some 30 units long. */
+  const detail = pixels => (pixels < .85 ? 'far' : pixels > 1.7 ? 'near' : '');
 
   /* inspect(kind, index) comes from portDialog.js. */
-  IT.PortArt = { defs, layer, animate, signSize, words, usersOf, opened };
+  IT.PortArt = { defs, layer, animate, signSize, detail, access, words, usersOf, opened };
 })(globalThis.IT = globalThis.IT || {});

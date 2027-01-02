@@ -335,6 +335,13 @@
       <g fill="#fff6dd" stroke="#1d4f63" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="14" text-anchor="middle"><text y="-50">N</text><text x="52" y="5">E</text><text y="60">S</text><text x="-52" y="5">W</text></g>`;
   })();
 
+  /* None of these can be used, and nobody should try. So they have the colors of the sea, like the pictures on an old
+   * chart, and only ports and wrecks have those of wood and cloth. */
+  const TIDE = [116, 190, 217];
+  const quiet = (art, much) => art.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g, (all, hex) => '#' + (hex.length > 3 ? hex : hex.replace(/./g, '$&$&')).match(/../g)
+    .map((part, i) => Math.round(parseInt(part, 16) * (1 - much) + TIDE[i] * much).toString(16).padStart(2, '0')).join(''));
+  for (const [id, much] of [['ship', .62], ['skiff', .62], ['reef', .5], ['whale', .45], ['leap', .5], ['compass', .4], ['gull', .25]]) SEA[id] = quiet(SEA[id], much);
+
   /* Small finds on the beach. */
   const SHORE = {
     shell: `<path d="M0 2.6C-3 2-4.2-.8-3-3C-1-4.6 1-4.6 3-3C4.2-.8 3 2 0 2.6z" fill="#f7c3ad" stroke="#9a5a45" stroke-width=".7" stroke-linejoin="round"/><path d="M0 2.4V-4M-.5 2L-2.5-3M.5 2L2.5-3" stroke="#9a5a45" stroke-width=".5"/>`,

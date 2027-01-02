@@ -564,7 +564,7 @@ describe('The map', { concurrency: 2 }, () => {
         await go(await mini(h));
         await g.rest();
         assert.ok(apart(await centre(), h) < near, `${JSON.stringify(await centre())} is not ${h.x}, ${h.y}`);
-        const view = await g.page.evaluate(() => { const r = document.querySelector('.mini-view'); return { x: +r.getAttribute('x') + r.getAttribute('width') / 2, y: +r.getAttribute('y') + r.getAttribute('height') / 2 }; });
+        const view = await g.page.evaluate(() => { const r = document.querySelector('.mini-view').getBoundingClientRect(), q = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2).matrixTransform(document.querySelector('.minimap svg').getScreenCTM().inverse()); return { x: q.x, y: q.y }; });
         assert.ok(apart(view, h) < 30, 'and the frame is there');
       }
       const from = await mini(hexes[70]), to = await mini(hexes[35]);
@@ -665,6 +665,52 @@ describe('The map', { concurrency: 2 }, () => {
     await g.page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal((await flights([paid, { type: 'trade', player: 2, with: 5 }])).n, 0);
   });
+
+  /* The map in the corner appears in the middle of it, which once made the whole island be measured and drawn again. */
+  check('91 tiles under two fingers: nothing is drawn anew and no ship changes before they are lifted', { ...PHONE, settings: { map: 'custom', tiles: 91, players: 7, wrecks: true, opening: 'quick' } }, async g => {
+    await g.page.evaluate(() => {
+      window.changes = [];
+      new MutationObserver(all => all.forEach(m => changes.push(m.attributeName))).observe(document.querySelector('#board-map'), { attributes: true, attributeFilter: ['viewBox'] });
+      new MutationObserver(all => all.forEach(m => changes.push(m.attributeName))).observe(document.querySelector('.map-shore'), { attributes: true });
+    });
+    const at = r => [{ x: 195 - r, y: 330 - r }, { x: 195 + r, y: 330 + r }];
+    await g.fingers(at(20), at(100), { steps: 20, stay: true });
+    await pause(400);
+    assert.equal(await g.page.evaluate(() => document.querySelector('.minimap').hidden), false);
+    assert.deepEqual(await g.page.evaluate(() => changes), []);
+    await g.touch('touchEnd', []);
+    await g.rest();
+    assert.ok((await g.page.evaluate(() => changes)).includes('viewBox'));
+    assert.ok(await g.page.evaluate(() => !document.querySelector('.map-shore').matches('.is-far')));
+  });
+
+  for (const [width, height] of [[1280, 720], [1366, 768]]) {
+    check(`${width}x${height}: a narrow dashboard leaves more sea and still has all that a turn needs`, { viewport: { width, height }, settings: { map: 'custom', tiles: 91, players: 7, wrecks: true, opening: 'quick' } }, async g => {
+      const s = scene([PLENTY]);
+      s.players[0].cards = ['scout', 'surge', 'guard', 'builder', 'cache'].map(type => ({ type, turn: 1 }));
+      await g.stage(s);
+      const look = () => g.page.evaluate(() => {
+        const dash = document.querySelector('.dashboard'), r = dash.getBoundingClientRect();
+        const needed = ['road', 'outpost', 'haven', 'card', 'trade', 'roll', 'end', 'play:scout', 'play:surge', 'play:guard', 'play:builder'].filter(name => {
+          const b = dash.querySelector(`[data-do="${name}"]`).getBoundingClientRect(), top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          return !(b.left >= r.left && b.right <= r.right && b.bottom <= r.bottom && top && top.closest(`[data-do="${name}"]`));
+        });
+        const cut = [...dash.querySelectorAll('.build-name, .dev-name, .dev-state, .turn-row .btn, .res-name, .stat')].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent.trim());
+        return { board: document.querySelector('.board-panel').offsetWidth, needed, cut, long: dash.scrollHeight - dash.clientHeight };
+      });
+      const wide = await look();
+      await g.press('slim');
+      const slim = await look();
+      assert.ok(slim.board >= wide.board + 110, `${wide.board}, then ${slim.board}`);
+      assert.deepEqual([slim.needed, slim.cut, slim.long], [[], [], 0]);
+      assert.equal(await g.page.getAttribute('[data-do="slim"]', 'aria-pressed'), 'true');
+      await g.press('road');
+      assert.equal(await g.page.getAttribute('[data-do="road"]', 'aria-pressed'), 'true');
+      await g.page.reload();
+      await g.page.waitForSelector('.dash-body', { state: 'attached' });
+      assert.ok(await g.page.evaluate(() => document.querySelector('.game-screen').matches('.is-slim')), 'the choice is remembered');
+    });
+  }
 });
 
 after(async () => { const b = await browser; if (b.close) await b.close(); });
