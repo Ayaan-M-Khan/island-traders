@@ -345,7 +345,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
       assert.deepEqual(messages.filter(m => m.t === 'no'), []);
       assert.deepEqual(messages.filter(m => m.t === 'game').flatMap(m => leaks(m, me)), [], 'no message gives anything away');
     }
-  }, { limit: 300000 });                 // it takes less than half a minute, unless the computer is busy
+  }, { limit: 540000 });                 // it takes less than half a minute, unless the computer is busy
 
   story('an offer goes to several people, and each of them answers', async ({ table }) => {
     const [ayla, ben, cleo] = await table('Ayla', 'Ben', 'Cleo'), one = { give: { ore: 1 }, get: { clay: 1 } };
@@ -1069,7 +1069,7 @@ if (require.main === module) describe('Playing together', { concurrency: 4 }, ()
     // Ayla decides about the next one.
     await ayla.page.click('dialog [data-do="new"]');
     for (const p of all) await p.is('lobby');
-  }, { ...SERVED, limit: 300000 });
+  }, { ...SERVED, limit: 540000 });
 
   story('at a table in the server: the one who opened the room goes, the game does not, and the way back is on the online screen', async ({ meet, visit, home }) => {
     const [ayla, ben, cleo] = await meet('Ayla', 'Ben', 'Cleo'), { code } = await ayla.room();

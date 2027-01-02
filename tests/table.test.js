@@ -454,9 +454,11 @@ describe('the server starts again', { concurrency: 2 }, () => {
 
   it('an older copy never replaces a room that goes on, and a newer one only a room in which nothing has happened', async () => {
     const first = await serve({ secret: SECRET }), [ayla, ben] = await table(first, ['Ayla', 'Ben']), { code } = ayla;
-    await until('a copy', () => ben.seal);
-    const old = ben.seal, moved = pilot([ayla, ben]);
-    await until('some moves', () => ayla.view.log.length > 8);
+    await sleep(100);
+    ben.seal = null;                                          // that one may still be from the waiting room
+    const moved = pilot([ayla, ben]);
+    const old = await until('a copy', () => ben.seal);
+    await until('some moves', () => ayla.view.log.length > 8 && ben.seal !== old);
     moved();
     await sleep(300);
     ben.seal = old;
