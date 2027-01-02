@@ -12,6 +12,7 @@
 
 ### Fixed
 - In the waiting room the words below the picture of the island no longer run into the settings that scroll past them.
+- In Firefox on a phone, the keyboard no longer covers a part of the field for the room's code now and then.
 - A room for seven with six bots can be opened on the server. Before, the page stayed on "Opening your room".
 
 ### Security

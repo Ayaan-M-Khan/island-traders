@@ -1093,7 +1093,9 @@
     root.addEventListener('pointerup', e => { if (swipe && swipe.held) e.stopPropagation(); }, true);
     root.addEventListener('click', e => { if (Math.abs(e.timeStamp - swiped) < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
     root.addEventListener('scroll', () => { if (shown.length) mark(top()); }, true);
-    root.addEventListener('focusin', () => { if (root.classList.contains('typing')) reveal(document.activeElement); });
+    // Firefox scrolls to the field by itself a little later, and then only to where a part of it can be seen. So look again.
+    const look = () => { if (shown.length && root.classList.contains('typing')) reveal(document.activeElement); };
+    root.addEventListener('focusin', () => { look(); requestAnimationFrame(() => requestAnimationFrame(look)); setTimeout(look, 150); });
     addEventListener('resize', () => { if (swipe) letGo(); shown.forEach(mark); });
     for (const query of [small, narrow]) query.addEventListener('change', () => shown.forEach(entry => paint(entry, true)));
     visualViewport.addEventListener('resize', makeRoom);
